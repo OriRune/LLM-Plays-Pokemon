@@ -72,7 +72,7 @@ from typing import Any, Callable, Iterable, Mapping
 
 from harness.gen3.actions import box_text
 from harness.gen3.mode import is_demonstration
-from harness.gen3.party import STATE_OK
+from harness.gen3.party import EGG_WORDS as EGG, STATE_OK
 from harness.gen3.reader import (_NOISY_VARS, NUM_FLAG_BYTES, SB1_FLAGS, SB1_VARS, TEMP_FLAGS_END, VARS_COUNT,
                                  VARS_START)
 
@@ -296,7 +296,7 @@ class _Base:
     """What one reading showed that events are found from."""
     items: dict[int, str]
     party: dict[int, str] | None
-    """By personality: the species name; None when a slot could not be read."""
+    """By personality: the species name, ``EGG`` for an egg (WP2.30); None when a slot could not be read."""
     badges: tuple[bool, ...]
     flags: bytes
     vars: bytes
@@ -628,7 +628,11 @@ class EventLog:
                 for p, species in base.party.items():
                     if p not in old.party:
                         found.append(("party", f"{species} joined your party"))
-                    elif old.party[p] != species:
+                    elif old.party[p] == species:
+                        continue
+                    elif old.party[p] == EGG:         # WP2.30
+                        found.append(("species", f"your Egg hatched into {species}"))
+                    else:
                         found.append(("species", f"your {old.party[p]} is now {species}"))
                 for p, species in old.party.items():
                     if p not in base.party:
@@ -746,7 +750,9 @@ class EventLog:
             if mon.state != STATE_OK or mon.species is None:
                 party = None
                 break
-            party[mon.personality] = mon.species
+            party[mon.personality] = EGG if getattr(mon, "is_egg", False) else mon.species
+        if facts.mode_state is not None and facts.mode_state.debug.get("pc_box") is not None:
+            party = None        # WP2.30: a Pokémon in hand is in neither place; compared once the boxes close
         money = getattr(s, "money", None)
         self._to_use |= case
         self._keys |= keys

@@ -20,7 +20,7 @@ from pathlib import Path
 import pytest
 
 from harness.core.interfaces import Button, Press, WalkTo
-from harness.gen3.actions import QUIET_DETAILS, View, cursor_label, decide, kind
+from harness.gen3.actions import View, cursor_label, decide, kind
 from harness.gen3.facts import mode_words
 from harness.gen3.mode import ModeState, read_mode
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
@@ -94,8 +94,8 @@ def test_policy_for_the_pc_screens():
     assert d(items, submenu, A) == ("dialog_changed", 6)      # a new question stops
     assert d(submenu, submenu2, DOWN) == (None, 5)
     assert d(submenu, items, B) == (None, 12)                 # B is its CANCEL
-    assert d(smenu, box, A) == ("dialog_changed", 16)         # the boxes, not read
-    assert kind(box) == "screen" and "pc_box" in QUIET_DETAILS
+    assert d(smenu, box, A) == ("dialog_changed", 14)         # the boxes (WP2.30)
+    assert kind(box) == "menu"
     assert cursor_label(submenu2.text) == "GIVE" and cursor_label(storage.text) == "WITHDRAW ITEM"
     for detail in ("pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu", "pc_box"):
         assert "cannot describe" not in mode_words(ms(detail))
@@ -356,12 +356,14 @@ def test_pokemon_center_pc_and_storage(bridge):
     r = d.run(A)
     d.check("storage_refused", "pc_storage_menu", menu(STORAGE_MESSAGES[1], STORAGE_ENTRIES, 1))
     r = d.choose("WITHDRAW POKéMON")
-    assert r.feedback == "Pressed UP, A: cursor is now on WITHDRAW POKéMON, then the Pokémon storage boxes opened."
+    assert r.feedback == ("Pressed UP, A: cursor is now on WITHDRAW POKéMON, then the Pokémon storage boxes "
+                          "opened: BOX1, empty.")
     assert d.adapter.last_details["settles"][-1][0] == "idle"
-    box = ("POKéMON storage boxes (opened for WITHDRAW POKéMON). The harness does not read the boxes.\n"
-           "B asks \"Continue BOX operations?\": NO, or B again, leaves.")
+    box = ("POKéMON storage boxes, opened for WITHDRAW POKéMON.\nBOX1: empty (30 free slots, 5 rows of 6).\n"
+           "The cursor is on row 1, column 1 (empty).\nAbove row 1 is the box's name (LEFT and RIGHT there show another "
+           "box, A opens the box's menu); below row 5 are the buttons PARTY POKéMON and CLOSE BOX.")
     d.check("box", "pc_box", box)
-    assert "Mode: the PC's Pokémon storage boxes are open (not read by the harness)" in d.adapter.observe().facts_text
+    assert "Mode: the PC's Pokémon storage boxes are open" in d.adapter.observe().facts_text
     r = d.run(B)
     assert r.feedback == "Pressed B: a yes/no question appeared."
     d.check("box_continue", "yes_no", "Continue BOX operations?\n  YES\n> NO")

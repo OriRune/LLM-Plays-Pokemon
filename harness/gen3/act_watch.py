@@ -22,7 +22,7 @@ from dataclasses import dataclass
 
 from harness.gen3 import text as gtext
 from harness.gen3.owned import BOX_POKEMON_SIZE, IN_BOX_COUNT, STORAGE_BOXES, TOTAL_BOXES_COUNT, box_species_id
-from harness.gen3.party import BOX_FLAGS, BOX_NICKNAME, FLAG_HAS_SPECIES, _display_name, read_party
+from harness.gen3.party import BOX_FLAGS, BOX_NICKNAME, FLAG_HAS_SPECIES, _display_name, read_party_in_order
 
 SB1_DYNAMIC_WARP = 0x14          # SaveBlock1.dynamicWarp: s8 mapGroup, s8 mapNum, s8 warpId
 ELEVATOR_FLOOR_VAR = "VAR_ELEVATOR_FLOOR"
@@ -75,7 +75,7 @@ def read_watch(bridge, profile) -> Watch | None:
     from harness.gen3.reader import Reader
     reader = Reader(bridge, profile)
     head = bridge.read_range(sb1, SB1_DYNAMIC_WARP + 3)
-    party = frozenset(m.personality for m in read_party(bridge, profile) if m.state == "ok")
+    party = frozenset(m.personality for m in read_party_in_order(bridge, profile)[0] if m.state == "ok")
     carrying = bool(bridge.read_range(profile.symbol("sIsMonBeingMoved"), 1)[0])
     return Watch(floor=reader.var(ELEVATOR_FLOOR_VAR), warp=(head[SB1_DYNAMIC_WARP], head[SB1_DYNAMIC_WARP + 1]),
                  here=(head[4], head[5]), party=party, boxes=_boxes(bridge, profile), carrying=carrying)

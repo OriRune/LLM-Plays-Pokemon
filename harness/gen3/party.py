@@ -348,11 +348,15 @@ class Battler:
     """An opposing GHOST the game cannot identify (WP7.68, ``unidentified_ghost``): its species, types,
     moves, ability and held item are masked (``species`` "GHOST", ``species_id`` 0), as the game shows only
     "GHOST" and its level. In the JSON only when true, so older logs' facts still compare equal."""
+    caught_mark: bool = False
+    """The game draws its small ball by this wild foe's name: the species is marked caught in the Pokédex (WP2.30,
+    ``read_caught_marks``). For the facts' line only, never in the JSON."""
 
     def to_json(self) -> dict[str, Any]:
         d = asdict(self)
         if not d.get("ghost"):
             d.pop("ghost", None)
+        d.pop("caught_mark", None)
         return _jsonable(d)
 
     def line(self, *, opponent: bool | None = None) -> str:
@@ -587,7 +591,15 @@ def read_party_in_order(bridge, profile: Profile, *, tables: Tables | None = Non
                         ) -> tuple[list[PartyMon], tuple[int, ...] | None]:
     """The party in its own order at every moment, and the battle menu's order when the game has
     ``gPlayerParty`` in it (``battle_menu_order``; None otherwise). Each ``PartyMon.slot`` is the
-    party slot, the one the party list, ``gBattlerPartyIndexes`` and the field menu use."""
+    party slot, the one the party list, ``gBattlerPartyIndexes`` and the field menu use.
+
+    On the PC's box screen (WP2.30) the game counts the party again only as the screen closes: until then a Pokémon
+    just withdrawn lies past the count, so all six places are read there, up to the last one taken."""
+    if bridge.read32(_sym(profile, "gMain") + MAIN_CALLBACK2) == _sym(profile, "CB2_PokeStorage") | 1:
+        party = _read_party_at(bridge, profile, "gPlayerParty", PARTY_SIZE, tables)
+        while party and party[-1].state == STATE_EMPTY:
+            party.pop()
+        return party, None
     party = read_party(bridge, profile, tables=tables)
     order = battle_menu_order(bridge, profile) if party else None
     if order is None:
@@ -723,6 +735,29 @@ def mask_ghost(b: Battler) -> Battler:
                    ability_id=0, ability="", held_item_id=0, held_item=None)
 
 
+BATTLE_TYPE_NO_CAUGHT_MARK = BATTLE_TYPE_TRAINER | 1 << 4 | 1 << 9 | 1 << 16
+"""Battles in which ``TryAddPokeballIconToHealthbox`` (src/battle_interface.c) draws no ball: a trainer's, the first
+battle (BATTLE_TYPE_FIRST_BATTLE), the old man's and the Pokédude's."""
+SB2_DEX_OWNED = 0x28                # struct SaveBlock2: pokedex (+0x18) .owned (+0x10), a bit per National Dex number
+
+
+def read_caught_marks(bridge, profile: Profile, state: BattleState) -> BattleState:
+    """``state`` with ``caught_mark`` set on the wild foes whose species is marked caught in the Pokédex, as the
+    game's health box shows it (WP2.30: the model threw balls at, and asked about, species it already had)."""
+    if state.type_flags & BATTLE_TYPE_NO_CAUGHT_MARK:
+        return state
+    owned = bridge.read32(profile.symbol("gSaveBlock2Ptr")) + SB2_DEX_OWNED
+    table = profile.symbol("sSpeciesToNationalPokedexNum")
+
+    def marked(b: Battler) -> bool:
+        if b.side != "opponent" or b.ghost or not b.species_id:
+            return False
+        bit = bridge.read16(table + 2 * (b.species_id - 1)) - 1
+        return bit >= 0 and bool(bridge.read8(owned + bit // 8) >> bit % 8 & 1)
+
+    return replace(state, battlers=tuple(replace(b, caught_mark=True) if marked(b) else b for b in state.battlers))
+
+
 def read_battlers(bridge, profile: Profile, *, tables: Tables | None = None) -> BattleState:
     """The Pokemon on the field, from ``gBattleMons`` and its neighbours.
 
@@ -782,6 +817,15 @@ def _display_name(species: str, nickname: str | None) -> str:
     return species
 
 
+EGG_WORDS = "an Egg"
+
+
+def shown_member(mon: Any) -> str:
+    """A party member as a result names it: ``_display_name``, and "an Egg" for an egg, whose species the game does
+    not show and whose nickname field holds "タマゴ" (WP2.30: "タマゴ (Togepi) joined the party.", Terra T19579)."""
+    return EGG_WORDS if getattr(mon, "is_egg", False) else _display_name(mon.species, mon.nickname)
+
+
 def party_line(mon: PartyMon, *, include_item: bool = False, status_age: str | None = None) -> str:
     """One party line, e.g. ``Charmander Lv 7, HP 9/24, Scratch 35/35, Growl 40/40``. ``status_age``
     (WP2.18): how long the status has been seen, put after it (``_status_text``)."""
@@ -826,8 +870,13 @@ def opponent_line(b: Battler) -> str:
         parts.append("confused")
     if b.ghost:
         parts.append(GHOST_LINE)
+    elif b.caught_mark:
+        parts.append(CAUGHT_LINE if not b.status_names else "already caught")     # a status hides the ball
     return "Opponent: " + ", ".join(parts)
 
+
+CAUGHT_LINE = "already caught (the ball by its name)"
+"""Ends a wild opponent's line when the game draws its ball icon there (WP2.30): a species caught before."""
 
 GHOST_LINE = "the game cannot identify it"
 """Ends the opponent line of an unidentified GHOST (WP7.68): ``Opponent (wild): GHOST Lv 16, HP 100%, the game

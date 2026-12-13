@@ -754,6 +754,25 @@ def object_word(bridge, profile, gfx: int) -> tuple[str, str]:
     return word, category
 
 
+DOLL_SCRIPTS = ("FourIsland_LoreleisHouse_EventScript_Doll", "SaffronCity_CopycatsHouse_2F_EventScript_Doll")
+"""The scripts of the stuffed Pokémon that stand about in two houses: drawn with a Pokémon's sprite, but objects."""
+_DOLL_CACHE: dict[int, frozenset[int]] = {}
+
+
+def _doll_ids(bridge, profile) -> frozenset[int]:
+    """The local ids of the current map's objects whose script is one of ``DOLL_SCRIPTS`` (ROM data, cached by
+    the address of the map's events; struct ObjectEventTemplate: localId 0x00, script 0x10, 0x18 bytes)."""
+    events = bridge.read32(profile.symbol("gMapHeader") + HEADER_EVENTS)
+    found = _DOLL_CACHE.get(events)
+    if found is None:
+        count, at = bridge.read8(events), bridge.read32(events + 4)     # objectEventCount, objectEvents
+        data = bridge.read_range(at, count * 0x18) if count else b""
+        scripts = {profile.symbol(name) for name in DOLL_SCRIPTS}
+        found = _DOLL_CACHE[events] = frozenset(
+            data[i] for i in range(0, len(data), 0x18) if struct.unpack_from("<I", data, i + 0x10)[0] in scripts)
+    return found
+
+
 def moving_words(movement_type: int) -> str | None:
     """How an object's movement type (``ObjectEvent.movementType``, include/constants/event_object_movement.h) takes
     it off its tile, in plain words, or None when it never does (WP7.76): ``MOVEMENT_TYPE_WALK_UP_AND_DOWN`` and
@@ -1180,6 +1199,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         word, category = object_word(bridge, profile, objects[base + OBJ_GRAPHICS_ID])
         here = (objects[base + OBJ_MAP_GROUP], objects[base + OBJ_MAP_NUM]) == (group & 0xFF, number & 0xFF)
         local = objects[base + OBJ_LOCAL_ID] if here else -1
+        if category == "pokemon" and local in _doll_ids(bridge, profile):
+            category = "thing"       # WP2.30: Lorelei's dolls counted as "5 people not talked to"
         moves = moving_words(objects[base + OBJ_MOVEMENT_TYPE]) if category != "thing" else None     # WP7.76
         if other_level:
             things.append(Thing(ox, oy, word + ANOTHER_LEVEL, category, local, moves))
@@ -2664,6 +2685,25 @@ def blocked_note(bridge, profile, direction: str, mode_state=None, *, target: bo
     return text
 
 
+def _out_of_reach_by_level(g: "FieldGrid", x: int, y: int) -> bool:
+    """A at the object on (x, y) finds nothing because it stands on another level than the player
+    (GetInteractedObjectEventScript asks GetObjectEventIdByPosition with the player's elevation, or 0 when the
+    tile's own is 0; AreElevationsCompatible). WP2.30: the hiker (14,10) of Ruin Valley, on the sand below the
+    grass at (14,9): "Nothing to interact with: the tile in front of you, (14,10), is a person (hiker)."
+    (Terra T20051)."""
+    mine = getattr(g, "player_elevation", 0)
+    if not mine or not g.elevation(x, y):
+        return False
+    for k in range(OBJECT_EVENTS_COUNT):
+        base = k * OBJECT_EVENT_SIZE
+        if base == g.me or not g.objects[base + OBJ_FLAGS0] & 1:
+            continue
+        ox, oy = (v - MAP_OFFSET for v in struct.unpack_from("<hh", g.objects, base + OBJ_CURRENT))
+        if (ox, oy) == (x, y):
+            return g.objects[base + OBJ_ELEVATION] & 0x0F not in (0, mine)
+    return False
+
+
 def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) -> str | None:
     """After an A in the field that started nothing: what the tile the player faces is, in the
     legend's words ("Nothing to interact with: the tile in front of you, (34,12), is a ledge.").
@@ -2704,6 +2744,10 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
             if shore.startswith(("A ", "An ")):
                 shore = shore[0].lower() + shore[1:]
             return f"Nothing to interact with from here: {shore}."
+        if _out_of_reach_by_level(g, x, y):
+            who = _person_words(thing, names, "a") if cell == PERSON else f"an object ({thing.word})"
+            return (f"Nothing to interact with from here: {who} is at ({x},{y}), but on another level (higher or lower "
+                    f"ground) than you, and A does not reach across.")
         if cell == PERSON:
             words = _person_words(thing, names, "a")
         elif thing.word == BOULDER_WORD:   # WP7.72: the words of blocked_note

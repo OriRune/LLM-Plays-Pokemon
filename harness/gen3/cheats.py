@@ -521,7 +521,7 @@ class Cheats:
             struct.pack_into("<H", new, BOX_CHECKSUM, checksum_of(bytes(secure)))
             new[BOX_SECURE:BOX_SECURE + SECURE_SIZE] = decrypt_secure(bytes(secure), mon.personality, mon.ot_id)
             new_all[slot * POKEMON_SIZE:(slot + 1) * POKEMON_SIZE] = new
-            name = mon.species if not mon.nickname or mon.nickname.casefold() == mon.species.casefold() \
+            name = "Egg" if mon.is_egg else mon.species if not mon.nickname or mon.nickname.casefold() == mon.species.casefold() \
                 else f"{mon.nickname} ({mon.species})"
             parts = [f"HP {mon.hp}/{mon.max_hp} → {mon.max_hp}/{mon.max_hp}"]
             if mon.status_names:

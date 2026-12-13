@@ -15,9 +15,8 @@ Step one frame at a time until the mode reader reports ``idle`` on 2 consecutive
 The game is also settled before the first press of a turn (free when the last act ended
 settled and nothing has stepped since).
 
-Some screens never report idle (the submenus of the PC's Pokémon boxes, read as ``pc_box``: anything
-the mode reader reports as ``unknown``; the TM Case is read since WP2.20, the double battle's target
-choice since WP2.26). For
+Some screens never report idle (anything the mode reader reports as ``unknown``; the TM Case is read
+since WP2.20, the double battle's target choice since WP2.26, the PC's Pokémon boxes since WP2.30). For
 those, and only those, a *quiet* rule ends the wait early:
 
     the mode reader says not idle, with a detail in ``QUIET_DETAILS`` (or ``cutscene`` with
@@ -975,9 +974,10 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
 from harness.gen3.facts import BADGE_NAMES, Facts, fingerprint, place_label, read_facts
-from harness.gen3.party import _display_name
-from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, COLUMN, MAP, MAP_GRID_HEIGHT, MAP_GRID_WIDTH, OVERWORLD,
-                               REGION_MAP_HOLD_FRAMES, Choice, Menu, ModeState, read_mode)
+from harness.gen3.boxes import slot_words
+from harness.gen3.party import _display_name, shown_member
+from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, BOX, COLUMN, MAP, MAP_GRID_HEIGHT, MAP_GRID_WIDTH, OVERWORLD,
+                               REGION_MAP_HOLD_FRAMES, ROW, Choice, Menu, ModeState, read_mode)
 
 # --- Tunables -------------------------------------------------------------------------------
 
@@ -1016,8 +1016,8 @@ GFX_BOULDER = 97                 # OBJ_EVENT_GFX_PUSHABLE_BOULDER (include/const
 CLOSED_SLOT = -3                 # ``pathfind.Body.slot`` of a walk's ``closed`` tiles (WP7.69; not a stop, not anyone)
 
 # Screens the mode reader never reports idle, where the quiet rule may end a settle.
-QUIET_DETAILS = frozenset({"unknown", "pc_box"})   # pc_box: the PC's boxes, not read; the double battle's
-# target choice was here until WP2.26, which reads it
+QUIET_DETAILS = frozenset({"unknown"})   # the double battle's target choice was here until WP2.26, which reads it,
+# and the PC's boxes until WP2.30
 
 # Scenes a press can pass through without either settled reading showing them (PressRecord.passed)
 PASSED_OLD_MAN = "old_man_demonstration"   # the old man's catching demonstration (a battle he plays)
@@ -1062,6 +1062,7 @@ BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (s
 # player's battler changes while gBattlerAttacker is the foe and gCurrentMove one of those moves).
 PASSED_FOE_ITEM = "foe_item:"
 PASSED_DRAGGED = "dragged:"
+PASSED_LAST_OUT = "last_out:"               # WP2.30: + the species the player had out when the battle got its outcome
 FOE_ITEM_SCRIPTS = ("BattleScript_AIUseFullRestoreOrHpHeal", "BattleScript_UseFluffyTail")
 DRAG_MOVES = frozenset({18, 46})            # MOVE_WHIRLWIND, MOVE_ROAR (include/constants/moves.h)
 NOT_USED_WORDS = {
@@ -1090,17 +1091,20 @@ MENU_DETAILS = frozenset({
     "summary", "battle_action_menu", "battle_move_menu", "battle_move_switch", "battle_target_menu",
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
     "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
-    "fly_map", "berry_pouch",
+    "fly_map", "berry_pouch", "pc_box", "pc_box_menu", "pc_which_box",
 })
+BOX_SCREENS = frozenset({"pc_box", "pc_box_menu", "pc_which_box"})
+"""The PC's box screens (WP2.30): an entry of their menus that leads back to the boxes (MOVE, PLACE, WITHDRAW, a
+box to store in) does not end the act (``decide``, row 12), so a Pokémon can be moved in one reply."""
 TEXT_DETAILS = frozenset({"dialog", "battle_message", "battle_level_up", "evolution", "item_scene", "level_up",
-                          "trade"})
+                          "trade", "egg_hatch"})
 # Details whose ``text`` is a list of entries or a screen's description, not a message box.
 _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "party_reorder", "battle_action_menu",
                                 "battle_move_menu", "battle_move_switch", "battle_target_menu", "battle_party_menu",
                                 "party_submenu", "summary", "bag", "battle_bag", "bag_submenu",
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
-                                "pc_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
+                                "pc_box", "pc_box_menu", "pc_which_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
                                 "pp_move_menu", "berry_pouch", "berry_pouch_submenu"})
 
 
@@ -1125,6 +1129,13 @@ def message_body(text: str | None) -> str | None:
         return None
     lines = [line for line in text.split("\n") if not (line.startswith("> ") or line.startswith("  "))]
     return "\n".join(lines).strip("\n") or None
+
+
+def _other_list(before: ModeState, after: ModeState, button: Button) -> bool:
+    """Whether A on a list of choices brought the same question with other entries (WP2.30: OTHER on the
+    Seagallop harbours' list turns its page)."""
+    return (button == Button.A and after.detail == before.detail == "multichoice"
+            and _entries(after.text) != _entries(before.text))
 
 
 def box_text(ms: ModeState) -> str | None:
@@ -1213,7 +1224,8 @@ def decide(before: View, after: View, button: Button, *, printed: bool, changed:
         kb = TEXT
     if ka == QUESTION:
         if kb == QUESTION and after.mode.detail == before.mode.detail \
-                and message_body(after.mode.text) == message_body(before.mode.text):
+                and message_body(after.mode.text) == message_body(before.mode.text) \
+                and not _other_list(before.mode, after.mode, button):
             return None, 5
         return DIALOG_CHANGED, 6
     if kb == TEXT:
@@ -1226,7 +1238,7 @@ def decide(before: View, after: View, button: Button, *, printed: bool, changed:
         if ka == MENU_KIND:
             if after.mode.detail == before.mode.detail:
                 return None, 11
-            if button == Button.B:
+            if button == Button.B or (after.mode.detail == "pc_box" and before.mode.detail in BOX_SCREENS):
                 return None, 12
             if before.mode.detail == "battle_action_menu" and after.mode.detail == "battle_move_menu":
                 return None, 13
@@ -1409,9 +1421,9 @@ class TextLog:
     def _commit(self, t: str) -> None:
         if not t:
             return
-        if t == self.prev:
+        if t == self.prev or t.startswith(gmode.BRAILLE_HEAD):
             self._occur(t, "again")       # the same box read again with nothing between (WP8.52: logged)
-            return
+            return                        # WP2.30: or a Braille page gone by, which holds no words to keep
         self.prev = t
         self._occur(t, "kept", done=len(self.done))
         self.done.append(t[:self.chars])
@@ -2016,14 +2028,17 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
     it ("POTION x5"), the label ("tackle", "Poke Ball"), a label that starts with the name, a line that
     starts with it as whole words ("DIGLETT Lv15" for "DIGLETT Lv15 HP 32/32", WP7.66: Luna sent it six times on
     a party list of two Digletts and was told it was no entry), a label that holds it. Several entries that read
-    the same (two stacks of one item) are one."""
+    the same (two stacks of one item) are one. YES and NO are only ever whole labels, and one or two letters are
+    never looked for inside one (WP2.30: "NO" picked VENONAT on the PC's box screen)."""
     n = normal_name(name)
     if not n:
         return "unknown", []
     labels = [normal_name(c.label) for c in choices]
     lines = [normal_name(c.line) for c in choices]
+    if n in ("yes", "no") and n not in labels:
+        return "unknown", []
     for test in (lambda i: lines[i] == n, lambda i: labels[i] == n, lambda i: labels[i].startswith(n),
-                 lambda i: lines[i].startswith(n + " "), lambda i: n in labels[i]):
+                 lambda i: lines[i].startswith(n + " "), lambda i: len(n) > 2 and n in labels[i]):
         found = [i for i in range(len(choices)) if test(i)]
         if found:
             if len({lines[i] for i in found}) > 1:
@@ -2058,6 +2073,8 @@ def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
     if k == FIELD:
         return "free"
     if k == TEXT and ms.idle and ms.waiting_for == ADVANCE_TEXT and ms.detail != "unknown":
+        if ms.debug.get("braille"):
+            return "braille"         # WP2.30: the dots are only in the picture, so a page is left for the player to see
         return None if ms.text is not None else "unread"
     return {QUESTION: "question", MENU_KIND: "menu"}.get(k, "screen")
 
@@ -2177,6 +2194,7 @@ class Executor:
             self._probe_foe_turn()
         if ms.mode == BATTLE and self._run_tries_at_press is not None:
             self._probe_run()
+            self._probe_last_out()
         if self._trail is not None:
             self._probe_trail()
         return ms
@@ -2226,6 +2244,19 @@ class Executor:
         tries = self._run_tries()
         if tries is not None and tries > self._run_tries_at_press and PASSED_RAN_AWAY not in self._passed:
             self._passed.add(PASSED_RUN_FAILED)
+
+    def _probe_last_out(self) -> None:
+        """The player's Pokémon on the field once the battle has an outcome (WP2.30), for "blew your X out of the
+        battle": X had been taken from the reading before the press, which the press's own switch makes wrong
+        (Terra T18257). Single battles only, read on the first frame with an outcome."""
+        br, p = self.bridge, self.profile
+        if br.read_range(p.symbol("gBattleOutcome"), 1)[0] == 0:
+            return
+        if any(w.startswith(PASSED_LAST_OUT) for w in self._passed) or br.read8(p.symbol("gBattlersCount")) != 2:
+            return
+        species = br.read16(p.symbol("gBattleMons"))          # battler 0: the player's, species first
+        if species:
+            self._passed.add(PASSED_LAST_OUT + p.species_name(species))
 
     def _run_tries(self) -> int | None:
         """``gBattleStruct->runTries`` now, or None when no battle structure is allocated (WP2.22)."""
@@ -4325,7 +4356,7 @@ class Executor:
                 return before, cleared, CHOICE_FAILED
             c.pocket = menu.pocket_name
         tried: set[Button] = set()
-        on_map = menu.layout == MAP        # the Fly map (WP2.28): the cursor may be on no entry's square
+        on_map = menu.layout in (MAP, BOX) # the Fly map (WP2.28), the PC's boxes: the cursor may be on no entry's square
         for _ in range(2 * len(menu.choices) + 8 + (MAP_GRID_WIDTH + MAP_GRID_HEIGHT if on_map else 0)):
             at = _entry_index(menu, target)
             if at is None or (menu.cursor is None and not (on_map and menu.spot is not None)):
@@ -4550,6 +4581,14 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
         rows = [Button.DOWN if r1 > r0 else Button.UP] if r1 != r0 else []
         cols = [Button.RIGHT if c1 > c0 else Button.LEFT] if c1 != c0 else []
         return next((b for b in rows + cols if b not in tried), None)
+    if menu.layout == BOX:             # WP2.30: the PC's box screen
+        from harness.gen3.boxes import toward
+        step = toward(menu.spot, menu.shown[at].at)
+        return Button(step) if step is not None and Button(step) not in tried else None
+    if menu.layout == ROW:             # WP2.30: the PC's "which box", LEFT and RIGHT, the shorter way round
+        right, left = (at - cursor) % n, (cursor - at) % n
+        order = [Button.RIGHT, Button.LEFT] if right <= left else [Button.LEFT, Button.RIGHT]
+        return next((b for b in order if b not in tried), None)
     if menu.layout == COLUMN:
         down, up = (at - cursor) % n, (cursor - at) % n
         if not menu.wraps:
@@ -4567,6 +4606,10 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
 def _offered(menu: Menu) -> list[str]:
     """The entries a refused choose names: the menu's own, then the other pockets' items. Their labels, or
     their whole lines when two labels read the same (a party of two Digletts: "DIGLETT Lv15 HP 32/32", WP7.66)."""
+    if getattr(menu, "layout", None) == BOX:          # WP2.30: up to 30 Pokémon, which the screen's text lists with their places
+        from harness.gen3.boxes import BOX_TITLE, BUTTONS, IN_PARTY, PARTY_SIZE
+        return ["the Pokémon listed on the screen"] + [
+            c.label for c in menu.choices if c.at[0] in (BOX_TITLE, BUTTONS) or c.at == (IN_PARTY, PARTY_SIZE)]
     labels = [normal_name(c.label) for c in menu.choices]
     if len(set(labels)) < len(labels):
         return [c.line for c in menu.choices]
@@ -4584,6 +4627,8 @@ def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
         return "text is on the screen"
     if k in (MENU_KIND, QUESTION) and not ms.idle:
         return "the menu is not ready yet"
+    if ms.detail in ("summary", "trainer_card"):
+        return "there is nothing to choose on this screen: B goes back"
     if k in (MENU_KIND, QUESTION):
         return "this screen's entries cannot be chosen by name"
     return "no menu the harness can read is open"
@@ -4711,6 +4756,8 @@ _OPEN_WORDS = {
     "pc_item_submenu": "an item submenu opened",
     "pc_storage_menu": "the Pokémon storage menu opened",
     "pc_box": "the Pokémon storage boxes opened",
+    "pc_box_menu": "a box of choices opened",
+    "pc_which_box": "the game asks which box",
     "town_map": "the town map opened",
     "fly_map": "the Fly map opened",
     "tm_case": "the TM Case opened",
@@ -4723,6 +4770,7 @@ _OPEN_WORDS = {
     "berry_pouch": "the Berry Pouch opened",
     "berry_pouch_submenu": "the berry's box opened",
     "trade": "the trade started",
+    "egg_hatch": "an egg started hatching",               # WP2.30
 }
 _PLACE_WORDS = {
     "start_menu": "the start menu", "party_menu": "the Pokémon list", "party_submenu": "the Pokémon submenu",
@@ -4734,7 +4782,8 @@ _PLACE_WORDS = {
     "battle_bag": "the bag", "shop_list": "the shop's item list", "naming_screen": "the naming screen",
     "pc_menu": "the PC's menu", "pc_item_storage": "the item storage menu",
     "pc_items": "the list of items stored in the PC",
-    "pc_storage_menu": "the Pokémon storage menu", "town_map": "the town map", "tm_case": "the TM Case",
+    "pc_storage_menu": "the Pokémon storage menu", "pc_box": "the box screen", "pc_box_menu": "the box of choices",
+    "pc_which_box": "the choice of a box", "town_map": "the town map", "tm_case": "the TM Case",
     "berry_pouch": "the Berry Pouch",
     "fly_map": "the Fly map",
     "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
@@ -4878,7 +4927,7 @@ def _battle_start_words(after: Facts) -> str:
     return f"a battle started ({who})" if who else "a battle started"
 
 
-def _battle_end_words(before: Facts, after: Facts) -> str:
+def _battle_end_words(before: Facts, after: Facts, passed: Sequence[str] = ()) -> str:
     """"the battle ended: you won", ...; a demonstration's end says it was not the player's and
     that the party did not change (the old man's catch is his, not the player's)."""
     outcome = after.snapshot.last_battle_outcome
@@ -4889,7 +4938,11 @@ def _battle_end_words(before: Facts, after: Facts) -> str:
         return "the demonstration battle ended (not yours: your party did not change)"
     words = _OUTCOME_WORDS.get(outcome, "the battle ended")
     if "{" in words:
-        words = words.format(**_field_names(before))
+        names = _field_names(before)
+        for p in passed:                        # WP2.30: the one out when it ended, not when the press began
+            if p.startswith(PASSED_LAST_OUT):
+                names["mine"] = "your " + p[len(PASSED_LAST_OUT):]
+        words = words.format(**names)
     if after.mode_state.detail == "evolution":
         words += ", then an evolution started"
     return words
@@ -5512,7 +5565,7 @@ def _event_of(r: PressRecord) -> _Seg:
         if ma.mode == BATTLE:
             return _Seg("battle_start", _battle_start_words(a), button=btn)
         if mb.mode == BATTLE:
-            return _Seg("battle_end", _battle_end_words(b, a), button=btn)
+            return _Seg("battle_end", _battle_end_words(b, a, r.passed), button=btn)
         if ma.mode == OVERWORLD:
             if mb.detail in _PLACE_WORDS or mb.detail == "save_dialog":
                 return _Seg("close", "the menu closed and you can move", button=btn)
@@ -5563,6 +5616,9 @@ def _event_of(r: PressRecord) -> _Seg:
     berry = _berry_pouch_event(r)   # WP2.29
     if berry is not None:
         return berry
+    box = _box_event(r)             # WP2.30
+    if box is not None:
+        return box
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
@@ -5637,8 +5693,6 @@ def _event_of(r: PressRecord) -> _Seg:
         return _Seg("open", phrase, button=btn)
     if ka == TEXT and kb != TEXT:
         return _Seg("open", "a message appeared", button=btn)
-    if ma.detail == "pc_box" and mb.detail != "pc_box":     # a screen not read, but known
-        return _Seg("open", _OPEN_WORDS["pc_box"], button=btn)
     return _looked(r)
 
 
@@ -5733,6 +5787,146 @@ def _tm_case_event(r: PressRecord) -> _Seg | None:
     return None
 
 
+def _box_view(ms: ModeState):
+    """The ``boxes.BoxView`` of a reading on the PC's box screens (``debug["pc_box"]``), or None."""
+    return ms.debug.get("pc_box")
+
+
+def _box_moved(b, a, stored: bool = False) -> list[str]:
+    """What changed place between two readings of the box screen (WP2.30), in the game's terms: "withdrew PIKACHU Lv3
+    from BOX1: it is now party member 4", "stored X in BOX4 (row 1, column 2)", "picked up X from BOX7 (...)", "put X
+    down in BOX7 (...)", "released X", and for MOVE ITEMS the items that changed holder. ``stored``: the press
+    answered "which box"."""
+    names = {**(a.names or {}), **(b.names or {})}
+
+    def places(v):
+        out = {pid: ("box",) + at for pid, at in (v.stored or {}).items()}
+        out.update({m.personality: ("party", i) for i, m in enumerate(v.party) if m is not None})
+        if v.hand is not None:
+            out[v.hand.personality] = ("hand",)
+        return out
+
+    if b.group == 2 or a.group == 2:       # several picked up or put down together
+        if b.group == a.group:
+            return []
+        return ["picked up the Pokémon chosen together" if a.group == 2 else "put the Pokémon down"]
+    mons = {m.personality: m for v in (b, a) for m in (*v.slots, *v.party, v.hand) if m is not None}
+    was, now = places(b), places(a)
+
+    def at(place) -> str:
+        if place[0] == "party":
+            return f"party place {place[1] + 1}"
+        return f"{names.get(place[1], f'box {place[1] + 1}')} ({slot_words(place[2])})"
+
+    out = []
+    # a Pokémon put down first, then one picked up (SHIFT does both)
+    for pid in sorted(was, key=lambda p: was[p][0] != "hand"):
+        old, new = was[pid], now.get(pid)
+        if old == new or (new is not None and old[0] == new[0] == "party"):     # the party closing up is not a move
+            continue
+        mon = mons.get(pid)
+        who = mon.text if mon is not None else "a Pokémon"
+        if new is None:
+            out.append(f"released {who}" if a.option != 3 else f"{who} is gone")
+        elif new[0] == "hand":
+            out.append(f"picked up {who} from {'the party' if old[0] == 'party' else at(old)}")
+        elif old[0] == "hand":
+            out.append(f"put {who} down: it is now party member {new[1] + 1}" if new[0] == "party"
+                       else f"{'stored' if stored else 'put'} {who}{'' if stored else ' down'} in {at(new)}")
+        elif new[0] == "party":
+            out.append(f"withdrew {who} from {names.get(old[1], f'box {old[1] + 1}')}: it is now party member {new[1] + 1}")
+        elif old[0] == "party":
+            out.append(f"stored {who} in {at(new)}")
+        else:
+            out.append(f"moved {who} from {at(old)} to {at(new)}")
+    for pid, place in now.items():         # out of the hand's reach only when a reading caught it half way
+        if pid not in was and pid in mons and place[0] != "hand":
+            out.append(f"{mons[pid].text} is now at {at(place)}")
+    held = {m.personality: m.item for m in (*b.slots, *b.party) if m is not None}
+    for m in (*a.slots, *a.party):
+        if m is None or m.personality not in held or held[m.personality] == m.item:
+            continue
+        if held[m.personality]:
+            out.append(f"{m.text} no longer holds {held[m.personality]}")
+        if m.item:
+            out.append(f"{m.text} now holds {m.item}")
+    return out
+
+
+def _box_event(r: PressRecord) -> _Seg | None:
+    """What a press did on the PC's box screens (WP2.30), or None off them. Until then every press there read "the
+    screen changed" or "little visible change" (Terra T17804 to T17829, T17916 to T17953, T18481 to T18522)."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    b, a = _box_view(mb), _box_view(ma)
+    if a is not None and b is None and ma.detail == "pc_box":
+        if mb.detail == "pc_storage_menu":
+            n = a.filled
+            return _Seg("open", f"{_OPEN_WORDS['pc_box']}: {a.name}, " + ("empty" if not n else f"{n} of 30 slots taken"),
+                        button=btn)
+        return _Seg("open", "went back to the boxes", button=btn)
+    if a is None or b is None:
+        return None
+    moved = _box_moved(b, a, mb.detail == "pc_which_box")
+    if ma.detail == "yes_no" and mb.detail != "yes_no":
+        chose = f"chose {cursor_label(mb.text)}, then " if mb.detail == "pc_box_menu" and btn == Button.A else ""
+        return _Seg("open", f"{chose}{_OPEN_WORDS['yes_no']}", button=btn)
+    if mb.detail == "yes_no":
+        ans = "answered NO" if btn == Button.B else f"answered {cursor_label(mb.text)}" if btn == Button.A else None
+        if ans is None or ma.detail == "yes_no":
+            return None
+        return _Seg("answer", ans + (": " + " and ".join(moved) if moved else ""), button=btn)
+    if ma.detail == "dialog":
+        if mb.detail == "dialog":
+            return None
+        tail = f": {' and '.join(moved)}" if moved else ""
+        return _Seg("open", "a message appeared" + tail, button=btn)
+    chose = cursor_label(mb.text) if mb.detail == "pc_box_menu" and btn == Button.A else None
+    if moved:
+        return _Seg("open", " and ".join(moved), button=btn)
+    if ma.detail == mb.detail == "pc_which_box":
+        if mb.debug.get("which_box") == ma.debug.get("which_box"):
+            return _Seg("nothing", button=btn, buttons=[btn])
+        return _Seg("cursor", f"the box shown is now {ma.debug.get('which_box')}", button=btn)
+    if ma.detail == "pc_which_box":
+        return _Seg("open", (f"chose {chose}, then " if chose else "") + f"{_OPEN_WORDS['pc_which_box']}, "
+                            f"showing {ma.debug.get('which_box')}", button=btn)
+    if ma.detail == "pc_box_menu":
+        marks = any(e.startswith("circle: ") for e in _entries(ma.text))
+        if mb.detail == "pc_box_menu" and (marks and any(e.startswith("circle: ") for e in _entries(mb.text))
+                                           or _entries(mb.text) == _entries(ma.text)):
+            return _menu_move(r)
+        mon = a.under() if a.area != 2 else None
+        if a.hand is not None:
+            mon = a.hand
+        what = "the marking box" if marks else f"the choices for {mon.text}" if mon is not None and "JUMP" not in _entries(ma.text) else "the box's choices"
+        return _Seg("open", f"{what} opened, cursor on {cursor_label(ma.text)}", button=btn)
+    if ma.detail != "pc_box":
+        return None
+    if a.box != b.box:
+        n = a.filled
+        return _Seg("pocket", f"the box shown is now {a.name}, " + ("empty" if not n else f"{n} of 30 slots taken"), button=btn)
+    if a.quick != b.quick:
+        return _Seg("value", f"picking up at once is now {'on' if a.quick else 'off'}", button=btn)
+    if a.hand_item != b.hand_item:
+        return _Seg("open", f"the item in hand is now {a.hand_item}" if a.hand_item else f"{b.hand_item} left the hand",
+                    button=btn)
+    if a.name != b.name:
+        return _Seg("open", f"the box is now named {a.name}", button=btn)
+    opened = "" if a.party_open == b.party_open else "the party's column opened" if a.party_open \
+        else "the party's column closed"
+    if (a.area, a.pos) != (b.area, b.pos):
+        if opened:
+            return _Seg("open", f"{opened} and the cursor went to {a.where()}", button=btn)
+        return _Seg("cursor", f"cursor is now on {a.where()}", button=btn)
+    if opened:
+        return _Seg("open", opened, button=btn)
+    if mb.detail in BOX_SCREENS and mb.detail != "pc_box":
+        return _Seg("open", "went back to the boxes", button=btn)
+    if mb.detail == "dialog":
+        return _Seg("open", "the message closed, back to the boxes", button=btn)
+    return _Seg("nothing", button=btn, buttons=[btn])
+
+
 def _berry_pouch_event(r: PressRecord) -> _Seg | None:
     """A or B in the Berry Pouch (WP2.29), where the generic rows say "the berry's box opened" or "the bag opened": a
     berry chosen and the box it opens, and the pouch closed, back to the bag; and A on the Pokémon an in-game trade
@@ -5819,6 +6013,9 @@ def _menu_move(r: PressRecord) -> _Seg:
             if la is not None:
                 phrase += f", cursor on {_short_label(la)}"
             return _Seg("pocket", phrase, button=r.button)
+        if _other_list(mb, ma, r.button):
+            return _Seg("open", f"the list changed, now with {', '.join(_entries(ma.text))}; cursor on {la}",
+                        button=r.button)
         if la is not None and lb is not None and la != lb:
             key_b, key_a = lb.split(":")[0], la.split(":")[0]
             if ":" in la and key_a == key_b:
@@ -6192,6 +6389,7 @@ _AUTO_ENDINGS = {
     "quiet": "now a screen the harness cannot read is open",
     "cap": "the game is still busy",
     "limit": "the text is still going",
+    "braille": "now a text written in Braille is on the screen",
     "unread": "now a message the harness cannot read is waiting",
     "unreadable": "then the screen changed",
 }
@@ -6225,7 +6423,7 @@ def _auto_events(auto_records: list[PressRecord]) -> list[str]:
         if a.mode == BATTLE and b.mode != BATTLE:
             events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
-            events.append(_battle_end_words(b, a))
+            events.append(_battle_end_words(b, a, r.passed))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
             events.append(f"entered {getattr(a, 'place', a.location)}")
         passed = _passed_words(r)
@@ -7311,16 +7509,24 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     by_pid = {m.personality: m for m in start.party if m.usable}
     pp: list[str] = []
     traded = _trade_sentence(records, start, end)      # WP2.29: an in-game trade
+    # WP2.30: a Pokémon that was in a PC box or in hand there was withdrawn, not met: the press says so
+    pc = {p for r in records for v in (_box_view(r.before.mode_state), _box_view(r.after.mode_state)) if v is not None
+          for p in (*(v.stored or {}), *([v.hand.personality] if v.hand else []))}
     if traded:
         out.append(traded)
     for m in end.party:
         if not m.usable:
             continue
         old = by_pid.get(m.personality)
-        name = _display_name(m.species, m.nickname)   # as the party lines name it
+        name = shown_member(m)                        # as the party lines name it
         if old is None:
-            if not traded:
-                out.append(f"{name} joined the party.")
+            if not traded and m.personality not in pc:
+                out.append(f"{name[0].upper()}{name[1:]} joined the party.")
+            continue
+        if getattr(m, "is_egg", False):
+            continue                                  # an egg's fields are not shown to the player
+        if getattr(old, "is_egg", False):
+            out.append(f"The Egg hatched: it is a {m.species}.")      # WP2.30
             continue
         if m.species != old.species:
             out.append(f"{_display_name(old.species, old.nickname)} evolved into {m.species}.")
@@ -7354,8 +7560,8 @@ def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str
         return None
     now = {m.personality for m in end.party if m.usable}
     was = {m.personality for m in start.party if m.usable}
-    gone = [_display_name(m.species, m.nickname) for m in start.party if m.usable and m.personality not in now]
-    came = [_display_name(m.species, m.nickname) for m in end.party if m.usable and m.personality not in was]
+    gone = [shown_member(m) for m in start.party if m.usable and m.personality not in now]
+    came = [shown_member(m) for m in end.party if m.usable and m.personality not in was]
     if not gone or not came:
         return None
     return f"You traded {' and '.join(gone)} for {' and '.join(came)}."
@@ -7463,7 +7669,7 @@ def _healed_sentence(records: list[PressRecord], start: Facts, end: Facts) -> st
         return None
     for r in records:
         for f in (r.before, r.after):
-            usable = [m for m in f.party if m.usable]
+            usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 return None
     was = [_full(m) for m in before]
@@ -7509,7 +7715,7 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
     wiped = None
     for r in records:
         for f in (r.before, r.after):
-            usable = [m for m in f.party if m.usable]
+            usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 wiped = f
     if wiped is None or end.mode == BATTLE:
@@ -7525,7 +7731,8 @@ def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
         full = all(_full(m) for m in party)
         out.append(("Your party is fully healed again (HP and PP are full, no status conditions): " if full
                     else "Your party's HP is full again: ")
-                   + ", ".join(f"{_display_name(m.species, m.nickname)} {m.hp}/{m.max_hp}" for m in party) + ".")
+                   + ", ".join(f"{shown_member(m)} {m.hp}/{m.max_hp}" for m in party
+                               if not getattr(m, "is_egg", False)) + ".")
     return out
 
 

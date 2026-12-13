@@ -281,7 +281,8 @@ def game_now(snapshot, profile, party=None, mode=None, captures: int | None = No
     hp = None
     statused = None
     if all(getattr(m, "state", None) == "ok" for m in members):
-        hp = tuple((int(m.hp), int(m.max_hp)) for m in members)
+        hp = tuple((int(m.hp), int(m.max_hp)) for m in members
+                   if not getattr(m, "is_egg", False))      # WP2.30: an egg never faints nor keeps a party standing
         statused = any(int(getattr(m, "status", 0) or 0) for m in members)
     levels = tuple((_item_key(m.species), int(m.level)) for m in members
                    if getattr(m, "state", None) == "ok" and getattr(m, "species", None))

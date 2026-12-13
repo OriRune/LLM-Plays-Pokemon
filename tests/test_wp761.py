@@ -281,13 +281,14 @@ def test_rom_a_catch_leaves_the_battle_out_of_the_asked_line(bridge):
     a = _adapter(bridge, FISHING)
     turns = [[Choose("BAG")], [Choose("GOOD ROD"), Choose("USE")],
              [Press(Button.B), Press(Button.START), Choose("BAG"), Choose("GOOD ROD"), Choose("USE")],
-             [Press(Button.START), Choose("BAG"), Choose("GOOD ROD"), Choose("USE")], [Press(Button.A)],
              [Choose("FIGHT"), Choose("SLEEP POWDER")], [Choose("FIGHT"), Choose("SLEEP POWDER")],
              [Choose("BAG"), Choose("POKé BALL"), Choose("USE")], [Choose("FIGHT"), Choose("LEECH SEED")],
+             [Choose("FIGHT"), Choose("SLEEP POWDER")],
              [Choose("POKéMON"), Choose("PIDGEY"), Choose("SHIFT")], [Choose("FIGHT"), Choose("TACKLE")],
-             [Choose("POKéMON"), Choose("VENUSAUR"), Choose("SHIFT")], [Choose("FIGHT"), Choose("SLEEP POWDER")],
+             [Choose("POKéMON"), Choose("VENUSAUR"), Choose("SHIFT")],
              [Choose("BAG"), Choose("POKé BALL"), Choose("USE")], [Choose("NO")]]
-    for actions in turns:                                  # sol T2461 to T2475, as logged
+    for actions in turns:                                  # sol T2461 to T2475, about as logged (WP2.30 pages the
+                                                           # fishing texts, so the battle starts two turns sooner)
         a.observe()
         r = a.act(actions, auto_advance_text=True)
     assert "Goldeen joined the party" in r.feedback

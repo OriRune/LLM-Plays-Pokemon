@@ -597,3 +597,39 @@ gText_PokeSum_HmMovesCantBeForgotten    # strings.c: "HM moves can't be\nforgott
 CB2_InitInGameTrade             # trade_scene.c: builds the in-game trade's scene (gMain.state steps)
 CB2_InGameTrade                 # trade_scene.c: the in-game trade's scene
 sTradeAnim                      # trade_scene.c: struct *: u16 state at +0x94 (STATE_END_LINK_TRADE 71 waits for A)
+# --- WP2.30: the PC's box screens (pokemon_storage_system_{data,menu,tasks}.c; the steps are named in mode.py, _poke_storage) ---
+sChooseBoxMenu                  # struct ChooseBoxMenu *: the "which box" popup (inside *gStorage); u8 curBox at +0x244
+sInPartyMenu                    # u8: the party column is open
+sCursorArea                     # u8: CURSOR_AREA_IN_BOX, IN_PARTY, BOX_TITLE, BUTTONS
+sCursorPosition                 # u8: the slot, party place or button under the cursor
+sMovingMonOrigBoxId             # u8: where the Pokémon in hand was picked up (14: the party)
+sMovingMonOrigBoxPos            # u8
+sInMultiMoveMode                # u8: SELECT was pressed: A acts at once, with no menu
+Task_OnSelectedMon              # A on a Pokémon: the MOVE / WITHDRAW / STORE / ... box
+Task_WithdrawMon
+Task_DepositMenu
+Task_ReleaseMon
+Task_ShowMarkMenu
+Task_GiveMovingItemToMon
+Task_ItemToBag
+Task_SwitchSelectedItem
+Task_ShowItemInfo
+Task_CloseBoxWhileHoldingItem
+Task_PrintCantStoreMail
+Task_HandleBoxOptions           # A on the box's name: JUMP / WALLPAPER / NAME / CANCEL
+Task_HandleWallpapers
+Task_JumpBox
+# WP2.30: the Seagallop harbours' list of islands (special DrawSeagallopDestinationMenu, src/script_menu.c)
+DrawSeagallopDestinationMenu
+sSeagallopDestStrings
+gText_Other
+sSpeciesToNationalPokedexNum
+gText_PokemonOnHook
+gText_NotEvenANibble
+gText_ItGotAway
+CB2_EggHatch_0
+CB2_EggHatch_1
+sEggHatchData
+EventScript_BrailleCursorWaitButton
+FourIsland_LoreleisHouse_EventScript_Doll
+SaffronCity_CopycatsHouse_2F_EventScript_Doll
