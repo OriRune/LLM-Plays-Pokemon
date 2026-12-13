@@ -17,7 +17,8 @@ The history lines, the feedback and text of the last act and the walk reminder a
 the checkpoint when it is far enough back. When it is not, ``recent=True`` puts them back from the log, in the words
 the log's code wrote. Not put back at all: a notice about the model's own writes and the entries it recalled (both last
 one turn: only a start with no turn replayed lacks them), the last comment, the goals at the last escalation (only
-``extra.escalation.kept_goals`` reads them) and the adapter's act clock at each earlier turn (``person_check``).
+``extra.escalation.kept_goals`` reads them), the adapter's act clock at each earlier turn (``person_check``) and a
+conversation that was open when the checkpoint was written (its "same text as the last N times" is then not said).
 """
 from __future__ import annotations
 

@@ -207,6 +207,24 @@ def _answer(text: str | None, a: Mapping[str, Any]):
                         prompt_tokens=a.get("prompt_tokens"), completion_tokens=a.get("completion_tokens"))
 
 
+def same_pick(messages: Any, menu: Mapping[str, Any]) -> str:
+    """The logged answer to a goal menu, for the menu asked now: the options come from the prompt and may stand under
+    other letters (or be gone) where today's texts differ, so the pick is given by what it chose; a goal no longer
+    offered is written as the model's own. An answer the log could not use is given back as it was."""
+    picked = (menu.get("menu") or {}).get(menu.get("pick"))
+    if picked is None:
+        return menu["raw"]
+    content = messages[-1]["content"]
+    text = content if isinstance(content, str) else "\n".join(c.get("text", "") for c in content)
+    options = re.findall(r"^\(([a-z])\) (.*)$", text.split("## Pick one")[-1], re.M)
+    if picked == "keep":
+        return json.dumps({"pick": options[0][0]})
+    for letter, goal in options[1:-1]:
+        if goal == menu["text"]:
+            return json.dumps({"pick": letter})
+    return json.dumps({"pick": options[-1][0], "own": menu["text"]})
+
+
 class LoggedModel:
     """The logged answers of the turns before ``live_from``, each in its own place (by the loop's seed), then
     ``live``. ``live_seed(turn, seed)`` gives the seed the live client is asked with (default: the loop's own)."""
@@ -269,7 +287,34 @@ class LoggedModel:
         if found is None:
             self._stop(f"after turn {now}: a side call the log does not hold (seed offset {try_})")
         self.used.add(seed)
-        return _answer(found[2], found[3])
+        text = same_pick(messages, found[3]) if found[1] == "goal_menu" and found[2] is not None else found[2]
+        return _answer(text, found[3])
+
+
+class CannedLive:
+    """A live client that gives the logged replies of the turns from T on: it is handed over to as a model is, and what
+    today's loop asks that the log does not hold (a notice on another turn) is a failed side call, counted."""
+
+    def __init__(self, by_turn: Mapping[int, Mapping[str, Any]], trial_seed: int):
+        from harness.core.loop import call_seed
+        self.answers: dict[int, tuple[str, str | None, Mapping[str, Any]]] = {}
+        self.plays = set()
+        for t, r in by_turn.items():
+            self.answers.update(side_calls(r))
+            tries = [(a.get("raw"), a) for a in r.get("attempts") or []] + [(r.get("reply_raw"), r)]
+            self.plays |= {call_seed(trial_seed, t, i) for i in (0, 1)}
+            self.answers.update({call_seed(trial_seed, t, i): ("play", text, a) for i, (text, a) in enumerate(tries[:2])})
+        self.unknown = 0
+
+    def complete(self, messages, *, seed=None, **kw):
+        from harness.core.model_client import ModelError
+        if seed not in self.answers:
+            if seed in self.plays:
+                raise Diverged("a reply the log's code took was refused now")
+            self.unknown += 1
+            raise ModelError("config", "not in the log")
+        kind, text, a = self.answers[seed]
+        return _answer(same_pick(messages, a) if kind == "goal_menu" and text is not None else text, a)
 
 
 class OperatorReplay:
@@ -474,24 +519,109 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
 
 _SENTENCE = re.compile(r"(?<=[.!?;])\s+|\s+(?=\[)")
 
-SAME_BUT_NUMBERS = "(the same words, other numbers)"
+def _numbers(old: str, new: str) -> bool:
+    """The same words with other numbers."""
+    return bool(old) and re.sub(r"\d+", "0", old) == re.sub(r"\d+", "0", new)
 
-DIFFERENCES: tuple[tuple[str, str, str, str, str], ...] = (
-    # name, sections, what only the log says, what only today's prompt says (full matches), the harness change
-    ("stairs_back", "history|feedback", r"You are standing on stairs or an entrance that leads back to .*: step off it, .*",
-     r"You are standing on stairs or an entrance that leads back to .*\. Standing on it does nothing; .*",
+
+def _opened(old: str, new: str) -> bool:
+    """Two readings of one map row ("y9: blocked x13-17;") that differ only in tiles blocked then and open now."""
+    def tiles(text: str) -> dict[int, str] | None:
+        out: dict[int, str] = {}
+        for part in re.sub(r"^y\d+:", "", text).split(";"):
+            if part.strip():
+                m = re.fullmatch(r"\s*(blocked|open) x([\d, x-]+)", part)
+                if m is None:
+                    return None
+                for run in re.findall(r"(\d+)(?:-(\d+))?", m[2]):
+                    out.update({x: m[1] for x in range(int(run[0]), int(run[1] or run[0]) + 1)})
+        return out
+    was, now = tiles(old), tiles(new)
+    return bool(was) and now is not None and was.keys() == now.keys() and was != now \
+        and all(now[x] == "open" for x in was if was[x] != now[x])
+
+
+def _reason(old: str, new: str) -> bool:
+    """The same refused walk with another reason after "from here:" (and so another count of the same answer)."""
+    cut = re.compile(r"(no way to .{1,80}? (?:was found|is known) from (?:here|\(\d+,\d+\))): ", re.I)
+    was, now = cut.search(old), cut.search(new)
+    return was is not None and now is not None and old[:was.end()] == new[:now.end()]
+
+
+def _places(text: str) -> list[str]:
+    """The place names of an "and N more: ..." list, after a place listed with its exits before it."""
+    head, _, rest = text.partition(" more: ")
+    return re.findall(r"^(.*?) \(.*; and \d+$", head) + rest.split(", ")
+
+
+DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    # name, sections, what only the log says and what only today's prompt says (full matches, or a test of the two),
+    # the harness change
+    ("stairs_back", "history|feedback",
+     (r"You are standing on stairs or an entrance that leads back to .*: step off it, .*",
+      r"You are standing on stairs or an entrance that leads back to .*\. Standing on it does nothing; .*"),
      "WP7.75 #20: arriving on stairs no longer ends in an instruction to walk back"),
-    ("walk_line", "explored", r"You can walk by yourself to any place named here with .*",
-     r"You can walk by yourself with .* to any place named here that a way you have used reaches, .*",
+    ("just_left", "history|feedback",
+     (r"(?:Result: )?(.*), the place you just left\.( You are standing on stairs .*)?",
+      r"(?:Result: )?(.*)\.( You are standing on stairs .*)?"),
+     "WP7.74: parts read a pushed boulder at its live tile, so the part left can have another name than the part "
+     "entered one act later, and \"the place you just left\" (kept by map and part) is not said"),
+    ("walk_line", "explored",
+     (r"You can walk by yourself to any place named here with .*",
+      r"You can walk by yourself with .* to any place named here that a way you have used reaches, .*"),
      "WP8.58: the walk line says go_to follows ways already used, where a named part is not reached"),
-    ("two_battles", "history|feedback", r"Foe .* left the battle and foe .* came out \(HP \d+%\)\.", "",
+    ("two_battles", "history|feedback", (r"Foe .* left the battle and foe .* came out \(HP \d+%\)\.", r""),
      "WP7.75 #14: an escape and a new battle in one act are no longer told as a change of foe"),
-    ("place_count", "explored", r"and \d+ more: .*", SAME_BUT_NUMBERS,
+    ("place_count", "explored", lambda old, new: old.startswith("and ") and _numbers(old, new),
      "WP7.74: fast water closes Surf starts, so Seafoam Islands - B3F is three parts and not two (one more place)"),
-    ("changed_ground", "explored", r"no way you have used reaches the .* part now; you have walked there, and until .*",
-     r"no way you have used reaches the .* part;",
+    ("changed_ground", "explored",
+     (r"no way you have used reaches the .* part now; you have walked there, and until .*",
+      r"no way you have used reaches the .* part;"),
      "WP7.74: parts read a pushed boulder at its live tile, so each push is another ground and the four grounds kept "
      "per map (MAX_REGIONS) no longer reach back to the one with the barrier open"),
+    ("changed_when", "explored",
+     lambda old, new: "a walk joined it to this part: the ground here has changed since" in old and _numbers(old, new),
+     "WP7.74, as changed_ground: the ground remembered as joined is an older one"),
+    ("one_sign", "nudge|explored", lambda old, new: "1 sign not read" in old
+     and re.sub(r"the sign at \(\d+,\d+\) not read", "1 sign not read", new) == old,
+     "WP7.74 B15: another place's one unread sign is named with its tile"),
+    ("goal_place", "goals|side_goals|set_aside", (r"\[in [^;]*;", r"\[in [^;]*;"),
+     "WP7.76 #12: a place written without its \" - \" (\"Victory Road 3F\") is taken as the goal's place"),
+    ("goal_note", "goals|side_goals", (r"\s*\((?:Here in|In) .*\)", r"\s*\((?:Here in|In) .*\)"),
+     "WP7.76 #12: the note under such a goal speaks of that place"),
+    ("asked_ended", "asked", (r"## What the game last asked of you.*You were given Berry Pouch, which is still in your bag\.\s*", r""),
+     "WP8.57: a request that handed over a key item it does not name lapses"),
+    ("pokedex_counts", "facts", (r"Has Pokédex: yes", r"Has Pokédex: yes \(owned \d+ kinds, seen \d+\)"),
+     "WP7.66: the facts give the Pokédex counts"),
+    ("coins", "facts", lambda old, new: old != new and re.sub(r" \(holds \d+ coins\)", "", new) == old,
+     "WP2.28: the Coin Case's coins are in the facts"),
+    ("levels", "map", _opened,
+     "WP7.70: tiles blocked only by their level are drawn from a walk over the whole map"),
+    ("levels_wall", "map", (r"", r"Wall between: .*"),
+     "WP7.70: a tile drawn open by that rule with no step to its neighbour is listed with the walls between"),
+    ("boulder_moved", "explored", (r"", r"The boulder you last saw at \(\d+,\d+\) is at \(\d+,\d+\) now\."),
+     "WP7.71: a boulder back on another tile is told"),
+    ("boulder_strength", "history|feedback",
+     (r"An object \(boulder\) is in the way at \(\d+,\d+\): face it and press A to check it\.",
+      r"A boulder is in the way at \(\d+,\d+\): Strength is not in use here, .*"),
+     "WP7.69: a boulder in the way says whether Strength is in use"),
+    ("no_way_reason", "history|feedback", _reason,
+     "WP7.67, WP7.71, WP7.73 and WP7.76 #28: a refused walk names what closes the way; its count of the same answer "
+     "starts again with the new words"),
+    ("ground_opened", "history|feedback", (r"", r"The ground changed here: .* (?:open|blocked) now\."),
+     "WP7.65: ground that a floor switch opened is told"),
+    ("box_still_open", "history|feedback",
+     (r"(Result: .*), then nothing changed\.", r"(Result: .*), then [A-Z]+ did nothing, because a text box was still on the screen\."),
+     "WP2.28: a press on a finished text box is told as such"),
+    ("route23_parts", "explored",
+     lambda old, new: "Route 23 (" in old and re.sub(r"Route 23 \((?:middle|south|north) part\)", "Route 23", old) == new,
+     "WP7.64: ground joined by water to Surf over is one part, so Route 23 is no longer named by parts"),
+    ("route23_listed", "explored", (r"(?:Other places you have been.*)?Route 23 \(middle part: none\); Route 23 \(south part: .*",
+                                    r"(?:Other places you have been.*)?Route 23 \(none\);"),
+     "WP7.64, as route23_parts"),
+    ("route23_room", "explored", lambda old, new: old.startswith("and ") and "; and " in new
+     and all(x == y for x, y in zip(_places(old)[:-1], _places(new)[:-1])),
+     "WP7.64, as route23_parts: with one entry less before it, the next place is listed with its exits"),
 )
 """Why today's prompt reads otherwise than the logged one. A difference that fits none of these (and is not only the
 order of lines) is unexplained, and its cut is rejected. ``docs`` of each: the named package in AGENTS.md."""
@@ -523,18 +653,34 @@ def _hunks(old: Sequence[str], new: Sequence[str]) -> Iterable[tuple[list[str], 
             yield list(old[a:b]), list(new[c:d])
 
 
+def _selection(a: Mapping[str, str], b: Mapping[str, str]) -> bool:
+    """Whether two prompts hold the same memory entries, some shown in full in one and by name only in the other: which
+    are shown goes by their words in common with the rest of the prompt (``memory.match_entries``)."""
+    full = [set(x.get("knowledge", "").splitlines()) for x in (a, b)]
+    names = [set(x.get("knowledge_names", "").splitlines()) for x in (a, b)]
+    for i in (0, 1):
+        only = sorted(line for line in full[i] - full[1 - i])
+        listed = sorted(names[1 - i] - names[i])
+        if len(only) != len(listed) or not all(line.startswith(name + ":") for line, name in zip(only, listed)):
+            return False
+    return full[0] != full[1]
+
+
 def prompt_differences(logged: Mapping[str, Any], now: Mapping[str, Any]) -> list[Difference]:
     """Every difference between two records' prompts: by section, then line, then (where as many lines stand against
     each other) sentence."""
     a, b = sections(logged), sections(now)
     out: list[Difference] = []
+    selection = _selection(a, b)
     for name in list(a) + [n for n in b if n not in a]:
         if name not in a or name not in b:
             out.append(Difference(name, a.get(name, ""), b.get(name, "")))
             continue
         moved = sorted(a[name].splitlines()) == sorted(b[name].splitlines())
         for old, new in _hunks(a[name].splitlines(), b[name].splitlines()):
-            if moved:
+            if selection and name in ("knowledge", "knowledge_names"):
+                out.append(Difference(name, "\n".join(old), "\n".join(new), "selection"))
+            elif moved:
                 out.append(Difference(name, "\n".join(old), "\n".join(new), "order"))
             elif len(old) == len(new):
                 for x, y in zip(old, new):
@@ -548,10 +694,10 @@ def prompt_differences(logged: Mapping[str, Any], now: Mapping[str, Any]) -> lis
 def explain(differences: Sequence[Difference]) -> list[Difference]:
     """The differences with their ``cause`` filled in from ``DIFFERENCES``."""
     for d in differences:
-        for name, where, old, new, _ in DIFFERENCES:
-            if d.cause is None and re.fullmatch(where, d.section) and re.fullmatch(old, d.old, re.S) and (
-                    re.sub(r"\d+", "0", d.old) == re.sub(r"\d+", "0", d.new) if new is SAME_BUT_NUMBERS
-                    else re.fullmatch(new, d.new, re.S)):
+        for name, where, test, _ in DIFFERENCES:
+            if d.cause is None and re.fullmatch(where, d.section) and (
+                    test(d.old, d.new) if callable(test)
+                    else all(re.fullmatch(p, t, re.S) for p, t in zip(test, (d.old, d.new)))):
                 d.cause = name
     return list(differences)
 
@@ -660,7 +806,7 @@ def cmd_fidelity(a: argparse.Namespace) -> int:
 
 
 def cmd_scripted(a: argparse.Namespace) -> int:
-    """The logged replies past T through the same path a live client takes."""
+    """The logged replies past T from a canned client that takes the live model's place."""
     for p in chosen(read_points(a.points_file)["points"], a.points, a.set_name):
         if not p["admitted"]:
             print(f"{p['id']}: not admitted")
@@ -670,11 +816,13 @@ def cmd_scripted(a: argparse.Namespace) -> int:
             runs = (a.keep or Path(tmp)).resolve()
             config = continuation_config(dp.load_run_config(trial), dp.default_rom(a.rom), runs)
             start = Start(trial / p["start"]["checkpoint"], p["start"]["turn"], p["start"]["how"])
-            played = play_from(trial, p["turn"], config, window=a.window, start=start)
+            live = CannedLive(read_turns(trial, p["turn"], p["turn"] + a.window - 1), config.run.base_seed + 1)
+            played = play_from(trial, p["turn"], config, window=a.window, start=start, live=live)
             rows = cs.read_rows(played.trial)
             last = rows[-1]["turn"]
             print(f"{p['id']}: T{p['turn']} to T{last}, " + (f"then off the log: {played.diverged}" if played.diverged
-                                                             else "the logged game throughout"))
+                                                             else "the logged game throughout")
+                  + f"; {len(played.live_calls)} calls after the hand-over, {live.unknown} of them not in the log")
             score = cs.score_trial(played.trial, p["set"], p["turn"], a.window)
             print("\n".join("  " + cs.event_text(e) for e in score["events"]))
             print("  " + " ".join(f"{k}={v}" for k, v in score.items() if k != "events"))

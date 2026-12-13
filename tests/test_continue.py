@@ -118,6 +118,36 @@ def test_a_trial_taken_up_at_t_goes_on_as_the_uninterrupted_one(source, tmp_path
     assert run["tags"]["continue"]["turn"] == turn
 
 
+def test_the_logged_replies_from_a_canned_client_give_the_logged_game(source, tmp_path):
+    cfg = cf.continuation_config(config(tmp_path), str(tmp_path / "no.gba"), tmp_path / "cont")
+    live = cf.CannedLive(cf.read_turns(source, T, LAST), SEED)
+    played = cf.play_from(source, T, cfg, window=LAST - T + 1, live=live, factory=lambda c: Walk(30))
+    assert played.diverged is None and live.unknown == 0 and played.live_calls
+    assert prompts(played.trial, T, LAST) == prompts(source, T, LAST)
+
+
+def test_a_logged_menu_pick_goes_by_what_it_chose():
+    asked = [{"content": "## Pick one\n(a) keep it: \"old\"\n(b) Go north\n(c) Read 2 signs\n(d) write your own\n\n## Question\n"}]
+    menu = {"menu": {"a": "keep", "b": "Help her", "c": "Go north", "d": "Read 2 signs", "e": "own"}, "raw": "raw"}
+    picks = [json.loads(cf.same_pick(asked, {**menu, "pick": p, "text": t}))
+             for p, t in (("a", None), ("d", "Read 2 signs"), ("b", "Help her"), ("e", "My own"))]
+    assert picks == [{"pick": "a"}, {"pick": "c"}, {"pick": "d", "own": "Help her"}, {"pick": "d", "own": "My own"}]
+    assert cf.same_pick(asked, {**menu, "pick": None}) == "raw"
+
+
+def test_the_memory_entries_shown_may_change_but_not_the_memory():
+    a = {"knowledge": "- A: one\n- B: two", "knowledge_names": "- C"}
+    assert cf._selection(a, {"knowledge": "- A: one\n- C: three", "knowledge_names": "- B"})
+    assert not cf._selection(a, {"knowledge": "- A: one\n- C: three", "knowledge_names": "- D"})
+    assert not cf._selection(a, {"knowledge": "- A: other\n- B: two", "knowledge_names": "- C"})
+
+
+def test_a_map_row_may_only_open():
+    assert cf._opened("y9: blocked x13-17;", "y9: blocked x13; open x14-15; blocked x16-17;")
+    assert not cf._opened("y9: open x13-17;", "y9: blocked x13; open x14-17;")
+    assert not cf._opened("y9: blocked x13-17;", "y9: blocked x13; open x14-15;")
+
+
 def test_an_ordinary_resume_is_not_the_same_and_is_unchanged(source, tmp_path):
     """What the tool is for: a plain resume at T has no history; and ``restore=None`` is that plain resume."""
     cp = read_checkpoint(cf.starts(source, T, 100)[-1].checkpoint)

@@ -17,8 +17,8 @@ import continue_from as cf  # noqa: E402
 import continue_score as cs  # noqa: E402
 
 STATE = ROOT / "tests" / "fixtures" / "wp765" / "terra_vr1f_battle.state"
-TURNS = ([Choose("RUN")], [WalkTo(20, 14)], [Press(Button.DOWN)], [WalkTo(13, 14)], [Press(Button.LEFT)], [Press(Button.RIGHT)],
-         [Press(Button.LEFT)], [WalkTo(11, 20)])
+TURNS = ([Choose("RUN")], [WalkTo(20, 14)], [Press(Button.DOWN)], [WalkTo(11, 14)], [Choose("RUN")], [WalkTo(13, 14)],
+         [Press(Button.LEFT)], [Press(Button.RIGHT)])       # a wild battle cuts the first walk short
 SWITCH = "VAR_MAP_SCENE_VICTORY_ROAD_1F"
 
 
