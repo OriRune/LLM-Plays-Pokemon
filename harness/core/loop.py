@@ -389,7 +389,7 @@ from harness.core.prompt import (
     ReflectionReason, build_prompt, build_reflection_prompt, escalation_text, shown_every_turn, shown_facts,
     with_matchup,
 )
-from harness.core.prompt import EXPLORE_UNAVAILABLE_TEXT
+from harness.core.prompt import EXPLORE_UNAVAILABLE_TEXT, without_examples
 from harness.core.reply import (
     InvalidReply,
     ParsedReply,
@@ -1994,10 +1994,11 @@ class _Trial:
             # was not JSON alone says what to do. The history shows the turn the same way.
             # A reply that was one object with a syntax error says where (reply.json_problem).
             switches = self._reply_switches()   # the diagnosis parses as the turn did (WP8.58)
-            self.feedback = skipped_turn_text(reason, reply=record.reply_raw, switches=switches)
+            self.feedback = skipped_turn_text(reason, reply=record.reply_raw, switches=switches,
+                                              thinking=record.thinking)
             self.seen_text = ()  # nothing was pressed, so nothing new went by
             record.feedback = self.feedback
-            self.history.add(HistoryEntry.skipped_turn(turn, skip_reason(reason, record.reply_raw, switches),
+            self.history.add(HistoryEntry.skipped_turn(turn, skip_reason(reason, record.reply_raw, switches, record.thinking),
                                                        episode=observation.episode))
         else:
             if self.knowledge is not None:
@@ -2083,6 +2084,11 @@ class _Trial:
             if result.reflect:
                 record.extra["reflect"] = result.reflect
                 reflect_label = result.reflect
+            if parsed.note:
+                parsed, examples, told = without_examples(parsed) if self.knowledge is None else (parsed, [], None)
+                if examples:
+                    record.extra["examples_dropped"] = examples
+                    self.feedback = f"{self.feedback or ''} {told}".strip()
             if parsed.note:
                 stored = self.notes.add(parsed.note, turn, observation.location)
                 record.note = None if stored is None else stored.text
@@ -2507,7 +2513,8 @@ class _Trial:
                         )
                     )
                     retry = retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming)
+                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming,
+                                          reply=response.text, thinking=response.thinking)
                     if invalid.reason == "recall_only" and self.knowledge is not None:
                         retry = self._recall_answer(invalid.names, record)   # WP8.56: the entries, then the ask
                     messages = [
@@ -3014,6 +3021,7 @@ class _Trial:
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
         """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
+        parsed, examples, example_notice = without_examples(parsed)   # WP8.59
         shown = shown_every_turn(self.config.help, observation, (self._matchup_line,) if self._matchup_line else ())
         seen = self._game_text(self.seen_text, observation.dialog_text) if self.config.help.goal_ladder else None
         goals_shown = list(self.knowledge.goals)   # as the prompt numbered them, for the step (WP8.58)
@@ -3024,6 +3032,8 @@ class _Trial:
             changes += self.knowledge.apply_place(observation.location, parsed.place_note, turn, shown=shown)
         known: list[str] = []
         notices = [c.notice for c in changes if c.notice]
+        if example_notice:
+            notices.append(example_notice)
         if parsed.side_goals_problem:
             notices.append(parsed.side_goals_problem[0].upper() + parsed.side_goals_problem[1:] + ".")
         if parsed.place_note_problem:
@@ -3054,6 +3064,8 @@ class _Trial:
             "recall": list(parsed.recall),
             "notice": self.knowledge_notice,
         }
+        if examples:
+            record.extra["knowledge"]["examples_dropped"] = examples
         if parsed.side_goals_problem:
             record.extra["knowledge"]["side_goals_problem"] = parsed.side_goals_problem
         if parsed.place_note_problem:
@@ -3084,7 +3096,8 @@ class _Trial:
                 seen_text=tuple(record.extra.get("seen_text", ())),
                 dialog=dialog,
                 skipped=record.skipped,
-                skip_reason=((skip_reason(record.invalid_reason, record.reply_raw, self._reply_switches()) or "no reply")
+                skip_reason=((skip_reason(record.invalid_reason, record.reply_raw, self._reply_switches(),
+                                          record.thinking) or "no reply")
                              if record.skipped else None),
             )
         )
@@ -3568,7 +3581,7 @@ class _Trial:
                     messages = [
                         *messages,
                         {"role": "assistant", "content": response.text or "(empty reply)"},
-                        {"role": "user", "content": retry_reflection_message(invalid)},
+                        {"role": "user", "content": retry_reflection_message(invalid, response.text, response.thinking)},
                     ]
 
         changes = []
@@ -3577,6 +3590,9 @@ class _Trial:
             info["invalid_reason"] = None
         if parsed is not None:
             info["reasoning"] = parsed.reasoning
+            parsed, examples, example_notice = without_examples(parsed)   # WP8.59
+            if examples:
+                info["examples_dropped"] = examples
             shown = shown_every_turn(self.config.help, observation)  # the facts this reflection was shown
             goals_shown = list(self.knowledge.goals)   # as the reflection numbered them, for the step (WP8.58)
             if targets:
@@ -3612,7 +3628,8 @@ class _Trial:
             for key in ("place_note_problem", "drop_place_notes_problem", "done_problem", "next_problem", "writes_cut"):
                 if getattr(parsed, key):
                     info[key] = getattr(parsed, key)
-            self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice] + notices)
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [c.notice for c in changes if c.notice] + notices
+                                                  + ([example_notice] if example_notice else []))
             self.result.reflections += 1
             self._looked_back_turn = turn  # the next ordinary reflection recounts the turns after this one
             self._stretch = {"turns_new": 0, "turns_counted": 0, "milestones": 0}

@@ -294,7 +294,9 @@ from __future__ import annotations
 import base64
 import io
 import json
-from dataclasses import dataclass
+import re
+from dataclasses import dataclass, replace
+from functools import lru_cache
 from typing import Any, Mapping, Sequence
 
 from PIL import Image
@@ -323,6 +325,7 @@ from harness.core.memory import (
     match_words,
     name_key,
     same_words,
+    strip_goal_tags,
 )
 from harness.core.character import CHARACTER_TITLE
 from harness.core.intent import STEP_TITLE
@@ -2096,6 +2099,7 @@ def build_prompt(
 
         dialog = _trim_block(observation.dialog_text)
         head.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
+        _note_absent_buttons(head, "dialog", "seen_text", "history")
 
     image_png: bytes | None = None
     if switches.screenshot:
@@ -2381,6 +2385,76 @@ def _reason_text(reason: ReflectionReason, switches: HelpConfig) -> str:
     return " ".join(lines)
 
 
+# The rules' own example texts sent back as the model's (WP8.59): Ornith 9B held the side goal "Try the green door
+# next to the bakery" in two games (Nov 30 and Dec 13, 2026; T217 to T246 in one), a door no place of its game has.
+
+@lru_cache(maxsize=1)
+def example_texts() -> tuple[str, ...]:
+    """Every goal, side goal, entry text, note, place note and step of the examples in the rules (a turn's and a
+    reflection's), read from the rules themselves."""
+    rules = [rules_text(notes, knowledge=not notes, side_goals=not notes, place_notes=not notes, intent=not notes)
+             for notes in (True, False)]
+    rules += [reflection_rules_text(side_goals=True, place_notes=True, review=review) for review in (True, False)]
+    found: list[str] = []
+    for line in "\n".join(rules).split("\n"):
+        if not line.startswith('{"'):
+            continue
+        data = json.loads(line)
+        step = data.get("step") or {}
+        found += [*data.get("goals", ()), *data.get("side_goals", ()), *(e["text"] for e in data.get("remember", ())),
+                  *(t for t in (data.get("note"), data.get("place_note"), step.get("do")) if t)]
+    return tuple(dict.fromkeys(found))
+
+
+def without_examples(parsed: Any) -> tuple[Any, list[str], str | None]:
+    """``parsed`` (a ``ParsedReply`` or ``ParsedReflection``) without the goals, side goals, entries, notes and step
+    that are word for word an example of the rules, what was left out, and the sentence that tells the model (None
+    when nothing was). A list that held nothing else counts as not sent, so the list held stays."""
+    def is_example(text: str | None) -> bool:
+        return bool(text) and any(same_words(strip_goal_tags(text), e) for e in example_texts())
+
+    out: list[str] = []
+    changes: dict[str, Any] = {}
+    for name in ("goals", "side_goals"):
+        held = getattr(parsed, name)
+        if held and any(is_example(g) for g in held):
+            out += [g for g in held if is_example(g)]
+            changes[name] = tuple(g for g in held if not is_example(g)) or None
+    if any(is_example(w.text) for w in parsed.remember):
+        out += [w.text for w in parsed.remember if is_example(w.text)]
+        changes["remember"] = tuple(w for w in parsed.remember if not is_example(w.text))
+    for name in ("note", "place_note"):
+        if is_example(getattr(parsed, name, None)):
+            out.append(getattr(parsed, name))
+            changes[name] = None
+    if parsed.step is not None and is_example(parsed.step.do):
+        out.append(parsed.step.do)
+        changes["step"] = None
+    if not out:
+        return parsed, [], None
+    quoted = _and_list([f'"{clean_line(t)}"' for t in dict.fromkeys(out)])
+    many = len(dict.fromkeys(out)) > 1
+    return (replace(parsed, **changes), out,
+            f"{quoted} {'are examples' if many else 'is an example'} from the rules, not something in your game, so "
+            f"{'they were' if many else 'it was'} not kept.")
+
+
+_ABSENT_BUTTON = re.compile(r"\b[LR](?:(?:\s+or\s+|\s+and\s+|\s*[/+]\s*)[LR])?[\s-]+button", re.IGNORECASE)
+_ABSENT_BUTTON_LINE = "(There is no L or R button here: you have only A, B, UP, DOWN, LEFT, RIGHT, START and SELECT.)"
+
+
+def _note_absent_buttons(parts: list[tuple[str, str]], *names: str) -> None:
+    """Under the first section of ``names`` (in that order) whose game text names the L or R button, say once
+    that the harness has none (WP8.59): FireRed's bedroom notice says "If you're confused, ask for HELP! Press the L
+    or R Button!", and Qwen3.5 9B held "Clear the sign at (11,1) by pressing L or R" from T16 to T300, with 82
+    replies refused and 26 turns skipped (Dec 13, 2026)."""
+    for name in names:
+        for i, (part, text) in enumerate(parts):
+            if part == name and _ABSENT_BUTTON.search(text):
+                parts[i] = (part, f"{text}\n{_ABSENT_BUTTON_LINE}")
+                return
+
+
 def _transcript_block(turn: TranscriptTurn, switches: HelpConfig, text_tokens: int) -> str:
     if turn.skipped:
         head = f"Turn {turn.turn}: {skipped_turn_text(turn.skip_reason, history=True)}"
@@ -2642,6 +2716,7 @@ def build_reflection_prompt(
         dialog = _trim_block(observation.dialog_text)
         body.append(("dialog", _section("Dialog", dialog or NONE_MARKER)))
         context_parts.append(dialog)
+        _note_absent_buttons(body, "dialog", "transcript")
     body += tips_section(config, tips, observation.location)
     body += character_section(config, knowledge)
     if switches.event_log and switches.ram_facts and (observation.events_text or "").strip():
