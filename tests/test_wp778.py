@@ -371,3 +371,21 @@ def test_a_closed_side_no_ground_shows_is_not_told_as_not_seen():
     m.closed = {"up", "down", "left", "right"}
     ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle,), {t: 0 for t in reach})}, {})
     assert "Not seen yet" not in ex.text("1.1", 20, 20, ways)
+
+
+# ---- 55: an edge ridden over ------------------------------------------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_an_edge_ridden_over_in_one_press_is_an_exit(adapter, tmp_path):
+    """Terra T18031 to T18033, Route 17: the bicycle rides up over the north edge in one press, so no reading stands
+    on the edge; the exit was never listed and the north "not seen yet" after four crossings."""
+    o = _resume(adapter, tmp_path, "route17_18030")
+    assert "- north edge" not in o.explored_reach_text
+    _act(adapter, {"button": "UP"})
+    r, o = _act(adapter, {"button": "RIGHT"}, {"button": "UP"})
+    assert o.location.startswith("Route 16")
+    assert _line(o.explored_reach_text, "- south edge").startswith("- south edge at x=")
+    r, o = _act(adapter, {"button": "DOWN"})
+    assert o.location.startswith("Route 17")
+    assert "leads to Route 16 (south-west part)" in _line(o.explored_reach_text, "- north edge at x=5")
+    assert "goes to the north" not in o.explored_reach_text

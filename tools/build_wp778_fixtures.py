@@ -40,6 +40,8 @@ FIXTURES = (
     ("icefall_entrance_22000", TERRA, "turn_022000", 0, -1),
     # item 63: Water Path (17,85), its west edge crossed into Six Island at (0,53) before
     ("water_path_21776", TERRA, "turn_021750", 21751, 21776),
+    # item 55: Route 17's foot, two turns before the slope is ridden up over the north edge
+    ("route17_18030", TERRA, "turn_018000", 18001, 18030),
     # item 74: Victory Road 1F with a boulder pushed onto its exit mat (11,20)
     ("vroad_47100", LUNA, "turn_047100", 0, -1),
 )

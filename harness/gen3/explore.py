@@ -1684,7 +1684,7 @@ class Explorer:
             direction = button if button in DIRECTIONS else None
             if source is not None:
                 if not self._fell(source, last, direction, (x, y), name, key, ice):
-                    self._depart(source, last[1], last[2], direction, name, key)
+                    self._depart(source, last[1], last[2], direction, name, key, (x, y))
                 if direction is None and self._dialog_before:
                     _forget_carried(source, self.acts)
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
@@ -2242,8 +2242,19 @@ class Explorer:
         e.passed(self.acts)
         return True
 
-    def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None) -> None:
-        """Mark the exit of ``m`` the player just left through, if one matches."""
+    def _edge_tile(self, m: MapMemory, side: str, to_key: str | None, at: tuple[int, int] | None) -> tuple[int, int] | None:
+        """The tile of ``m``'s edge ``side`` a step over which ends on ``at`` of map ``to_key`` (the ROM's connection),
+        or None: for a crossing whose last reading was not on the edge (WP7.78, item 55: Route 17's slope is ridden up
+        over the edge in one press, so its north edge was never listed, Terra T18032 to T18078)."""
+        if self.parts is None or to_key is None or at is None:
+            return None
+        row = {"up": 0, "down": m.height - 1, "left": 0, "right": m.width - 1}[side]
+        tiles = [(x, row) for x in range(m.width)] if side in ("up", "down") else [(row, y) for y in range(m.height)]
+        return next((t for t in tiles if self.parts.arrival(m.key, t, K_EDGE, side) == (to_key, tuple(at))), None)
+
+    def _depart(self, m: MapMemory, x: int, y: int, direction: str | None, to: str, to_key: str | None = None,
+                at: tuple[int, int] | None = None) -> None:
+        """Mark the exit of ``m`` the player just left through, if one matches. ``at``: where they stand now."""
         if direction is None:
             return
         dx, dy = DIRECTIONS[direction]
@@ -2257,6 +2268,8 @@ class Explorer:
             chosen = ahead
         elif on_edge and m.inside(x, y):
             chosen = m.exits.setdefault((x, y), Exit(K_EDGE, direction))
+        elif (edge := self._edge_tile(m, direction, to_key, at)) is not None:
+            chosen = m.exits.setdefault(edge, Exit(K_EDGE, direction))
         if chosen is not None:
             chosen.used = True
             chosen.leads_to = to
@@ -2676,6 +2689,14 @@ class Explorer:
             on_edge = {"up": y == 0, "down": y == m.height - 1, "left": x == 0, "right": x == m.width - 1}[side]
             if on_edge and m.inside(x, y):
                 found = m.exits.setdefault((x, y), Exit(K_EDGE, side))
+            elif came_key is not None and self.parts is not None:
+                # carried on from the edge (a slope, a current): the tile the edge left leads onto (WP7.78, item 55)
+                o = self.maps.get(came_key)
+                left = max((t for t, e in o.exits.items() if e.kind == K_EDGE and e.direction == direction and e.used
+                            and e.leads_key == m.key and e.passes and e.passes[-1] == self.acts), default=None) if o else None
+                there = self.parts.arrival(came_key, left, K_EDGE, direction) if left is not None else None
+                if there is not None and there[0] == m.key:
+                    found = m.exits.setdefault(there[1], Exit(K_EDGE, side))
         if found is not None:
             found.passed(self.acts)
             ch = self._change
@@ -2733,7 +2754,9 @@ class Explorer:
                              undone=lambda to: self.leaves.exit_words(key, to))
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
-        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges]
+        # an edge gone over is how far the place goes, though no screen stopped there (a slope ridden, WP7.78)
+        gone_over = {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
+        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in gone_over]
         if unseen:
             # With the planner's walks, a side whose end no walk from here brings on screen says so
             # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
