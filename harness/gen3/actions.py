@@ -4566,6 +4566,8 @@ def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
         return "text is on the screen"
     if k in (MENU_KIND, QUESTION) and not ms.idle:
         return "the menu is not ready yet"
+    if ms.detail in ("summary", "trainer_card"):
+        return "there is nothing to choose on this screen: B goes back"
     if k in (MENU_KIND, QUESTION):
         return "this screen's entries cannot be chosen by name"
     return "no menu the harness can read is open"

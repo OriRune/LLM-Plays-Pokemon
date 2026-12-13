@@ -732,12 +732,12 @@
    [
     "summary",
     "menu",
-    "CHARMANDER Lv8\nPOKéMON INFO"
+    "CHARMANDER Lv8\nPOKéMON INFO\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv8\nPOKéMON SKILLS\nHP 26/26, ATTACK 13, DEFENSE 10, SP. ATK 15, SP. DEF 14, SPEED 17"
+    "CHARMANDER Lv8\nPOKéMON SKILLS\nHP 26/26, ATTACK 13, DEFENSE 10, SP. ATK 15, SP. DEF 14, SPEED 17\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "party_submenu",
@@ -4476,42 +4476,42 @@
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nPOKéMON INFO"
+    "CHARMANDER Lv7\nPOKéMON INFO\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nPOKéMON SKILLS\nHP 9/24, ATTACK 12, DEFENSE 9, SP. ATK 14, SP. DEF 13, SPEED 16"
+    "CHARMANDER Lv7\nPOKéMON SKILLS\nHP 9/24, ATTACK 12, DEFENSE 9, SP. ATK 14, SP. DEF 13, SPEED 16\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-"
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL"
+    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL\nB goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-"
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nPOKéMON SKILLS\nHP 9/24, ATTACK 12, DEFENSE 9, SP. ATK 14, SP. DEF 13, SPEED 16"
+    "CHARMANDER Lv7\nPOKéMON SKILLS\nHP 9/24, ATTACK 12, DEFENSE 9, SP. ATK 14, SP. DEF 13, SPEED 16\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nPOKéMON INFO"
+    "CHARMANDER Lv7\nPOKéMON INFO\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nPOKéMON INFO"
+    "CHARMANDER Lv7\nPOKéMON INFO\nLEFT and RIGHT turn the page. B goes back."
    ],
    [
     "party_submenu",
@@ -4817,22 +4817,22 @@
    [
     "pokedex",
     "menu",
-    "POKéDEX\n> -----\n  -----\n  -----\n  CHARMANDER\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n> -----\n  -----\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n> -----\n  -----\n  CHARMANDER\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  -----\n> -----\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n  -----\n> -----\n  CHARMANDER\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  -----\n  -----\n> -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
    ],
    [
     "pokedex",
@@ -4847,7 +4847,7 @@
    [
     "pokedex",
     "menu",
-    "POKéDEX\n(more above)\n  -----\n  CHARMANDER\n  -----\n  -----\n> SQUIRTLE\n  -----\n  -----\n  -----\n  -----\n(more below)"
+    "POKéDEX\n(more above)\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n> SQUIRTLE\n  -----\n  -----\n  -----\n  -----\n(more below)"
    ],
    [
     "pokedex",

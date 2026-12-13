@@ -1043,7 +1043,7 @@ false
 "summary",
 true,
 "menu",
-"CHARMANDER Lv8\nPOK\u00e9MON INFO",
+"CHARMANDER Lv8\nPOK\u00e9MON INFO\nLEFT and RIGHT turn the page. B goes back.",
 false
 ],
 "reads": {
@@ -3197,6 +3197,7 @@ false
 "reads": {
 "02011948": "03",
 "0201198c": "0a002d0034002100e800",
+"0201198e": "2d00",
 "020119a4": "00",
 "020119bc": "03",
 "020119c4": "508b2091e4a283ebbdc2bbccc7bbc8bebfcc0202ccbfbeffffffff000f810000b029a37a592da37ab472a37abe298e7a8029827a9501ba59b429a27cb429a37ab429a37ab471a658cf19745eb429a37a000000000dff2000240012000f00190016001400",
@@ -4816,7 +4817,7 @@ false
 "summary",
 true,
 "menu",
-"CHARMANDER Lv7\nPOK\u00e9MON INFO",
+"CHARMANDER Lv7\nPOK\u00e9MON INFO\nLEFT and RIGHT turn the page. B goes back.",
 false
 ],
 "reads": {

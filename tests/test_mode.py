@@ -733,7 +733,7 @@ WP24B_STOPS = {
                             "  Forest POKéMON\n  Water's-edge POKéMON\n  Sea POKéMON\n  Cave POKéMON\n"
                             "  Mountain POKéMON\n(more below)"),
         ("pokedex", "menu", "POKéDEX page: RATTATA"),
-        ("pokedex", "menu", "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER\n  -----\n  -----\n  SQUIRTLE\n"
+        ("pokedex", "menu", "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n"
                             "  -----\n  -----\n(more below)"),
         ("pokedex", "menu", "POKéDEX page: CHARMANDER"),
     ],
@@ -758,7 +758,8 @@ WP24B_STOPS = {
     ],
     "catch_and_name": [
         ("party_submenu", "menu", "CHARMANDER Lv8 HP 26/26\n> SUMMARY\n  CANCEL"),
-        ("summary", "menu", "CHARMANDER Lv8\nPOKéMON SKILLS\nHP 26/26, ATTACK 13, DEFENSE 10, SP. ATK 15, SP. DEF 14, SPEED 17"),
+        ("summary", "menu", "CHARMANDER Lv8\nPOKéMON SKILLS\nHP 26/26, ATTACK 13, DEFENSE 10, SP. ATK 15, SP. DEF 14, SPEED 17\n"
+         "LEFT and RIGHT turn the page. B goes back."),
         ("bag_submenu", "menu", "POKé BALL is selected.\n> USE\n  CANCEL"),
         ("pokedex", "advance_text", "POKéDEX page: PIDGEY (new entry)"),
         ("battle_yes_no", "menu", "Give a nickname to the\ncaptured PIDGEY?\n> YES\n  NO"),

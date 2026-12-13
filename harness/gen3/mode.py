@@ -2750,7 +2750,14 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
         lines.append(_choices(labels + ["CANCEL"], b.read8(sig.a.summary_move_cursor)))
     elif page >= 2:
         lines += labels
+    lines.append(SUMMARY_DETAILS_KEYS if page == 3 else SUMMARY_KEYS)
     return "\n".join(lines)
+
+
+SUMMARY_KEYS = "LEFT and RIGHT turn the page. B goes back."
+SUMMARY_DETAILS_KEYS = "B goes back."
+"""How a summary page is left (Task_InputHandler_Info, Task_HandleInput_SelectMove): WP2.30. The page has no menu and
+its text named no way out; a small model stayed on it for over 70 turns."""
 
 
 SUMMARY_CUR_PP_STRS = 0x30B8    # PokeSummary.moveCurPpStrBufs[5][11] (summary at 0x3028; verified on the screen)
@@ -2871,7 +2878,7 @@ def _pokedex(sig: _Signals) -> ModeState:
                 species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
                 text = "POKéDEX page: %s" % species if species else None
             elif task != "Task_DexScreen_CategorySubmenu":   # (a habitat's page of icons has no text)
-                lst = _list_menu(sig, all_labels=task == "Task_PokedexScreen")
+                lst = _list_menu(sig, all_labels=task == "Task_PokedexScreen" and sig.want_menu)
                 if lst is not None:
                     # WP2.30: a species' entry holds its flags (index >> 16: 1 seen, 2 caught), and the list draws
                     # its ball icon for the caught ones (ItemPrintFunc_OrderedListMenu)

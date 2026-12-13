@@ -211,3 +211,21 @@ def test_a_wild_foe_caught_before_is_said(bridge):
     assert line == "Opponent (wild): Zubat Lv 9, HP 4%, already caught (the ball by its name)"
     g = Game(bridge, "terra_exeggcute_17500")
     assert "Opponent (wild): Exeggcute Lv 24, HP 100%\n" in g.obs.facts_text
+
+
+# --- 4 (item 57): the summary pages say how to leave ---------------------------------------------------
+
+@pytest.mark.rom
+def test_the_summary_says_b_goes_back(bridge):
+    """Qwen3.5 9B (small2), T52 to T129 on "POKéMON INFO" with nothing said of B."""
+    g = Game(bridge, "terra_pc_17800")
+    g.act("START", "@POKéMON")
+    g.act("A")
+    g.act("@SUMMARY")
+    assert g.text == "ARBOK Lv22\nPOKéMON INFO\nLEFT and RIGHT turn the page. B goes back."
+    assert g.act("@CANCEL") == ('Could not choose "CANCEL" because there is nothing to choose on this screen: '
+                                "B goes back.")
+    g.act("RIGHT*2", "A")
+    assert g.text.endswith("\n  CANCEL\nB goes back.") and "> GLARE" in g.text
+    g.act("B")
+    assert g.act("B") == "Pressed B: went back to the Pokémon submenu, cursor on SUMMARY."
