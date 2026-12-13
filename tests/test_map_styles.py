@@ -186,6 +186,9 @@ def test_rays_agree_with_the_probes_count(name):
     for line, direction in zip(lines[start + 1:start + 5], ("up", "down", "left", "right")):
         assert line.startswith(direction + ": ")
         steps = probe.steps_to_blocked(tm, direction)
+        if " you stand on" in line:                # the way out of the mat or stairs stood on (WP7.78)
+            assert tm.press[tm.player] == direction
+            continue
         last = re.sub(r" \(the next place from \d+ steps? away\)$", "", line.split(": ", 1)[1].rsplit(", then ", 1)[-1])
         if last.startswith(("blocked ", "look-at ")):
             n = int(re.search(r" (\d+) steps? away", last).group(1))

@@ -187,13 +187,13 @@ def test_rom_b2f_north_east_walk_to_the_item_ball(bridge):
 
 @pytest.mark.rom
 def test_rom_b2f_south_walk_to_the_item_ball(bridge):
-    """T4037: the item ball off screen; the tile reads as ground nothing connects to the player."""
+    """T4037: the item ball off screen; its tile cannot be stood on, as told near it (WP7.78)."""
     from harness.core.interfaces import WalkTo
     a = _free(bridge, "gemma12_turn4037.state")
     assert _line(a, "Location") == "Location: Mt. Moon - B2F (south part)"
     r = a.act([WalkTo(24, 6)], auto_advance_text=True)
-    assert r.feedback.startswith("No way to (24,6) was found from here: that tile can be stood on, but nothing "
-                                 "on this map connects it to where you are. " + MIDDLE)
+    assert r.feedback.startswith("No way to (24,6) was found from here: that tile cannot be stood on, and "
+                                 "no tile next to it can be reached from here. " + MIDDLE)
     # The north-east part's stairs: the count of exits the explored text gives.
     r = a.act([WalkTo(31, 11)], auto_advance_text=True)
     assert "(31,11) is in the north-east part of this place: the north-east part is 4 exits away by ways you " \

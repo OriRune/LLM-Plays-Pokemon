@@ -49,7 +49,7 @@ import unicodedata
 from typing import Any, Iterable, Sequence
 
 from harness.gen3.battlerecord import catch_goal
-from harness.gen3.explore import K_EDGE, Explorer, coords_in
+from harness.gen3.explore import BROKEN_ICE, K_EDGE, Explorer, coords_in
 from harness.gen3.places import PlaceGuide, fold
 from harness.gen3.tilemap import GRASS
 
@@ -149,7 +149,8 @@ def _thing_at(m, tile: tuple[int, int]) -> str | None:
     e = m.exits.get(tile)
     if e is not None and e.kind != K_EDGE and e.kind in _EXIT_WORDS:
         to = e.leads_to if e.used and e.leads_to else e.came_from
-        return _EXIT_WORDS[e.kind] + (f" to {to}" if to else "")
+        word = "the thin ice" if e.direction == BROKEN_ICE else _EXIT_WORDS[e.kind]
+        return word + (f" to {to}" if to else "")
     return None
 
 

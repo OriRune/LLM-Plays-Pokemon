@@ -962,12 +962,12 @@ from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, But
 from harness.gen3 import mode as gmode
 from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
-from harness.gen3.explore import (K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
+from harness.gen3.explore import (BROKEN_ICE, K_DOOR, K_EDGE, K_ENTRANCE, K_MAT, K_STAIRS, REPEAT_PASSES, WAY_BACK_USES, Explorer,
                                   _shortener)
 from harness.gen3.places import PlaceGuide, is_edge, is_walk
 from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_FLAGS, AVATAR_OBJECT_ID, COUNTER, DOOR,
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
-                                  OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, _JUMP_FROM, _behaviors,
+                                  OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, ICE, THIN_ICE, CRACKED_ICE, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
                                   on_tile_words, strength_on,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
@@ -1547,6 +1547,9 @@ class PressRecord:
     ledge: bool | None = None
     """A field direction press whose player object went over a ledge tile (``Executor._over_ledge``; WP7.61):
     True for a ledge jump, False for a press that went over no ledge, None when its tiles were not read."""
+    fell: tuple[str, tuple[int, int]] | None = None
+    """("ice" or "hole", the tile) of a press onto cracked ice or a hole that dropped the player to another map
+    (``Executor._probe_trail``; WP7.78)."""
     ride: "SlopeRide | None" = None
     """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"; WP7.63)."""
     pad: tuple[tuple[int, int], tuple[int, int]] | None = None
@@ -1623,6 +1626,7 @@ class WalkRun:
     gone: bool = False                    # ... and they are no longer on the map
     warp: str | None = None               # a warp walk: what the target is ("door", "entrance", "exit"; WP2.17)
     ledges: list[tuple[int, int, str]] = field(default_factory=list)   # ledges jumped: (x, y, direction) (WP7.34)
+    ledge_place: str | None = None        # the place those ledges are in (WP7.78)
     slides: list["SlideSeen"] = field(default_factory=list)   # spinning arrows that slid the player (WP7.60)
     rides: int = 0                        # presses made on a Cycling Road slope (WP7.63)
     part: str | None = None               # no_way: the target's part of this place and how it is reached (WP7.47)
@@ -2126,6 +2130,7 @@ class Executor:
         """(frame, gBattlerPartyIndexes, a foe trainer's item script running) at the last battle frame read (WP7.68)."""
         self._run_tries_at_press: int | None = None   # gBattleStruct->runTries then, None outside battle (WP2.22)
         self._trail: list[tuple[tuple[int, int], int]] | None = None   # tiles a field direction press went over (WP7.60)
+        self._fell: tuple[str, tuple[int, int]] | None = None   # cracked ice or a hole on the last trail (WP7.78)
         self._trail_at = 0                        # the player object's address while ``_trail`` is kept
         self._last_trail: tuple[tuple[int, int], ...] | None = None   # the tiles of the last press's trail (WP7.61)
         self._biking = False                      # the last field direction press began on the bicycle (WP7.61)
@@ -2209,14 +2214,27 @@ class Executor:
         if not self._trail or self._trail[-1][0] != tile:
             self._trail.append((tile, behavior))
 
+    def _climbed(self, start: tuple[int, int, int, int], end: tuple[int, int, int, int]) -> bool:
+        """From ``start`` to ``end`` (map group, number, x, y; the current map) is the way up a waterfall, each tile
+        between them one (``FLDEFF_USE_WATERFALL``; WP7.78)."""
+        (_, _, x, y), (_, _, x2, y2) = start, end
+        if x != x2 or y2 >= y - 1:
+            return False
+        grid = pathfind.read_terrain(self.bridge, self.profile)
+        return all(grid.falls(x, t) for t in range(y2 + 1, y))
+
     def _take_slide(self) -> "SlideSeen | None":
         """The slide the last press made, from its trail (``slide_seen``), and the trail forgotten (its tiles
         kept in ``_last_trail`` for ``_over_ledge``, WP7.61)."""
         trail, self._trail = self._trail, None
         self._last_trail = tuple(t for t, _ in trail) if trail else None
+        self._fell = None
         if not trail:
             return None
-        return slide_seen(trail, _behaviors(_field_tables(self.profile)).spins)
+        mb = _behaviors(_field_tables(self.profile))
+        self._fell = next((("ice" if mb.ice.get(b) in (THIN_ICE, CRACKED_ICE) else "hole", t) for t, b in trail[1:]
+                           if mb.ice.get(b) in (THIN_ICE, CRACKED_ICE) or b == mb.fall_warp), None)
+        return slide_seen(trail, mb.spins, mb.ice, mb.waterfall)
 
     def _random_encounter(self) -> bool:
         """The last battle started is a random wild encounter (WP7.75): ``gMain.savedCallback`` is
@@ -3107,7 +3125,7 @@ class Executor:
             note = f"{note} {back}" if note else back
         feedback = describe(records, buttons, presses, start_facts, before, first, auto_records, auto,
                             timeline=timeline)
-        moved = _script_moved_sentence(all_records, before)
+        moved = _script_moved_sentence(all_records, before, self._climbed)
         if moved:
             feedback += " " + moved
         ground = self.ground.end([f"{f.snapshot.map_group}.{f.snapshot.map_num}" for r in all_records
@@ -3119,7 +3137,7 @@ class Executor:
             feedback += " " + refused
         for sentence in _over_stop_sentences(walks + [d for d in detours if d.ended != "refused"]):
             feedback += " " + sentence
-        for sentence in _ledge_sentences(walks + detours):
+        for sentence in _ledge_sentences(walks + detours, before.location):
             feedback += " " + sentence
         for sentence in _slide_sentences(walks + detours):
             feedback += " " + sentence
@@ -3234,6 +3252,8 @@ class Executor:
             left = self._left.get((there, getattr(r.after, "part", None)))
             r.back = left is not None and self._acts - left[0] <= 2 or self._same_ground_left(there, (sa.x, sa.y))
             self._left[(here, getattr(r.before, "part", None))] = (self._acts, (sb.x, sb.y))
+            if r.button in DIRECTIONS and getattr(self, "_fell", None) is not None:
+                r.fell = self._fell          # WP7.78
             return
         if r.button in DIRECTIONS and (sa.x, sa.y) != (sb.x, sb.y) and abs(sa.x - sb.x) + abs(sa.y - sb.y) > 2:
             dx, dy = DIRECTIONS[r.button]
@@ -3392,6 +3412,13 @@ class Executor:
                             entered=bool(dx or dy) and tile in (self._last_trail or ()))
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
             note += SURF_PRESS
+        if note is not None and note.startswith("A waterfall ") and button is Button.UP:
+            # WP7.78: pushed back, the player faces down, so A (and the WATERFALL move) does nothing there until a
+            # step UP brings them to it again (IsPlayerSurfingNorth; Terra T19773 to T19779, T21954)
+            if facts.snapshot.facing == "down":
+                note += " You face down now, away from it."
+            if waterfall_usable(facts):
+                note += " To go up it, move DOWN, then UP, then press A to use Waterfall."
         again = self._regrown(facts, tile) if (dx or dy) else None
         if note is not None and again:
             note += " " + again
@@ -3573,15 +3600,24 @@ class Executor:
                               words=words)
 
     def _why(self, terrain: "pathfind.Terrain", start: tuple[int, int], elevation: int,
-             target: tuple[int, int]) -> "pathfind.NoWay":
+             target: tuple[int, int], facts: Facts | None = None) -> "pathfind.NoWay":
         """``pathfind.why_no_way`` with each single blocker named as the game shows it (WP7.66): a
         small tree, a cracked rock or a boulder (``clue_watch.BLOCKER_THINGS``, which a field move clears)
         first, then the others in the planner's order, at most ``pathfind.MAX_BLOCKERS``."""
         why = pathfind.why_no_way(terrain, start, elevation, target)
-        if why.reason == "closed_off":
+        if why.reason in ("closed_off", "not_standable"):
             across = _across_counter(terrain, start, elevation, target)
             if across is not None:
                 return across
+        if why.reason in ("closed_off", "not_standable") and getattr(terrain, "waterfalls", None):
+            # WP7.78: a waterfall on the only way, swum from here or from the shore (Terra T19770, T21953)
+            over = pathfind.through(terrain, start, elevation, target, "waterfall")
+            if not over and facts is not None and not _surfing(facts) and surf_usable(facts):
+                alt = pathfind.with_surf(terrain)
+                over = pathfind.through(alt, start, elevation, target, "waterfall") if alt is not None else ()
+            if over:
+                return pathfind.NoWay("waterfall", over[0], words=(
+                    (WATERFALL_HINT,) if facts is not None and waterfall_usable(facts) else ()))
         if why.reason in ("boulder", "people", "closed_off"):
             gate = self._closed_gate(terrain)
             if gate and pathfind.opens_way(terrain, start, elevation, target, gate):
@@ -3736,7 +3772,7 @@ class Executor:
                 walk.warp = "hole"          # WP7.74: one way down, not "the entrance"
         if route is None:
             walk.ended = "no_way"
-            walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target)
+            walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target, before)
             self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
             return before, cleared, WALK_FAILED
         self._take(walk, route)
@@ -3772,7 +3808,7 @@ class Executor:
                 walk.ended = "no_way"
                 # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
                 # is in the way": a Cut tree on Route 2, H T228 to T239)
-                walk.why = self._why(terrain, here, elevation, walk.aim)
+                walk.why = self._why(terrain, here, elevation, walk.aim, before)
                 if walk.why.reason == "not_standable" and surf_usable(before):
                     # WP7.76: a walk by Surf whose way to the shore someone closes now (Terra T16154: "that tile
                     # cannot be stood on, and no tile next to it can be reached from here", of the water it went to)
@@ -3865,6 +3901,7 @@ class Executor:
                 walk.steps += 1          # the press through a door, stairs or mat is not a step ("Walking")
             if step.kind == "jump" and moved and pos == step.to:
                 walk.ledges.append(((here[0] + step.to[0]) // 2, (here[1] + step.to[1]) // 2, step.direction))
+                walk.ledge_place = before.location
             if walk.records and walk.records[-1].slide is not None:
                 walk.slides.append(walk.records[-1].slide)
             if pos == step.to and moved or step.kind == "warp" and event == MAP_CHANGED:
@@ -3907,6 +3944,9 @@ class Executor:
             toward = _toward(walk.end, walk.aim) or before.snapshot.facing
             walk.target_note = blocked_note(self.bridge, self.profile, toward, before.mode_state, target=True,
                                             names=self._names())
+            if walk.target_note and toward == "up" and walk.target_note.startswith("A waterfall ") \
+                    and waterfall_usable(before):
+                walk.target_note += f" {WATERFALL_HINT}."
             again = self._regrown(before, tuple(walk.aim))
             if walk.target_note and again:
                 walk.target_note += " " + again
@@ -4069,6 +4109,12 @@ class Executor:
         go.outcome, go.goal, go.names = res.outcome, res.goal, list(res.names)
         go.more, go.signs, go.note = res.more, list(res.signs), res.note
         go.route_why = getattr(res, "why", "")    # WP7.76
+        if go.route_why:
+            shut = next((t for k, t in getattr(self.places, "shut", ()) if k == here), None)
+            if shut is not None and self._strength_now():      # WP7.78, item 74: a boulder on the way out itself
+                why = pathfind.why_no_way(self._terrain(), go.start, pathfind.read_bodies(self.bridge, self.profile)[1], shut)
+                clause = _push_clause(next(((p, d) for t, p, d in why.pushes if t == shut), None), go.start)
+                go.route_why += f"; {clause}" if clause else ""
         go.short = self.places.short(here)
         if res.outcome == "here":
             go.ended, go.reached = "arrived", True
@@ -4103,11 +4149,13 @@ class Executor:
                                          for x, y in link.tiles):
                 go.why = pathfind.NoWay("exit_blocked", link.tiles[0])      # WP7.74: a door closed again
             else:
-                go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0])
+                go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0], before)
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
         go.link, go.toward, go.target = link, self.places.node_name(link.dest_node), tile
         before, cleared, event = self._walk(go, index, before, cleared, log, settles, records)
+        if event is None and link.direction == BROKEN_ICE:
+            before, cleared, event = self._break_ice(go, index, before, cleared, log, settles, records)
         if event is None and is_edge(link):
             # On the edge tile: one press across it.
             go.planned = go.steps + 1
@@ -4142,6 +4190,35 @@ class Executor:
         elif event is None:      # a warp walk that ended without the map changing (should not happen)
             go.ended, event = "moved_off", WALK_FAILED
         return before, cleared, event
+
+    def _break_ice(self, go: GoRun, index: int, before: Facts, cleared: bool, log: TextLog, settles: list[Settle],
+                   records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """The player stands on the thin ice a go_to leads through (WP7.78): whole again when the place was entered, it
+        cracked under the walk's last step, or they stood on it already. One step off it and one back on breaks it
+        (``IcefallCaveIcePerStepCallback``). None as the event when it did not break (said as "ended at")."""
+        terrain = self._terrain()
+        spot = go.end
+        state = (*spot, terrain.player_elevation)
+        for to, entered in pathfind.steps_out(terrain, state):
+            d = _toward(spot, to[:2])
+            if d is None or isinstance(entered, pathfind.SlidePath) or terrain.ice(*to[:2]) is not None \
+                    or terrain.step_blocked_by_body(*to[:2], to[2]) \
+                    or terrain.tile(*to[:2], to[2])[0] == PRESS_WARP:
+                continue
+            if not any(back[:2] == spot for back, _ in pathfind.steps_out(terrain, to)):
+                continue
+            for word in (d, {"up": "down", "down": "up", "left": "right", "right": "left"}[d]):
+                at = go.end
+                before, cleared, event = self._walk_step(go, index, _BUTTON_OF[word], before, log, settles, records)
+                if go.end != at and event != MAP_CHANGED:
+                    go.steps += 1
+                go.planned = max(go.planned, go.steps)
+                if event is not None:
+                    go.ended, go.event = ("arrived" if event == MAP_CHANGED else "blocked" if event == BLOCKED
+                                          else "stopped"), event
+                    return before, cleared, event
+            break
+        return before, cleared, None
 
     def _detour(self, d: DetourRun, index: int, before: Facts, cleared: bool, log: TextLog,
                 settles: list[Settle], records: list[PressRecord], origin: tuple[int, int],
@@ -4193,7 +4270,7 @@ class Executor:
         if whole is None:
             return refuse("leaves_map")
         if whole.spin is not None:
-            return refuse("spin")               # the run steps onto a spinning arrow: its slide decides (WP7.60)
+            return refuse("spin")               # the run steps onto a spinning arrow or ice: its slide decides (WP7.60)
         d.target = whole.end
         if whole.end in d.closed:
             return refuse("end_blocked")        # the run would end on the very tile that blocked it (WP7.69)
@@ -4667,7 +4744,7 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
         if best is not None and hops > best[0]:
             break
         # an edge tile is stood on, or (WP7.63) ridden over at the top of a Cycling Road slope
-        want = ("arrive", "warp") if is_edge(link) else ("warp",)
+        want = ("arrive", "warp") if is_edge(link) else ("arrive",) if link.direction == BROKEN_ICE else ("warp",)
         for tile in link.tiles:
             kind = pathfind.target_kind(terrain, tile, level)
             if kind not in want or (kind == "warp" and is_edge(link)
@@ -5558,6 +5635,8 @@ def _event_of(r: PressRecord) -> _Seg:
         where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
         if mb.detail == "fly_map":       # A on the Fly map (WP2.28): the player was flown there
             return _Seg("map", f"flew to {where} and landed at ({sa.x},{sa.y})", button=btn, runs={r.run})
+        if r.fell is not None and (r.walk is None or r.fell[0] == "ice"):   # a walk to a hole says so itself (WP7.74)
+            return _Seg("map", f"{_fell_words(r.fell)} {where}", button=btn, runs={r.run})
         return _Seg("map", f"entered {where}", button=btn, runs={r.run})
     if r.sign is not None:
         return _Seg("sign", f"walked into the sign at ({r.sign[0]},{r.sign[1]}) and read it", button=btn)
@@ -6298,16 +6377,31 @@ class SlideSeen:
     """It ended on a stop tile (``MB_STOP_SPINNING``)."""
     before: int = 0
     """Tiles the press walked before the step onto the arrow (0: the press's one step was onto it)."""
+    ice: bool = False
+    """``onto`` is sliding ice, not a spinning arrow (WP7.78)."""
+    fall: bool = False
+    """``onto`` is a waterfall whose current carried the player down (WP7.78)."""
 
     def to_json(self) -> dict[str, Any]:
-        return {"onto": list(self.onto), "end": list(self.end), "legs": list(self.legs), "stop": self.stop}
+        return {"onto": list(self.onto), "end": list(self.end), "legs": list(self.legs), "stop": self.stop,
+                **({"ice": True} if self.ice else {}), **({"fall": True} if self.fall else {})}
 
 
-def slide_seen(trail: list[tuple[tuple[int, int], int]], spins: dict[int, str]) -> SlideSeen | None:
+def slide_seen(trail: list[tuple[tuple[int, int], int]], spins: dict[int, str],
+               ice: dict[int, str] | None = None, waterfall: int | None = None) -> SlideSeen | None:
     """The slide a press made, from its trail ((tile, behaviour) each time the player object's tile changed,
-    the tile before the press first): None unless a tile after the first is a spinning arrow."""
+    the tile before the press first): None unless a tile after the first is a spinning arrow, or sliding ice that
+    carried the player on (``ice``: behaviour -> ``tilemap.ICE``...; WP7.78)."""
     tiles = [t for t, _ in trail]
     first = next((i for i in range(1, len(trail)) if spins.get(trail[i][1]) in _BUTTON_OF), None)
+    icy = False
+    if first is None and ice:
+        first = next((i for i in range(1, len(trail) - 1) if ice.get(trail[i][1]) == ICE), None)
+        icy = True
+    fall = False
+    if first is None and waterfall is not None and tiles[-1] != tiles[0]:
+        first = next((i for i in range(1, len(trail) - 1) if trail[i][1] == waterfall), None)
+        icy, fall = False, first is not None
     if first is None:
         return None
     legs: list[str] = []
@@ -6316,7 +6410,15 @@ def slide_seen(trail: list[tuple[tuple[int, int], int]], spins: dict[int, str]) 
         if not legs or legs[-1] != word:
             legs.append(word)
     return SlideSeen(tiles[0], tiles[first], tiles[-1], tuple(legs), spins.get(trail[-1][1]) == SPIN_STOP,
-                     first - 1)
+                     first - 1, icy, fall)
+
+
+def _fell_words(fell: tuple[str, tuple[int, int]]) -> str:
+    """"the ice at (8,3) broke and you fell into" (WP7.78, item 69: the fall had read "entered Icefall Cave - B1F", and
+    Terra never learned that it was the ice)."""
+    what, (x, y) = fell
+    return f"the ice at ({x},{y}) broke and you fell into" if what == "ice" else \
+        f"you fell through the hole at ({x},{y}) into"
 
 
 def _slide_phrase(sl: SlideSeen, button: Button) -> str:
@@ -6326,10 +6428,12 @@ def _slide_phrase(sl: SlideSeen, button: Button) -> str:
     lead = ""
     if sl.before:
         lead = f"moved {sl.before} step{'s' if sl.before > 1 else ''} {_DIR_WORD[button]}, then "
-    text = f"{lead}stepped onto the spinning arrow at ({x},{y})"
+    text = f"{lead}stepped onto the {'ice' if sl.ice else 'spinning arrow'} at ({x},{y})"
     if not sl.legs:
         return text + ", which could not push you on: something is in the way"
     ex, ey = sl.end
+    if sl.fall:
+        return f"{lead}moved onto the waterfall at ({x},{y}) and its current carried you down to ({ex},{ey})"
     text += " and slid " + ", then ".join(sl.legs) + f" to ({ex},{ey})"
     if sl.end == sl.start:
         text += ", where you started"
@@ -6772,6 +6876,10 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         (cx, cy), (sx, sy) = why.blockers[0], why.near
         return (f": someone stands there behind the counter at ({cx},{cy}); walk to ({sx},{sy}), face the counter "
                 "and talk across it")
+    if why.reason == "ice":            # WP7.78
+        return f": the only way found goes over the cracked ice at ({why.near[0]},{why.near[1]}), and a walk does not step on it"
+    if why.reason == "waterfall":
+        return f": a waterfall at ({why.near[0]},{why.near[1]}) is in the way" + (f". {why.words[0]}" if why.words else "")
     if why.reason == "exit_blocked":
         return ": it is blocked now, so it cannot be used as it is"
     if why.reason == "closed_off":
@@ -6890,14 +6998,18 @@ def _slide_sentences(walks: list[WalkRun]) -> list[str]:
     tiles: list[tuple[int, int]] = []
     for w in walks:
         for sl in w.slides:
-            if sl.onto not in tiles:
+            if sl.onto not in tiles and not sl.ice and not sl.fall:
                 tiles.append(sl.onto)
+    icy = [f"from ({sl.start[0]},{sl.start[1]}) to ({sl.end[0]},{sl.end[1]})" for w in walks for sl in w.slides if sl.ice]
+    out = [f"On the way the ice carried you {", then ".join(icy)}."] if icy else []       # WP7.78
+    out += [f"On the way you went down the waterfall at ({sl.onto[0]},{sl.onto[1]}) to ({sl.end[0]},{sl.end[1]})."
+            for w in walks for sl in w.slides if sl.fall]
     if not tiles:
-        return []
+        return out
     names = [f"({x},{y})" for x, y in tiles]
     if len(names) == 1:
-        return [f"On the way the spinning arrow at {names[0]} slid you along."]
-    return [f"On the way the spinning arrows at {', '.join(names[:-1])} and {names[-1]} slid you along."]
+        return out + [f"On the way the spinning arrow at {names[0]} slid you along."]
+    return out + [f"On the way the spinning arrows at {', '.join(names[:-1])} and {names[-1]} slid you along."]
 
 
 SLOPE_HELD_SENTENCE = ("On the slope those presses were made one after another without letting go of the pad, "
@@ -6922,25 +7034,29 @@ def _slope_sentences(records: list[PressRecord], walks: list[WalkRun]) -> list[s
     return out
 
 
-def _ledge_sentences(walks: list[WalkRun]) -> list[str]:
+def _ledge_sentences(walks: list[WalkRun], here: str | None = None) -> list[str]:
     """What the act's walks jumped, one sentence per direction (WP7.34: a walk_to on Route 1 jumped the ledge
-    at (19,20) and said only where it ended; a ledge is one way, so the model is told)."""
-    by_dir: dict[str, list[tuple[int, int]]] = {}
+    at (19,20) and said only where it ended; a ledge is one way, so the model is told). A walk that ended in another
+    place names the ledges' own (``WalkRun.ledge_place``; WP7.78, item 35: T16953 entered Route 5 and gave (20,36), a
+    ledge of Cerulean City)."""
+    by_dir: dict[tuple[str, str], list[tuple[int, int]]] = {}
     for w in walks:
+        place = getattr(w, "ledge_place", None)
+        place = f" in {place}" if place and here and place != here else ""
         for x, y, d in w.ledges:
-            if (x, y) not in by_dir.setdefault(d, []):
-                by_dir[d].append((x, y))
+            if (x, y) not in by_dir.setdefault((d, place), []):
+                by_dir[d, place].append((x, y))
     out = []
-    for d, tiles in by_dir.items():          # one sentence per direction, however many ledges
+    for (d, place), tiles in by_dir.items():          # one sentence per direction, however many ledges
         over = "down" if d == "down" else f"{d} over"
         if len(tiles) == 1:
             x, y = tiles[0]
-            out.append(f"On the way you jumped {over} the ledge at ({x},{y}): it can only be jumped {d} from "
+            out.append(f"On the way you jumped {over} the ledge at ({x},{y}){place}: it can only be jumped {d} from "
                        f"{_JUMP_FROM[d]}.")
         else:
             names = [f"({x},{y})" for x, y in tiles]
             listed = ", ".join(names[:-1]) + " and " + names[-1]
-            out.append(f"On the way you jumped {over} the ledges at {listed}: a ledge can only be jumped {d} from "
+            out.append(f"On the way you jumped {over} the ledges at {listed}{place}: a ledge can only be jumped {d} from "
                        f"{_JUMP_FROM[d]}.")
     return out
 
@@ -7244,7 +7360,11 @@ def _go_phrase_core(w: GoRun) -> str:
     of = steps if n >= w.planned else f"{n} of {w.planned} steps"
     end = f"({w.end[0]},{w.end[1]})" if w.end is not None else ""
     if w.entered is not None:
-        line = f"walked {steps} and entered {w.entered}" if n else f"entered {w.entered}"
+        fell = w.records[-1].fell if w.records else None
+        if fell is not None:           # WP7.78
+            line = (f"walked {steps}, then " if n else "") + f"{_fell_words(fell)} {w.entered}"
+        else:
+            line = f"walked {steps} and entered {w.entered}" if n else f"entered {w.entered}"
         if w.reached:
             return line
         there = _shortener(w.entered)
@@ -7424,6 +7544,18 @@ SURF_HINT = "To go on over the water, face it and press A to Surf."
 """Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
 
 
+WATERFALL_BADGE = 6
+"""Index of the Volcano Badge (``FLAG_BADGE07_GET``), which ``GetInteractedWaterScript`` asks for (WP7.78)."""
+
+WATERFALL_HINT = "To go up it, come to it from below with a step UP, then press A to use Waterfall"
+"""How the game's own check is met (``IsPlayerSurfingNorth``: the last move was north; WP7.78)."""
+
+
+def waterfall_usable(facts: Facts) -> bool:
+    """The party can go up a waterfall: the Volcano Badge is held and a member knows WATERFALL (WP7.78)."""
+    return _field_move_usable(facts, "WATERFALL", WATERFALL_BADGE)
+
+
 def _surfing(facts: Facts) -> bool:
     """The facts read the player surfing (``data["travel"]``, WP7.61)."""
     return ((getattr(facts, "data", None) or {}).get("travel") or {}).get("way") == "surfing"
@@ -7567,7 +7699,7 @@ def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str
     return f"You traded {' and '.join(gone)} for {' and '.join(came)}."
 
 
-def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None:
+def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None) -> str | None:
     """"The game moved you to (36,13)." when, after the last press of the act that moved the player (a
     direction press, or a walk's), a press that is not a move (A, B, START or SELECT, the model's or
     auto-advance's) was followed by the player standing on another tile of the same map, and the act ended
@@ -7578,6 +7710,7 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None
     if end.mode == BATTLE:
         return None
     since: tuple[int, int, int, int] | None = None     # where the player stood before the game moved them
+    up = False                        # the move was a climb up a waterfall (``climbed``, WP7.78)
     for r in records:
         b, a = r.before.snapshot, r.after.snapshot
         if r.button in DIRECTIONS:
@@ -7591,9 +7724,12 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts) -> str | None
             since = None              # another map: the feedback says where
         elif here != there and since is None:
             since = here
+            up = climbed is not None and _surfing(r.before) and _surfing(r.after) and climbed(here, there)
     e = end.snapshot
     if since is None or since[:2] != (e.map_group, e.map_num) or since[2:] == (e.x, e.y):
         return None
+    if up:
+        return f"You went up the waterfall to ({e.x},{e.y})."
     return f"The game moved you to ({e.x},{e.y})."
 
 

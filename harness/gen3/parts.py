@@ -136,11 +136,11 @@ from typing import Callable
 from harness.gen3.pathfind import (
     MOVING_TYPES, OBJECT_EVENT_TEMPLATES_COUNT, PUSH_DEPTH, SB1_LOCATION, SB1_OBJECT_EVENT_TEMPLATES, TEMPLATE_ELEVATION,
     TEMPLATE_FLAG, TEMPLATE_GRAPHICS_ID, TEMPLATE_KIND, TEMPLATE_LOCAL_ID, TEMPLATE_MOVEMENT_TYPE, TEMPLATE_SIZE,
-    TEMPLATE_X, GridTerrain, Terrain, _STAND, _steps_out, step_tiles,
+    TEMPLATE_X, GridTerrain, Terrain, _STAND, SlidePath, _steps_out, step_tiles,
 )
 from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
-    BOULDER_WORD, SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, CONNECTION_EAST, CONNECTION_NORTH,
+    BOULDER_WORD, ICE, SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, THIN_ICE, CONNECTION_EAST, CONNECTION_NORTH,
     CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
     HEADER_LAYOUT, MAP_OFFSET, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
@@ -184,6 +184,8 @@ class Part:
     """Its name inside the map: ``north part``, ``part around (24,20)``."""
     reach: frozenset[int] = frozenset()
     """The other parts a walk from it leads into (over a ledge); none of them leads back."""
+    iced: frozenset[int] = frozenset()
+    """Those of ``reach`` that only a slide over ice leads into (WP7.78)."""
 
 
 @dataclass
@@ -196,8 +198,21 @@ class MapParts:
     tile_part: dict[tuple[int, int], int] = field(default_factory=dict)
     warps: dict[tuple[int, int], tuple[str, int] | None] = field(default_factory=dict)
     """Each warp event's tile -> (destination map ``G.N``, destination warp id), None for a dynamic one."""
-    connections: dict[str, tuple[str, int]] = field(default_factory=dict)
-    """Side (``up``...) -> (the map connected there, the connection's offset)."""
+    connections: dict[str, tuple[tuple[str, int], ...]] = field(default_factory=dict)
+    """Side (``up``...) -> each (map connected there, the connection's offset), in the header's order."""
+
+    pockets: dict[tuple[int, int], int] = field(default_factory=dict)
+    """WP7.78 (item 68): the tiles of ``tile_part`` that no walk from their part's own ground reaches, with a number
+    per piece: ground too small for a part (``MIN_PART_TILES``) that is counted to the part its one-way walk leads into
+    (Icefall Cave 1F's (11..12,11..13), down the ledges into the middle part)."""
+
+    def pocket_exit(self, kind: str, tile: tuple[int, int]) -> int | None:
+        """The pocket a way out at ``tile`` is used from, when it is used from no ground of its part; else None."""
+        x, y = tile
+        use = [(x, y + 1)] if kind == "door" else [(x + dx, y + dy) for dx, dy in _NEIGHBOURS] if kind == "entrance" \
+            else [(x, y)]
+        use = [t for t in use if t in self.tile_part]
+        return self.pockets[use[0]] if use and all(t in self.pockets for t in use) else None
 
     @property
     def many(self) -> bool:
@@ -228,15 +243,21 @@ class MapParts:
             return self.part_of((x, y + 1))
         return self.near(tile)
 
-    def across(self, side: str, tile: tuple[int, int], dest: "MapParts") -> tuple[int, int] | None:
-        """The tile of ``dest`` past this map's edge ``side`` at ``tile`` (the connection's offset)."""
-        conn = self.connections.get(side)
-        if conn is None:
-            return None
-        offset = conn[1]
+    def across(self, side: str, tile: tuple[int, int], source) -> tuple[str, tuple[int, int]] | None:
+        """(map key, tile) past this map's edge ``side`` at ``tile``: of the maps connected on that side the first whose
+        ground lies there (``IsCoordInIncomingConnectingMap``); ``source`` gives a map's parts by its key. Several maps
+        can share a side (WP7.78, item 63: Water Path's west holds Green Path, Six Island and Ruin Valley; only the
+        first was kept, so the crossing at (0,53) had no link and go_to was refused, Terra T20108, T21777)."""
         x, y = tile
-        return {"up": (x - offset, dest.height - 1), "down": (x - offset, 0),
-                "left": (dest.width - 1, y - offset), "right": (0, y - offset)}[side]
+        for key, offset in self.connections.get(side, ()):
+            dest = source(key)
+            if dest is None:
+                continue
+            n = (x if side in ("up", "down") else y) - offset
+            if 0 <= n < (dest.width if side in ("up", "down") else dest.height):
+                return key, {"up": (n, dest.height - 1), "down": (n, 0), "left": (dest.width - 1, n),
+                             "right": (0, n)}[side]
+        return None
 
 
 # --- computing --------------------------------------------------------------------------------
@@ -247,28 +268,44 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
     are left out), with the tiles in ``fixed`` closed and the sides in ``connected`` leading on."""
     w, h = terrain.width, terrain.height
     graph: dict[tuple[int, int, int], list[tuple[int, int, int]]] = {}
-    seeds = []
+    seeds, icy = [], []
     for y in range(h):
         for x in range(w):
             e = terrain.elevation(x, y)
             if e == 15 or (x, y) in fixed:
                 continue
             if terrain.tile(x, y, e)[0] in _STAND and terrain.spin(x, y) in (None, SPIN_STOP):
-                seeds.append((x, y, e))      # a spinning arrow is stood on only where a slide ends (WP7.60)
-    states = set(seeds)
-    todo = deque(seeds)
-    while todo:
-        s = todo.popleft()
-        out = [n for n, entered in _steps_out(terrain, s)
-               if not any(t in fixed for t in step_tiles(entered)) and (n[0], n[1]) not in fixed]
-        graph[s] = out
-        for n in out:
-            if n not in states:
-                states.add(n)
-                todo.append(n)
+                # a spinning arrow (WP7.60) or ice (WP7.78) is stood on only where a slide ends
+                (icy if terrain.ice(x, y) == ICE else seeds).append((x, y, e))
+    states: set[tuple[int, int, int]] = set()
+    slid: set[tuple[tuple[int, int, int], tuple[int, int, int]]] = set()      # the steps that slide over ice or leave it
+
+    def follow(starts) -> None:
+        states.update(starts)
+        todo = deque(starts)
+        while todo:
+            s = todo.popleft()
+            out = []
+            for n, entered in _steps_out(terrain, s):
+                if not any(t in fixed for t in step_tiles(entered)) and (n[0], n[1]) not in fixed:
+                    out.append(n)
+                    if isinstance(entered, SlidePath) and terrain.ice(*entered[0]) == ICE or terrain.ice(s[0], s[1]) == ICE:
+                        slid.add((s, n))
+            graph[s] = out
+            for n in out:
+                if n not in states:
+                    states.add(n)
+                    todo.append(n)
+
+    follow(seeds)
+    walked = set(states)
+    # Ice no slide ends on is still landed on through broken ice above (Icefall Cave B1F's (16,9)): its part is the one
+    # a walk from it leads into, and it counts for nothing else.
+    follow([s for s in icy if s not in states])
     comp = _components(graph)
     count = max(comp.values(), default=-1) + 1
     outs: list[set[int]] = [set() for _ in range(count)]
+    dry: list[set[int]] = [set() for _ in range(count)]           # ``outs`` without the slides over ice
     members: list[list[tuple[int, int, int]]] = [[] for _ in range(count)]
     for s, out in graph.items():
         c = comp[s]
@@ -276,8 +313,10 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
         for n in out:
             if comp[n] != c:
                 outs[c].add(comp[n])
+                if (s, n) not in slid:
+                    dry[c].add(comp[n])
     sizes = [len({(x, y) for x, y, _ in members[c]}) for c in range(count)]
-    way_out = [sizes[c] >= MIN_PART_TILES and any(_way_out(terrain, s, connected) for s in members[c])
+    way_out = [sizes[c] >= MIN_PART_TILES and members[c][0] in walked and any(_way_out(terrain, s, connected) for s in members[c])
                and not _all_water(terrain, members[c]) for c in range(count)]
     # Parts: the components with a way out (and ``MIN_PART_TILES``); every other one goes with the first
     # part its walks lead into (nearest over the components), and one that leads into none belongs to none.
@@ -285,30 +324,42 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
     for c in range(count):
         if c not in owner:
             found = _first_downstream(c, outs, way_out)
+            if found is not None and members[c][0] not in walked:
+                # ice landed on only by a fall: of the parts its slides lead into, the one that leads into the others
+                into = {p for p in _downstream(c, outs) if way_out[p]}
+                found = max((found, *sorted(into)), key=lambda p: len(_downstream(p, outs) & into))
             if found is not None:
                 owner[c] = found
     order = sorted({owner[c] for c in owner}, key=lambda c: min((s[1], s[0]) for s in members[c]))
     index = {c: i for i, c in enumerate(order)}
     tiles: list[set[tuple[int, int]]] = [set() for _ in order]
     tile_part: dict[tuple[int, int], int] = {}
-    for c, o in owner.items():
+    pockets: dict[tuple[int, int], int] = {}
+    for c, o in sorted(owner.items(), key=lambda co: co[0] != co[1]):     # each part's own ground first
         i = index[o]
-        for x, y, _ in members[c]:
+        for x, y, e in members[c]:
+            if (x, y, e) not in walked:
+                tile_part.setdefault((x, y), i)
+                continue
             tiles[i].add((x, y))
+            if c != o and (x, y) not in tile_part:
+                pockets[(x, y)] = c
             tile_part.setdefault((x, y), i)
-    reach = []
-    for o in order:                        # from the part's own component, as a player standing there
+    def reached(o: int, edges: list[set[int]]) -> frozenset[int]:
         seen, todo = {o}, deque([o])
         while todo:
             c = todo.popleft()
-            for n in outs[c]:
+            for n in edges[c]:
                 if n not in seen:
                     seen.add(n)
                     todo.append(n)
-        reach.append(frozenset(index[owner[c]] for c in seen if c in owner) - {index[o]})
+        return frozenset(index[owner[c]] for c in seen if c in owner) - {index[o]}
+
+    reach = [reached(o, outs) for o in order]          # from the part's own component, as a player standing there
+    iced = [r - reached(o, dry) if slid else frozenset() for o, r in zip(order, reach)]
     words = _words([frozenset(t) for t in tiles])
-    parts = tuple(Part(i, frozenset(t), words[i], reach[i]) for i, t in enumerate(tiles))
-    return MapParts(key, w, h, parts, tile_part)
+    parts = tuple(Part(i, frozenset(t), words[i], reach[i], iced[i]) for i, t in enumerate(tiles))
+    return MapParts(key, w, h, parts, tile_part, pockets=pockets)
 
 
 def _components(graph: dict) -> dict:
@@ -386,6 +437,16 @@ def _way_out(terrain: Terrain, s: tuple[int, int, int], connected: frozenset[str
         if (cls == STEP_WARP or (cls == DOOR and d == "up")) and not terrain.closed((x, y), d):
             return True
     return False
+
+
+def _downstream(c: int, outs: list[set[int]]) -> set[int]:
+    """Every component a walk from ``c`` leads into."""
+    seen, todo = {c}, [c]
+    while todo:
+        new = outs[todo.pop()] - seen
+        seen |= new
+        todo += new
+    return seen
 
 
 def _first_downstream(c: int, outs: list[set[int]], way_out: list[bool]) -> int | None:
@@ -495,8 +556,8 @@ def header_of(bridge, profile, key: str) -> int:
     return bridge.read32(table + 4 * num)
 
 
-def read_connections(bridge, header: int) -> dict[str, tuple[str, int]]:
-    """Side -> (the map connected there as ``G.N``, offset) of a map header's connections (not dive)."""
+def read_connections(bridge, header: int) -> dict[str, tuple[tuple[str, int], ...]]:
+    """Side -> each (map connected there as ``G.N``, offset) of a map header's connections (not dive), in order."""
     ptr = bridge.read32(header + HEADER_CONNECTIONS)
     if not ptr:
         return {}
@@ -504,12 +565,12 @@ def read_connections(bridge, header: int) -> dict[str, tuple[str, int]]:
     if count <= 0 or not lst:
         return {}
     data = bridge.read_range(lst, count * CONNECTION_SIZE)
-    out: dict[str, tuple[str, int]] = {}
+    out: dict[str, tuple[tuple[str, int], ...]] = {}
     for i in range(min(count, 16)):
         direction, offset, group, num = struct.unpack_from("<BxxxiBB", data, i * CONNECTION_SIZE)
         side = CONNECTION_SIDES.get(direction)
         if side is not None:
-            out.setdefault(side, (f"{group}.{num}", offset))
+            out[side] = (*out.get(side, ()), (f"{group}.{num}", offset))
     return out
 
 
@@ -961,6 +1022,12 @@ def same_map_warps(bridge, profile, key: str) -> dict[tuple[int, int], tuple[int
     return out
 
 
+def warp_dest(bridge, profile, key: str, tile: tuple[int, int]) -> str | None:
+    """The map the warp event at ``tile`` of map ``key`` leads to (ROM), None for no warp there or a dynamic one
+    (WP7.78, ``explore.Explorer._came``: a warp arrived on need not lead back)."""
+    return next((dest[0] for t, dest in _map_warps(bridge, profile, key) if t == tuple(tile) and dest is not None), None)
+
+
 def dynamic_warps(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
     """The tiles of map ``key``'s warp events whose destination is ``MAP_DYNAMIC`` (ROM): an elevator's door, which
     leads wherever the game set last (the floor chosen inside, ``SetDynamicWarp``), so no fixed place (WP7.64)."""
@@ -983,8 +1050,11 @@ class PartsBook:
                  standing: Callable[[str], dict] | None = None,
                  without: Callable[[str, frozenset], MapParts | None] | None = None,
                  thing: Callable[[str, tuple[int, int]], str | None] | None = None,
-                 moved: Callable[[str, frozenset], MapParts | None] | None = None):
+                 moved: Callable[[str, frozenset], MapParts | None] | None = None,
+                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None):
         self._source = source
+        self._warp_to = warp_to
+        """(map key, warp tile) -> the map that warp leads to (``warp_dest``, WP7.78)."""
         self._moved = moved
         """(map key, tiles closed by objects) -> the map's parts with exactly those object tiles closed (WP7.73:
         a boulder pushed elsewhere, ``_push_clears``), or None (no such test)."""
@@ -1032,10 +1102,7 @@ class PartsBook:
             if mp is None:
                 return None
             if side is not None:
-                conn = mp.connections.get(side)
-                dest = source(conn[0]) if conn is not None else None
-                there = mp.across(side, tile, dest) if dest is not None else None
-                return (conn[0], there) if there is not None else None
+                return mp.across(side, tile, source)
             found = mp.warps.get(tuple(tile))
             if found is None:
                 return None
@@ -1065,7 +1132,8 @@ class PartsBook:
                 return None
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
                    lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
-                   ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved)
+                   ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved,
+                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile))
         return book
 
     @classmethod
@@ -1095,7 +1163,11 @@ class PartsBook:
         return cls(without, lambda key, tile, side: leads.get((key, tuple(tile))), pads=pads, ground=ground,
                    standing=lambda key: dict(terrains[key][1]) if key in terrains else {}, without=without,
                    thing=lambda key, tile: terrains[key][1].get(tuple(tile)) if key in terrains else None,
-                   moved=moved)
+                   moved=moved, warp_to=lambda key, tile: (leads.get((key, tuple(tile))) or (None,))[0])
+
+    def warp_to(self, key: str, tile: tuple[int, int]) -> str | None:
+        """The map the warp at ``tile`` of map ``key`` leads to (ROM), or None (no warp, a dynamic one, unknown)."""
+        return self._warp_to(key, tuple(tile)) if self._warp_to is not None else None
 
     def pads(self, key: str) -> dict[tuple[int, int], tuple[int, int]]:
         """``same_map_warps`` of map ``key`` (WP7.64): {} for made-up parts, or when it cannot be read."""
@@ -1268,7 +1340,9 @@ class PartsBook:
         if there is None or self._lead is None:
             return None
         for t in tiles:
-            found = self._lead(key, tuple(t), direction if kind == "edge" else None)
+            found = self.arrival(key, t, kind, direction)
+            if found is None and direction == THIN_ICE:
+                found = (dest, tuple(t))
             if found is not None and found[0] == dest:
                 p = there.near(found[1])
                 if p is not None:
@@ -1328,6 +1402,8 @@ def inside(ex, o, part: int | None):
     mp = ex.parts.of(o.key)
 
     def test(kind: str | None, tile) -> bool:
+        if kind and mp.pocket_exit(kind, tuple(tile)) is not None:
+            return False            # no walk of the part leads to it (WP7.78)
         return (mp.exit_part(kind, tuple(tile)) if kind else mp.near(tuple(tile))) == part
     return test
 
@@ -1373,6 +1449,8 @@ def exit_where(ex, key: str):
         return None
 
     def where(g) -> str:
+        if book.of(key).pocket_exit(g.kind, g.tiles[0]) is not None:
+            return ""               # ground beside the part, which no walk of it reaches (WP7.78)
         w = book.word(m, key, g.tiles[0], g.kind)
         return f", in the {w}" if w else ""
     return where
@@ -1605,9 +1683,12 @@ def one_way(mp: MapParts, known: list[int], words=lambda w: f"the {w}") -> list[
     leads into the east part over a ledge, and none leads back." (one per part with any)."""
     out = []
     for i in known:
-        into = [j for j in sorted(mp.parts[i].reach) if j in known]
-        if into:
+        every = [j for j in sorted(mp.parts[i].reach) if j in known]
+        for into, over in (([j for j in every if j not in mp.parts[i].iced], "a ledge"),
+                           ([j for j in every if j in mp.parts[i].iced], "the ice")):
+            if not into:
+                continue
             names = [words(mp.parts[j].word) for j in into]
             joined = names[0] if len(names) == 1 else ", ".join(names[:-1]) + " and " + names[-1]
-            out.append(f"From {words(mp.parts[i].word)} a walk leads into {joined} over a ledge, and none leads back.")
+            out.append(f"From {words(mp.parts[i].word)} a walk leads into {joined} over {over}, and none leads back.")
     return out

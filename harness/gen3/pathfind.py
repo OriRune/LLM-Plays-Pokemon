@@ -103,11 +103,23 @@ Rocket Hideout B3F by pressing every way from every tile a walk can rest on (``t
 followed: a trainer's sight or a coord event on a plain tile mid-slide (the executor's stop events say what
 happened), the Viridian Gym (same tiles, not driven).
 
+Sliding ice (WP7.78)
+--------------------
+
+``MB_ICE`` (``Terrain.ice`` ``tilemap.ICE``; Icefall Cave's back and basement) by ``ForcedMovement_Slip``: a player who
+steps onto it is walked on the way they were going, tile after tile, until the first tile that is no such ice or until
+the next one cannot be entered; stopped so, they stand on the ice free to press again. So a press onto it is one step
+(``Step.kind`` ``slide``) as onto a spinning arrow, the same in ``plan``, ``distances`` and a place's parts
+(``_steps_out``); a slide of one tile is a plain step. Such a tile can be a walk's target only where a slide ends on it;
+else the walk stands beside it (``_goals``, ``passed``). ``MB_THIN_ICE`` is plain ground that cracks under the first
+step and ``MB_CRACKED_ICE`` breaks under the next (src/field_tasks.c ``IcefallCaveIcePerStepCallback``): the player's own
+walks (``Terrain.cracks``) may end on cracked ice and never go over it.
+
 Surfing plans over water (the grid classifies it open while the player surfs) and a press is one tile on
 the water and on the bicycle (WP7.61). A step onto land ends surfing, so a plan does not go on over water past a
 sandbar (WP7.64: the level of the plan's state says which, 1 on the water, 3 on land). ``surf_route`` asks whether
-a way exists if Surf were used again at a shore (``with_surf``), for the walk that stops there and says how. Not modelled: pushing Strength boulders (they are bodies), currents,
-ice and sliding floors, and moving people beyond where they stand when the plan is made (the executor plans
+a way exists if Surf were used again at a shore (``with_surf``), for the walk that stops there and says how. Not modelled: pushing Strength boulders (they are bodies), currents
+and sliding floors (``MB_SLIDE_*``), and moving people beyond where they stand when the plan is made (the executor plans
 again when one gets in the way).
 
 A surfer's step onto land (level 3, ``CanStopSurfing``) is refused when anyone on level 0 or 3 stands there
@@ -116,8 +128,9 @@ asked, and the one on the shore does not count as "on another level" (``Terrain.
 Route 21 a fisherman on the sandbar (11,8) blocked DOWN, and the way around planned DDD through his tile five times
 and took no step). A waterfall (``MB_WATERFALL``) pushes a surfer who moves onto it back down
 (``ForcedMovement_PushedSouthByCurrent``), so the player's own terrain (``read_terrain``, ``Terrain.waterfalls``)
-closes it: no walk goes up or across one (WP7.69: Cape Brink (11,25), a way around of 0 of 5 steps). The parts of
-a place (``parts.py``) keep it open.
+has no walk up or across one (WP7.69: Cape Brink (11,25), a way around of 0 of 5 steps) and, since WP7.78, one press
+DOWN from above to the foot of it (``Terrain.falls``, followed by ``slide``). When the only way goes up one,
+``through`` names it. The parts of a place (``parts.py``) keep it open.
 
 Cycling Road slopes (WP7.63)
 ----------------------------
@@ -147,7 +160,7 @@ import struct
 from dataclasses import dataclass, field
 
 from harness.gen3.tilemap import (
-    BLOCKED, CONNECTION_EAST, CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_WEST, COUNTER, DIRECTIONS, DOOR, GRASS,
+    BLOCKED, CONNECTION_EAST, CONNECTION_NORTH, CONNECTION_SOUTH, CONNECTION_WEST, COUNTER, CRACKED_ICE, DIRECTIONS, DOOR, GRASS, ICE,
     LEDGE, MAP_OFFSET, OBJ_CURRENT, OBJ_ELEVATION,
     AVATAR_OBJECT_ID, OBJ_FLAGS0, OBJ_FLAGS2, OBJ_GRAPHICS_ID, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_PREVIOUS, OBJECT_EVENT_SIZE, OBJECT_EVENTS_COUNT, OPEN, PRESS_WARP,
     SB1_POS, SIDE, SIGN, SPIN_STOP, STEP_WARP, WATER, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP, FieldGrid, sign_events,
@@ -271,6 +284,23 @@ class Terrain:
         on a stop tile, None elsewhere (see "Spinning floors"). None by default."""
         return None
 
+    def ice(self, x: int, y: int) -> str | None:
+        """What ice (x, y) is (``tilemap.ICE``: sliding ice, ``THIN_ICE``, ``CRACKED_ICE``) or None (see "Sliding
+        ice"). None by default."""
+        return None
+
+    def falls(self, x: int, y: int) -> bool:
+        """(x, y) is a waterfall the player swims onto: its current carries them down to the first tile below that is
+        none (WP7.78), so it is gone down and never up. False by default."""
+        return False
+
+    cracks: bool = False
+    """Cracked ice breaks under the next step and drops the player to the floor below (the player's own terrain,
+    ``read_terrain``; not a place's parts): a walk may end on such a tile and never goes on over it (WP7.78)."""
+
+    def breaks(self, x: int, y: int) -> bool:
+        return self.cracks and self.ice(x, y) == CRACKED_ICE
+
     biking: bool = False
     """The player rides the bicycle (``read_terrain``): only then are Cycling Road slopes followed (WP7.63)."""
 
@@ -336,6 +366,7 @@ class GridTerrain(Terrain):
         of a place."""
         self._cache: dict[tuple[int, int, int], tuple[str, str | None]] = {}
         self._spins: dict[tuple[int, int], str | None] = {}
+        self._ice: dict[tuple[int, int], str | None] = {}
         self._slopes: dict[tuple[int, int], bool] = {}
 
     def tile(self, x: int, y: int, elevation: int) -> tuple[str, str | None]:
@@ -346,8 +377,6 @@ class GridTerrain(Terrain):
                 hit = self._cache[key] = (BLOCKED, None)       # not seen in the dark (WP7.62)
                 return hit
             cls, press, _ = self.grid.classify(x, y, elevation)
-            if self.waterfalls and cls == OPEN and self.inside(x, y) and self.grid.behavior(x, y) in self.waterfalls:
-                cls, press = BLOCKED, None          # its current pushes a surfer back down (WP7.69)
             hit = self._cache[key] = (cls, press)
         return hit
 
@@ -369,6 +398,17 @@ class GridTerrain(Terrain):
             self._spins[key] = self.grid.spin(x, y) if self.inside(x, y) and \
                 (self.seen is None or key in self.seen) else None
         return self._spins[key]
+
+    def ice(self, x: int, y: int) -> str | None:
+        key = (x, y)
+        if key not in self._ice:
+            self._ice[key] = self.grid.ice(x, y) if self.inside(x, y) and \
+                (self.seen is None or key in self.seen) else None
+        return self._ice[key]
+
+    def falls(self, x: int, y: int) -> bool:
+        return bool(self.waterfalls) and self.grid.surfing and self.inside(x, y) and \
+            (self.seen is None or (x, y) in self.seen) and self.grid.behavior(x, y) in self.waterfalls
 
     def slope(self, x: int, y: int) -> bool:
         key = (x, y)
@@ -460,6 +500,7 @@ def read_terrain(bridge, profile) -> GridTerrain:
                           sign_events(bridge, profile.symbol("gMapHeader")))
     terrain.biking = grid.biking        # the player's walks follow the slopes (WP7.63); a map's parts do not
     terrain.waterfalls = waterfall_behaviors(profile)
+    terrain.cracks = True
     return terrain
 
 
@@ -505,10 +546,11 @@ class Slide:
     direction: str
     """The way the player was going when it ended."""
     stopped_by: str
-    """``stop`` (a stop tile), ``blocked`` (a wall or anything else the next tile is) or ``someone``."""
+    """``stop`` (a stop tile), ``blocked`` (a wall or anything else the next tile is), ``someone`` or ``floor``
+    (the first tile past sliding ice, WP7.78)."""
 
 
-def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bool = True,
+def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, going: str | None = None, *, people: bool = True,
           closed: frozenset[tuple[int, int]] | set = frozenset()) -> Slide | None:
     """Where a player who has just stepped onto the spinning arrow ``tile`` (on ``elevation``, the level
     after that step) comes to rest, by the game's rules (src/field_player_avatar.c, see "Spinning floors"
@@ -516,8 +558,14 @@ def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bo
     every arrow, until a stop tile or until the next tile cannot be entered (``CheckForPlayerAvatarCollision``:
     a wall, a level that does not match, a wall along a side, someone standing there when ``people``, a
     tile of ``closed``). None for what the planner does not follow: a slide that would go over a warp, an
-    exit mat or side stairs, jump a ledge, leave the map, or never end. ``tile`` must be a spinning arrow."""
+    exit mat or side stairs, jump a ledge, leave the map, or never end. ``tile`` must be a spinning arrow, or
+    sliding ice stepped onto ``going`` that way (WP7.78, "Sliding ice"): then the push stays the same until the
+    first tile that is no such ice."""
     d = terrain.spin(*tile)
+    icy = d not in DIRECTIONS and going in DIRECTIONS and terrain.ice(*tile) == ICE
+    fall = terrain.falls(*tile)
+    if icy or fall:
+        d = "down" if fall else going
     if d not in DIRECTIONS:
         return None
     x, y = tile
@@ -534,7 +582,7 @@ def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bo
             return None
         cls = terrain.tile(n[0], n[1], e)[0]
         if cls in _LEDGE_DIR and _LEDGE_DIR[cls] == d:
-            return None                      # ShouldJumpLedge: the slide jumps it (not on any spinning floor)
+            return None                      # ShouldJumpLedge: the slide jumps it (not on any spinning floor, nor on ice)
         stop = None
         if terrain.closed((x, y), d) or cls in _LEDGE_DIR or cls not in (OPEN, GRASS, DOOR, STEP_WARP, PRESS_WARP) \
                 or n in closed:
@@ -550,6 +598,10 @@ def slide(terrain: Terrain, tile: tuple[int, int], elevation: int, *, people: bo
         x, y = n
         e = next_elevation(terrain, n, e)
         tiles.append(n)
+        if icy or fall:
+            if not terrain.falls(x, y) if fall else terrain.ice(x, y) != ICE:
+                return Slide(tile, n, e, tuple(tiles), d, "floor")
+            continue
         k = terrain.spin(x, y)
         if k == SPIN_STOP:
             return Slide(tile, n, e, tuple(tiles), d, "stop")
@@ -772,12 +824,16 @@ def parked_on_slope(bridge, profile) -> bool:
     return _free_for_bike(terrain, (x, y), "down", level, True) == "blocked"
 
 
-def _onto(terrain: Terrain, n: tuple[int, int], d: str, e2: int) -> Slide | None | bool:
+def _onto(terrain: Terrain, n: tuple[int, int], d: str, e2: int, people: bool = True) -> Slide | None | bool:
     """For a step (or ledge landing) ``d`` that ends on ``n`` at level ``e2``: False when ``n`` is no
-    spinning arrow (the step ends there), else ``slide`` from it (None: a slide not followed)."""
-    if terrain.spin(*n) not in DIRECTIONS:
-        return False
-    return slide(terrain, n, e2)
+    spinning arrow and no sliding ice that carries the player on (the step ends there), else ``slide`` from it
+    (None: a slide not followed)."""
+    if terrain.spin(*n) not in DIRECTIONS and not terrain.falls(*n):
+        if terrain.ice(*n) != ICE:
+            return False
+        sl = slide(terrain, n, e2, d, people=people)
+        return sl if sl is None or len(sl.tiles) > 1 else False
+    return slide(terrain, n, e2, people=people)
 
 
 @dataclass(frozen=True)
@@ -806,15 +862,28 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
     tx, ty = target
     if not terrain.inside(tx, ty):
         return "off_map"
-    own = terrain.elevation(tx, ty)
-    level = own if own not in (0, 15) else elevation
+    level = _target_level(terrain, target, elevation)
     cls, _ = terrain.tile(tx, ty, level)
     if cls in _WARPS or edge_climb(terrain, target, level) is not None:
         return "warp"
     if cls in _ARRIVE and not terrain.body_at(tx, ty) and terrain.spin(tx, ty) not in DIRECTIONS \
+            and not terrain.falls(tx, ty) \
             and not rolls_off(terrain, target, level):
         return "arrive"
     return "beside"          # a spinning arrow too: a step onto it slides on (WP7.60), so it is walked up to
+
+
+def _target_level(terrain: Terrain, target: tuple[int, int], elevation: int) -> int:
+    """The level ``target`` is judged on: its own, or on a tile of every level (0, 15) the player's, unless it is a
+    warp only on another one (the warp event's): then that (WP7.78, item 72: Ruin Valley's cave door (24,24) is an
+    event of level 3 on a level-0 tile, so from level 5 it was planned as open ground to stand on, and "nothing on
+    this map connects it": Terra T21342-21540, six refusals of a walk of 80 to 100 steps)."""
+    own = terrain.elevation(*target)
+    if own not in (0, 15):
+        return own
+    if terrain.tile(*target, elevation)[0] in _WARPS:
+        return elevation
+    return next((e for e in range(1, 15) if terrain.tile(*target, e)[0] in _WARPS), elevation)
 
 
 def edge_climb(terrain: Terrain, tile: tuple[int, int], elevation: int):
@@ -835,20 +904,23 @@ def rolls_off(terrain: Terrain, tile: tuple[int, int], elevation: int) -> bool:
     return r is None or r[0] != tile
 
 
-def _goals(terrain: Terrain, target: tuple[int, int], elevation: int) -> _Goals:
+def _goals(terrain: Terrain, target: tuple[int, int], elevation: int, passed: bool = False) -> _Goals:
+    """``passed``: ``target`` is sliding ice no walk ends on (WP7.78), so it is walked up to as an arrow is."""
     kind = target_kind(terrain, target, elevation)
+    passed = passed and kind == "arrive"
+    if passed:
+        kind = "beside"
     goals = _Goals(kind)
     tx, ty = target
     if kind == "arrive":
         goals.arrive = target
     elif kind == "beside":
-        own = terrain.elevation(tx, ty)
-        level = own if own not in (0, 15) else elevation
+        level = _target_level(terrain, target, elevation)
         target_cls, _ = terrain.tile(tx, ty, level)
         someone = terrain.body_at(tx, ty)
-        arrow = not someone and terrain.spin(tx, ty) in DIRECTIONS
+        arrow = not someone and (terrain.spin(tx, ty) in DIRECTIONS or terrain.falls(tx, ty))
         # WP7.63: free slope ground is walked up to with no turn at the end (a press toward it would ride onto it)
-        arrow = arrow or (not someone and rolls_off(terrain, target, level))
+        arrow = arrow or passed or (not someone and rolls_off(terrain, target, level))
         for face in ORDER:
             dx, dy = DIRECTIONS[face]
             spot = (tx - dx, ty - dy)
@@ -895,6 +967,8 @@ def plan(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple
     jump to a tile beside it exists, however much longer (WP7.34): a ledge is one way, and a target that
     cannot be stood on is one to look at, not to go past."""
     route = _search(terrain, start, elevation, target, limit, None)
+    if route is None and terrain.ice(*target) == ICE:
+        return _search(terrain, start, elevation, target, limit, None, passed=True)      # WP7.78: stand beside it
     if route is not None and route.kind in ("beside", "across") and any(s.kind == "jump" for s in route.steps):
         flat = _search(terrain, start, elevation, target, limit, frozenset())
         if flat is not None:
@@ -966,6 +1040,7 @@ def with_surf(terrain: Terrain) -> "GridTerrain | None":
     t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
     t.soft, t.seen = terrain.soft, terrain.seen
     t.waterfalls = getattr(terrain, "waterfalls", frozenset())
+    t.cracks = terrain.cracks
     return t
 
 
@@ -1013,7 +1088,7 @@ class StraightRun:
     jumps: frozenset[tuple[int, int]]
     """Tiles the run would jump a ledge from (the tile before the ledge)."""
     spin: tuple[int, int] | None = None
-    """The first spinning arrow the run steps onto (WP7.60): where it ends then is the slide's to say, not
+    """The first spinning arrow (WP7.60) or sliding ice (WP7.78) the run steps onto: where it ends then is the slide's to say, not
     one tile a press; ``end`` is the tile before it. None when it steps onto none."""
 
 
@@ -1036,7 +1111,7 @@ def straight_run(terrain: Terrain, start: tuple[int, int], elevation: int,
                 return None
             jumps.add((x, y))
             n = land
-        if terrain.spin(*n) in DIRECTIONS:
+        if terrain.spin(*n) in DIRECTIONS or terrain.ice(*n) == ICE:
             return StraightRun((x, y), frozenset(jumps), n)
         x, y = n
     return StraightRun((x, y), frozenset(jumps))
@@ -1055,7 +1130,8 @@ class NoWay:
     boulders stand in the way (``near``, and ``blockers`` when two or more), and no push of one opens it
     (``push_clears``: Victory Road 1F's (4,12), which a push only moves into the gap's other tile). ``not_standable``:
     the target cannot be stood on and no tile beside it can be reached. ``closed_off``: the target
-    can be stood on (or gone through), but nothing on this map connects it to the player."""
+    can be stood on (or gone through), but nothing on this map connects it to the player. ``ice`` and
+    ``waterfall`` (WP7.78): the only ways go over cracked ice, or up a waterfall (``near``: the first such tile)."""
     near: tuple[int, int] | None = None
     """``not_standable``: the tile nearest the target (within ``NEAR_TILES``) that a walk reaches.
     ``people``: where the one whose absence alone opens the way stands."""
@@ -1096,9 +1172,15 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
     found = _people_in_way(terrain, start, elevation, target)
     if found is not None:
         return found
+    if terrain.cracks:
+        tiles = through(terrain, start, elevation, target, "ice")
+        if tiles:
+            return NoWay("ice", tiles[0], blockers=tiles)
     original = terrain.bodies
     bodies = original + fixed_bodies(terrain)
-    terrain.bodies = tuple(b for b in bodies if b.current == target)
+    # whoever never leaves the target stands there off the screen too (WP7.78, item 34: Route 4's girl (75,3) was "can
+    # be stood on" from afar and "cannot be stood on" near her, Terra T16601 and T16605)
+    terrain.bodies = tuple(b for b in (*bodies, *(b for b in terrain.soft if b.still)) if b.current == target)
     try:
         free_kind = target_kind(terrain, target, elevation)
     finally:
@@ -1120,6 +1202,30 @@ def why_no_way(terrain: Terrain, start: tuple[int, int], elevation: int, target:
                 and plan(terrain, start, elevation, (x, y)) is not None:
             return NoWay("not_standable", (x, y), arrow=arrow, dark=dark, slope=slope)
     return NoWay("not_standable", arrow=arrow, dark=dark, slope=slope)
+
+
+def through(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
+            closed: str) -> tuple[tuple[int, int], ...]:
+    """The tiles of ``closed`` ground (``ice``: cracked ice, ``waterfall``) that a walk from ``start`` to ``target``
+    would go over if the planner did not keep off it (WP7.78), in order; empty when there is no such walk either."""
+    original, cracks, falls = terrain.bodies, terrain.cracks, getattr(terrain, "waterfalls", frozenset())
+    terrain.bodies = original + fixed_bodies(terrain)
+    try:
+        if closed == "ice":
+            terrain.cracks = False
+        else:
+            terrain.waterfalls = frozenset()
+        route = _search(terrain, start, elevation, target, None, None)
+        if route is None:
+            return ()
+        over = [t for s in route.steps for t in (s.via or (s.to,))]
+        if closed == "ice":
+            return tuple(t for t in over if terrain.ice(*t) == CRACKED_ICE)
+        return tuple(t for t in over if terrain.grid.behavior(*t) in falls)
+    finally:
+        terrain.bodies, terrain.cracks = original, cracks
+        if closed != "ice":
+            terrain.waterfalls = falls
 
 
 def opens_way(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
@@ -1155,7 +1261,11 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
     notes, ``spots.Spotter._blocker``)."""
     original = terrain.bodies
     bodies = original + fixed_bodies(terrain)
-    terrain.bodies = tuple(b for b in bodies if b.current == target)   # whoever is the target stays
+    terrain.bodies = ()
+    way_out = target_kind(terrain, target, elevation) == "warp"
+    # whoever is the target stays, but on a way out (a mat, stairs) they only stand in it (WP7.78, item 74: a boulder
+    # pushed onto Victory Road 1F's exit mat (11,20), Luna T47012, and no answer named it)
+    terrain.bodies = () if way_out else tuple(b for b in bodies if b.current == target)
     try:
         if _search(terrain, start, elevation, target, None, None) is not None:
             # Every one whose absence alone opens the way (WP7.66: on Route 25 the item ball (26,2) is
@@ -1163,11 +1273,11 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
             # was named, on 46 walks over 85 turns of the Luna game). Fixed ones (a tree, a rock) first.
             alone, stuck, pushes = [], [], []
             for body in sorted(bodies, key=lambda b: not b.fixed):
-                if body.current == target or any(b.current == body.current for b in alone + stuck):
+                if body.current == target and not way_out or any(b.current == body.current for b in alone + stuck):
                     continue
                 terrain.bodies = tuple(b for b in bodies if b is not body)
                 if _search(terrain, start, elevation, target, None, None) is not None:
-                    if body.previous == target:        # stepping off the target itself: that is the answer
+                    if body.previous == target != body.current:        # stepping off the target itself: that is the answer
                         return NoWay("people", body.current, on_target=True)
                     if body.gfx == BOULDER_GFX:
                         push = push_clears(terrain, start, elevation, body, tuple(b for b in bodies if b is not body),
@@ -1238,9 +1348,9 @@ def push_clears(terrain: Terrain, start: tuple[int, int], elevation: int, boulde
 
 
 def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int],
-            limit: int | None, jumps: frozenset[tuple[int, int]] | None) -> Route | None:
-    """``plan``; ``jumps`` None jumps any ledge, else only from those tiles."""
-    goals = _goals(terrain, target, elevation)
+            limit: int | None, jumps: frozenset[tuple[int, int]] | None, passed: bool = False) -> Route | None:
+    """``plan``; ``jumps`` None jumps any ledge, else only from those tiles. ``passed``: as ``_goals``."""
+    goals = _goals(terrain, target, elevation, passed)
     if goals.kind == "off_map":
         return None
     order = itertools.count()          # ties go to the first pushed: a fixed order of directions
@@ -1267,6 +1377,8 @@ def _search(terrain: Terrain, start: tuple[int, int], elevation: int, target: tu
         searched += 1
         if limit is not None and searched > limit:
             return None
+        if terrain.cracks and state != start_state and terrain.breaks(x, y):
+            continue                               # the ice breaks under that step (WP7.78)
         here_cls, here_press = terrain.tile(x, y, e)
         for d in ORDER:
             dx, dy = DIRECTIONS[d]
@@ -1407,13 +1519,15 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
         for t in {b.current, b.previous}:
             bodies.setdefault(t, []).append(b.elevation)
     graph = {} if graph is None else graph
-    first = (start[0], start[1], elevation)
-    dist = {first: 0}
-    queue = deque([first])
+    origin = (start[0], start[1], elevation)
+    dist = {origin: 0}
+    queue = deque([origin])
     while queue:
         state = queue.popleft()
         steps = dist[state] + 1
         out = graph.get(state)
+        if terrain.cracks and state != origin and terrain.breaks(state[0], state[1]):
+            continue                               # the ice breaks under that step (WP7.78)
         if out is None:
             out = graph[state] = _steps_out(terrain, state)
         e = state[2]
@@ -1445,7 +1559,7 @@ def distances(terrain: Terrain, start: tuple[int, int], elevation: int,
                     levels = bodies.get(first)
                     if levels is not None and (e == 0 or any(v == 0 or v == e for v in levels)):
                         continue
-                    sl = slide(terrain, first, next_elevation(terrain, first, e))
+                    sl = slide(terrain, first, next_elevation(terrain, first, e), entered.going)
                     if sl is None:
                         continue
                     new = (sl.end[0], sl.end[1], sl.elevation)
@@ -1507,20 +1621,31 @@ def _steps_out(terrain: Terrain, state: tuple[int, int, int]) -> list[tuple[tupl
         elif cls not in _STAND or terrain.closed((x, y), d):
             continue
         e2 = next_elevation(terrain, n, e)
-        sl = _onto(terrain, n, d, e2) if terrain.spin(*n) is not None else False
+        sl = _onto(terrain, n, d, e2, False) \
+            if terrain.spin(*n) is not None or terrain.ice(*n) == ICE or terrain.falls(*n) else False
         if sl is None:
             continue
         if sl:
-            out.append(((sl.end[0], sl.end[1], sl.elevation), SlidePath(sl.tiles)))
+            out.append(((sl.end[0], sl.end[1], sl.elevation), SlidePath(sl.tiles, d)))
             continue
         out.append(((n[0], n[1], e2), n))
     return out
 
 
+steps_out = _steps_out
+
+
 class SlidePath(tuple):
     """The ``entered`` of a step of ``_steps_out`` that slides (WP7.60): every tile the slide goes over, the
     spinning arrow first, computed with nobody in the way. Someone standing on one of them changes where the
-    slide ends (``distances`` slides again), so each must be checked, not only the first."""
+    slide ends (``distances`` slides again), so each must be checked, not only the first. ``going``: the way of the
+    press, which is the slide's on ice (WP7.78)."""
+    going: str | None = None
+
+    def __new__(cls, tiles, going: str | None = None):
+        self = super().__new__(cls, tiles)
+        self.going = going
+        return self
 
 
 class SlopePath(SlidePath):
@@ -1554,6 +1679,7 @@ class Distances:
 
     def __init__(self, terrain: Terrain, start: tuple[int, int], elevation: int, graph: dict | None = None):
         self.terrain, self.start, self.elevation = terrain, start, elevation
+        self.strength = False           # Strength is in use on the map now (set by ``explore.WayReader``, WP7.78)
         self._graph = graph
         every = distances(terrain, start, elevation, graph, held=True)
         self.states = {s: v for s, v in every.items() if s[2] < HELD}
@@ -1591,7 +1717,8 @@ class Distances:
 
     def _way(self, target: tuple[int, int]) -> Way | None:
         terrain, at = self.terrain, self.tiles
-        goals = _goals(terrain, target, self.elevation)
+        goals = _goals(terrain, target, self.elevation,
+                       terrain.ice(*target) == ICE and target not in at)
         if goals.kind == "off_map":
             return None
         if goals.kind == "arrive":

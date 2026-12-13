@@ -432,7 +432,7 @@ def test_rom_to_the_forest_and_back_over_route_2(adapter, tmp_path):
         # WP7.34: a walk says which ledges it jumped (Route 2's, going south)
         ("Walked 28 steps and entered Viridian City. Viridian City - Pokémon Center 1F is through the next exit: send "
          "the same go_to "
-         "again to go on. On the way you jumped down the ledges at (5,55) and (5,70): a ledge can only be jumped "
+         "again to go on. On the way you jumped down the ledges at (5,55) and (5,70) in Route 2: a ledge can only be jumped "
          "down from above.", "map_changed"),
         ("Walked 34 steps and entered Viridian City - Pokémon Center 1F.", None),
     ]
@@ -492,7 +492,7 @@ def test_rom_a_walk_cut_by_battles_is_sent_again(adapter, tmp_path):
     battles = [line for line in lines if "then a battle started" in line[0]]
     assert battles and all(event == "mode_changed" for _, event in battles)
     assert battles[0][0].startswith("Walked 27 of 39 steps toward Pallet Town, then a battle started (wild Pidgey Lv 3).")
-    assert lines[-1] == ("Walked 12 steps and entered Pallet Town. On the way you jumped down the ledge at (12,31): "
+    assert lines[-1] == ("Walked 12 steps and entered Pallet Town. On the way you jumped down the ledge at (12,31) in Route 1: "
                          "it can only be jumped down from above.", None)
     assert where(adapter)[0] == "Pallet Town"
 

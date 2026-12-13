@@ -93,7 +93,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from harness.gen3.explore import K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
+from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
@@ -121,6 +121,13 @@ ground")."""
 _EXIT_KIND = {DOOR: "a door", STEP_WARP: "stairs or an entrance"}
 _EXIT_WORDS = {"door": "a door", "entrance": "stairs or an entrance", "mat": "an exit mat", "stairs": "stairs"}
 """The memory's exit kinds (``explore.K_*``, not edges) in the words of ``Explorer.where_else``."""
+
+
+def _exit_kind_word(e) -> str:
+    """``_EXIT_WORDS`` of an exit the memory holds, "a hole" or "thin ice" for one the player fell through (WP7.78)."""
+    if e.direction in FALLS:
+        return "a hole" if e.direction == "hole" else e.direction
+    return _EXIT_WORDS[e.kind]
 
 
 def _sprite_words(profile) -> tuple[frozenset[str], frozenset[str]]:
@@ -420,6 +427,11 @@ class Spotter:
             if named:
                 desc += " with nobody on it" if named == "person" else " with nothing on it"
             desc += "" if on is None else ", pressed now" if on else ", not pressed now"
+        elif cell == OPEN and tile in self.tm.ice:         # WP7.78
+            e = self.m.exits.get(tile)
+            if e is not None and e.direction in FALLS:
+                return _Spot(tile, self._exit_words(tile, self.tm.ice[tile]), True)
+            desc = self.tm.ice[tile]
         else:
             desc = _GROUND.get(cell) or _PLAIN.get(cell, _PLAIN[BLOCKED])
             if cell in _GROUND and named:
@@ -443,7 +455,7 @@ class Spotter:
             said = self.notes.signs.get(tile)
             seen = self._last_seen(tile)
             if e is not None and e.kind in _EXIT_WORDS:
-                return _Spot(tile, f"{where}; it is {self._exit_words(tile, _EXIT_WORDS[e.kind])}", True)
+                return _Spot(tile, f"{where}; it is {self._exit_words(tile, _exit_kind_word(e))}", True)
             if said is not None:
                 return _Spot(tile, f"{where}; it is {self._sign_words(tile, on_screen=False)}", True)
             if seen:
@@ -536,11 +548,13 @@ class Spotter:
         e = o.exits.get(tile)
         if e is not None and e.kind != K_EDGE and e.kind in _EXIT_WORDS:
             notes = self.ex.map_notes(o.key)
-            kind = _EXIT_WORDS[e.kind]
+            kind = _exit_kind_word(e)
             words = (notes.exits.get(tile) or ("", ""))[0]
             dest_key = e.leads_key if e.used and e.leads_to else e.came_key
             if dest_key == self.key:            # the door the player came through (or will)
                 lead = "lead" if e.kind in ("stairs", "entrance") else "leads"
+                if e.direction in FALLS:            # WP7.78
+                    lead = "dropped you"
                 words = f"that {lead} here" + (f", used {_times(e.uses)}" if e.uses else "")
                 return _Spot(tile, f"{kind} {words}", True)
             if words:
