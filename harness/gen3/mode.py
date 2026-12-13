@@ -3450,7 +3450,11 @@ def _easy_chat_text(sig: _Signals, raw: bytes) -> tuple[EasyChatState | None, st
         _offer(sig, choices, count + col if state == EC_STATE_FOOTER else slot,
                _join(f'{name}: the {noun} on screen reads "{_ec_phrase(words)}".', unsaved), layout=GRID,
                note=(f'Choosing a word opens the lists of words to replace it. CANCEL asks "Quit editing?": YES there '
-                     f'leaves your {noun} unchanged. OK asks whether to keep the {noun} as shown.'))
+                     f'leaves your {noun} unchanged. '
+                     # WP7.75: with every word empty OK asks "Quit editing?" too (Confirm_CreateYesNoMenu), as the
+                     # text by buttons said; the menu's note had said OK keeps the empty phrase
+                     + (f'With every word empty, OK asks "Quit editing?" too.' if all(w is None for w in words)
+                        else f'OK asks whether to keep the {noun} as shown.')))
         return ec, "\n".join(lines)
     if state in (EC_STATE_GROUPS, EC_STATE_WORDS):
         if not 0 <= slot < count:
