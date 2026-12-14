@@ -248,6 +248,23 @@ def test_the_committed_records_are_whole_and_belong_to_the_points_starts():
     assert pl.record_for(Path("nowhere/trial_1"), 1) is None
 
 
+def test_a_continuation_start_without_a_record_is_given_the_rebuilt_one(tmp_path):
+    from types import SimpleNamespace
+    import continue_from as cf
+    p = next(q for q in json.loads(pl.POINTS.read_text(encoding="utf-8"))["points"] if q["id"] == "L36279")
+    state = tmp_path / "x.state"
+    side = tmp_path / "x.state.adapter.json"
+    start = cf.Start(state, p["start"]["turn"], "replayed")
+    side.write_text(json.dumps({"progress": {"openings": []}}), encoding="utf-8")
+    game = SimpleNamespace(progress=ProgressRecord())
+    cf.give_progress(game, ROOT / p["trial"], start)
+    assert not game.progress.openings                        # the save has its own
+    side.write_text("{}", encoding="utf-8")
+    cf.give_progress(game, ROOT / p["trial"], start)
+    assert game.progress.openings["1.40", (2, 19)].times == 2
+    cf.give_progress(SimpleNamespace(), ROOT / p["trial"], start)                # a game without the record
+
+
 # ---- the switch and the prompt ----------------------------------------------------------------------------------------
 
 PROGRESS = {"here": "H line.", "standing": "S line.", "why_not": ["x"]}

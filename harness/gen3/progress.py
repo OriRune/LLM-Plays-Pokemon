@@ -6,9 +6,9 @@ dead end. ``ProgressRecord`` keeps the successes themselves, from settled readin
 writing them down:
 
 * **an opening**: ground that was blocked at the reading before a press and open at the reading after it, where that press
-  pushed a Strength boulder onto a tile the map has a coord event on. Taken at the press, not at the act's end: Luna's T36842 pushed the boulder onto the
-  switch, walked away and met a battle in one act. Kept with it: the switch tile, the var its coord event names, the
-  tiles, how often, when last, and the **run** of pushes that led there;
+  pushed a Strength boulder onto a tile the map has a coord event on. Taken at the press, not at the act's end: Luna's
+  T36842 pushed the boulder onto the switch, walked away and met a battle in one act. Kept with it: the switch tile, the
+  var its coord event names, the tiles, how often, when last, and the **run** of pushes that led there;
 * **a run**: the pushes of one boulder (by local id) since it stood on its starting tile, each from the tile the one
   before left it on. It is kept only when it is whole, that is when it began on the tile the ROM starts the boulder on.
   A boulder that went back (the map was loaded again, or it left the screen) begins a new run; one found anywhere
