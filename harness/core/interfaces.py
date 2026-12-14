@@ -734,6 +734,11 @@ class Adapter(Protocol):
     #       the text and ``about``; the core then asks without the rest.
     #       Reads only; never steps the emulator."""
     #
+    #   def entries_note(self, entries: list[tuple[str, str | None]]) -> str | None:
+    #       """One short sentence on what the player last saw of movable things that the shown memory entries
+    #       ((text, place written in)) speak of in the current place, or None (WP7.80). Shown after them under
+    #       ``goal_check``; a fact, never a verdict on an entry. Reads only; never steps the emulator."""
+    #
     #   def goal_evidence(self, text: str, about: str | None = None,
     #                     turns_ago: int | None = None) -> dict[str, list[str]]:
     #       """What the player's own play holds about a goal, for the goal ladder (``goal_ladder``): a

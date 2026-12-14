@@ -93,11 +93,11 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _holds, _shortener, _way_mark, coords_in
+from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
-                                  PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
+                                  BOULDER_WORD, PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
 MAX_COORDS = 4
 """Coordinates of one goal described, at most (the first ones written); the rest are counted."""
@@ -794,3 +794,29 @@ def spot_text(text: str, spotter: Spotter | None, about: str | None = None,
     if spotter is None or not isinstance(text, str):
         return None
     return spotter.text(text, about, written)
+
+
+MAX_BOULDERS = 5
+"""Boulders ``boulders_note`` names at most, nearest first."""
+
+
+def boulders_note(m, at: tuple[int, int], entries) -> str | None:
+    """``You last saw the boulders of this place on (12,20) and (17,17); what an entry above says of one may be from
+    before it moved``: for map memory ``m``, when an entry ((text, place written in)) that names this place, or was
+    written here, speaks of a boulder and gives a tile where none was last seen. None otherwise. WP7.80 (item 77): on
+    Victory Road 1F (Luna T48711) three entries of three dates gave one boulder three tiles, with nothing beside them."""
+    if m is None:
+        return None
+    tiles = sorted({(p.x, p.y) for p in m.people.values() if p.word == BOULDER_WORD and not p.gone},
+                   key=lambda t: (abs(t[0] - at[0]) + abs(t[1] - at[1]), t[1], t[0]))
+    here = _fold(m.name)
+    if not tiles or not any(
+            _has_word(_fold(text), BOULDER_WORD) and ((place or "").startswith(m.name) or here in _fold(text))
+            and set(coords_in(text)) - set(tiles) for text, place in entries):
+        return None
+    shown = [f"({x},{y})" for x, y in tiles[:MAX_BOULDERS]]
+    if len(tiles) > MAX_BOULDERS:
+        shown.append(f"{len(tiles) - MAX_BOULDERS} more")
+    many = len(tiles) > 1
+    return (f"You last saw the boulder{'s' if many else ''} of this place on {_and(shown)}; what an entry above says of "
+            f"{'one' if many else 'it'} may be from before it moved.")

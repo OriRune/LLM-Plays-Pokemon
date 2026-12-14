@@ -300,7 +300,7 @@ import json
 import re
 from dataclasses import dataclass, replace
 from functools import lru_cache
-from typing import Any, Mapping, Sequence
+from typing import Any, Callable, Mapping, Sequence
 
 from PIL import Image
 
@@ -1525,6 +1525,7 @@ def _knowledge_sections(
     expiry_turns: int = 0,
     memory_names: bool = True,
     entries_shown: list[str] | None = None,
+    entries_note: Callable[[list[tuple[str, str | None]]], str | None] | None = None,
 ) -> list[tuple[str, str]]:
     """``entries_shown``: a list the names of the entries shown in full are added to (WP8.61).
     ``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
@@ -1539,7 +1540,9 @@ def _knowledge_sections(
     shown are found and logged in it, and under ``claim_check`` (``claims.show``) each gets its line;
     ``expiry_turns`` (``prompt.claim_expiry_turns``, only while lines are shown) leaves out of the matched
     entries one whose claim has an open line and that was last written that many turns before ``now`` or more.
-    ``memory_names`` false (``prompt.memory_names``) gives a count in place of the other entries' names."""
+    ``memory_names`` false (``prompt.memory_names``) gives a count in place of the other entries' names.
+    ``entries_note`` (under ``help.goal_check``; WP7.80): asked with (text, place written in) of the entries shown, one
+    sentence on what the game shows now of the things they speak of, put after them."""
     if review_lines is not None:
         shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched,
                                          show_place=show_place, goal_lines=review_lines)
@@ -1582,7 +1585,7 @@ def _knowledge_sections(
         *side,
         *_waiting_section(knowledge),
         *_set_aside_section(knowledge),
-        *_entry_sections(shown, others, known_title, show_place, claims, memory_names),
+        *_entry_sections(shown, others, known_title, show_place, claims, memory_names, entries_note),
     ]
 
 
@@ -1649,7 +1652,7 @@ def _insert_after_goals(head: list[tuple[str, str]], section: tuple[str, str]) -
 
 def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title: str,
                     show_place: bool, claims: ClaimChecker | None = None,
-                    memory_names: bool = True) -> list[tuple[str, str]]:
+                    memory_names: bool = True, entries_note=None) -> list[tuple[str, str]]:
     """The entries shown in full (the guesses apart) and the names of the others. ``claims``: an entry
     holding a negative route claim gets its line under it (WP8.38). ``memory_names`` false: one line that
     counts the others in place of their names (``MEMORY_NAMES_COUNT``)."""
@@ -1660,6 +1663,9 @@ def _entry_sections(shown: Sequence[Entry], others: Sequence[Entry], known_title
         return _entry_line(e, show_place) + _claim_note(claims, "entry", e.name, f"{e.name}: {e.text}", e.name,
                                                         written=e.place, turn=e.changed, indent="  ")
     known_lines = [line(e) for e in known]       # in the order the prompt shows them
+    now_line = entries_note([(f"{e.name}: {e.text}", e.place) for e in known]) if entries_note is not None and known else None
+    if now_line:
+        known_lines.append(f"({clean_line(now_line)})")
     guessed = (
         [("guesses", _section(GUESSES_TITLE, "\n".join(line(e) for e in guesses)))]
         if guesses
@@ -1935,6 +1941,7 @@ def build_prompt(
     matchup: dict[str, Any] | None = None,
     memory_feedback: str | None = None,
     progress: Mapping[str, Any] | None = None,
+    entries_note: Callable[[list[tuple[str, str | None]]], str | None] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -2096,6 +2103,7 @@ def build_prompt(
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
             claims=claims, expiry_turns=config.prompt.claim_expiry_turns, memory_names=config.prompt.memory_names,
             entries_shown=entries_shown,
+            entries_note=entries_note if switches.goal_check and switches.ram_facts else None,
         )
         if getattr(switches, "intent", False) and step_text and step_text.strip():
             _insert_after(head, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))

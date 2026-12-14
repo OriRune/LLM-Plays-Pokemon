@@ -818,6 +818,16 @@ class Gen3Adapter:
             cached = self._spotter = (reading, ways, Spotter(self.explorer, key, reading[1], self.profile, ways))
         return spot_text(text, cached[2], about, written)
 
+    def entries_note(self, entries: list[tuple[str, str | None]]) -> str | None:
+        """Where the boulders of this place were last seen, when a shown memory entry gives a boulder of it another
+        tile (``spots.boulders_note``, WP7.80). From the memory and the last reading only; no frame passes."""
+        from harness.gen3.spots import boulders_note
+        reading = self._reading
+        if reading is None or reading[1] is None:
+            return None
+        s = reading[0].snapshot
+        return boulders_note(self.explorer.maps.get(f"{s.map_group}.{s.map_num}"), (s.x, s.y), entries)
+
     def goal_evidence(self, text: str, about: str | None = None, turns_ago: int | None = None) -> dict[str, list[str]]:
         """The goal ladder's evidence about a goal (``evidence.goal_evidence``; WP8.18): what happened in
         the game in the last ``turns_ago`` turns, what stopped the player or came back the same here and

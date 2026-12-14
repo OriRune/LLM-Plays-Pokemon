@@ -2870,6 +2870,15 @@ class Explorer:
                          + "; ".join(parts) + _other_names(rest, short) + ".")
         return "\n".join(lines)
 
+    def _checked_kinds(self) -> frozenset[str]:
+        """The kinds of things that stand in the way (``clue_watch.BLOCKER_THINGS``: small tree, cracked rock, boulder)
+        of which the player has checked at least one, anywhere: another of them is nothing left to check (WP7.80).
+        They stand again on every visit and all show one text. In Terra's game "Mt. Ember - Ruby Path 1F ...: 5 things
+        not checked" was five cracked rocks, and it went back there for them twice (T22093, T22259, about 385 turns)."""
+        from harness.gen3.clue_watch import BLOCKER_THINGS      # clue_watch.py imports this module
+        return frozenset(p.word for m in self.maps.values() for p in m.people.values()
+                         if p.category == "thing" and p.talked and p.word in BLOCKER_THINGS)
+
     def untried_text(self, key: str, x: int, y: int, ways: Distances | None = None,
                      ledger: dict[str, Any] | None = None) -> str | None:
         """What the memory holds as not tried yet in map ``key`` (the player at (x, y)), in at
@@ -2928,7 +2937,8 @@ class Explorer:
             elif cut_off:
                 sentences.append(f"{cut_off} {'exit' if cut_off == 1 else 'exits'} not tried yet here "
                                  "cannot be reached from where you are.")
-        waiting = [p for p in m.people.values() if not p.gone and p.waiting]
+        known = self._checked_kinds()
+        waiting = [p for p in m.people.values() if not p.gone and p.waiting and not (p.category == "thing" and p.word in known)]
         signs = [_Sign(*t) for t in m.unread_signs()]
         for category, verb in (("person", "talked to"), ("thing", "checked"), ("sign", "read")):
             if category == "sign":
@@ -3007,7 +3017,8 @@ class Explorer:
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
                 left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o)),
-                                    _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o))
+                                    _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o),
+                                    self._checked_kinds())
                 if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
                     view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
                     unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges and s in view]
@@ -5348,12 +5359,12 @@ def _gone_over(m: MapMemory) -> set[str]:
     return {e.direction for e in m.exits.values() if e.kind == K_EDGE and (e.used or e.came_from)}
 
 
-def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None, not_sides=()) -> list[str]:
+def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None, not_sides=(), checked=()) -> list[str]:
     """What another place still has that is not tried, in a few words each ("1 person not talked
     to", "the north and south not seen"); empty when nothing is left. ``past``: what lies past a stop
     in force there is left out (WP7.19). ``inside``: one part of a place of several (``parts.inside``,
     WP7.43): only what is in it, and nothing of the sides (they are the map's). ``not_sides``: sides there is nothing to
-    say of (``Explorer.unseeable``, ``_gone_over``; WP7.78)."""
+    say of (``Explorer.unseeable``, ``_gone_over``; WP7.78). ``checked``: ``Explorer._checked_kinds`` (WP7.80)."""
     past = past or _Past(set(), set())
     keep = inside or (lambda kind, tile: True)
     out = []
@@ -5361,7 +5372,7 @@ def _left_to_try(m: MapMemory, past: "_Past | None" = None, inside=None, not_sid
     if exits:
         out.append(_count(exits, "exit", "exits") + " not tried")
     waiting = [p for p in m.people.values() if not p.gone and p.waiting and not past.tile((p.x, p.y))
-               and keep(None, (p.x, p.y))]
+               and keep(None, (p.x, p.y)) and not (p.category == "thing" and p.word in checked)]
     people = sum(1 for p in waiting if p.category != "thing")
     if people:
         out.append(_count(people, "person", "people") + " not talked to")

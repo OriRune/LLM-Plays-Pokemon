@@ -969,7 +969,7 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, ICE, THIN_ICE, CRACKED_ICE, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
-                                  on_tile_words, strength_on,
+                                  on_tile_words, strength_on, read_tilemap, _person_words,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -1737,6 +1737,7 @@ class GoRun(WalkRun):
 
     place: str = ""                      # the name as the model sent it; _walk later sets it to the start location
     sent: str = ""                       # the name as the model sent it, kept (``place`` is overwritten by _walk)
+    by_surf: bool = False                # no way on foot to the exit, one with Surf: the walk goes to the shore (WP7.64)
     outcome: str | None = None           # places.Resolution.outcome, or "no_places"
     goal: str | None = None              # the full name of the place meant
     names: list[str] = field(default_factory=list)       # suggestions or candidates for a refusal
@@ -2767,6 +2768,7 @@ class Executor:
         item_start = before           # the facts before the item that ran last
         pagings: list[PagedRun] = []  # plain text paged before an item that cannot run while it is up (WP7.49)
         counted = 0                   # texts of the log a paging has counted
+        stood = self._standing(before)   # who stands where as a press goes out, and as the one before it did (WP7.80)
         index = -1
         while index + 1 < len(buttons):
             index += 1
@@ -2935,6 +2937,7 @@ class Executor:
             state_before = self._sig.read(before.mode_state)
             picture_before = self.bridge.frame()
             off_edge = False
+            earlier, stood = stood, self._standing(before)
             if button in DIRECTIONS and size is not None:
                 dx, dy = DIRECTIONS[button]
                 tx, ty = before.snapshot.x + dx, before.snapshot.y + dy
@@ -2972,7 +2975,8 @@ class Executor:
             elif button == Button.A and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
-                note = facing_note(self.bridge, self.profile, after.mode_state, names=self._names()) or note
+                note = self._stepped_note(facing_note(self.bridge, self.profile, after.mode_state, names=self._names()),
+                                          after, earlier, stood) or note
                 note_tile, note_from_a = _facing_tile(after), True
             elif button == Button.A and note is not None and not _did_nothing_in_field(records[-1]):
                 # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
@@ -3409,6 +3413,44 @@ class Executor:
 
     # -- walking (the pathfinder) ----------------------------------------------------
 
+    def _standing(self, facts: Facts) -> dict[int, tuple[tuple[int, int], tuple[int, int]]]:
+        """Object slot -> (the tile it stands on, or is stepping onto: the one the game's A looks at,
+        ``GetObjectEventIdByPosition``; the tile it is stepping off, else the same); {} away from the field."""
+        if facts.mode_state.mode != OVERWORLD:
+            return {}
+        return {b.slot: (b.current, b.previous) for b in pathfind.read_bodies(self.bridge, self.profile)[0]}
+
+    def _stepped_note(self, note: str | None, facts: Facts, earlier: dict, stood: dict) -> str | None:
+        """``note`` (``facing_note``'s, after an A that did nothing) made true for people who walk about (WP7.80, item
+        81). In Terra's game (T22617) BLACK BELT HUGH was stepping onto (12,64) as A went out at (13,64) and came back
+        while the press ran: "Nothing to interact with: the tile in front of you, (13,64), is BLACK BELT HUGH
+        (fighter)." ``stood``: where each stood as A was pressed; ``earlier``: as the press before it was."""
+        tm = read_tilemap(self.bridge, self.profile, facts.mode_state) if note is not None else None
+        tile = _facing_tile(facts)
+        if tm is None or tile is None:
+            return note
+        now = self._standing(facts)
+
+        def who(at: tuple[int, int]) -> str | None:
+            thing = next((t for t in tm.things if (t.x, t.y) == at and t.category != "thing"), None)
+            return _person_words(thing, self._names(), "a") if thing is not None else None
+
+        t = f"({tile[0]},{tile[1]})"
+        for slot, (at, _) in now.items():
+            was = stood.get(slot, (None,))[0]
+            if at == tile and was is not None and was != tile and who(at):
+                return (f"Nobody was on the tile in front of you, {t}, when A was pressed: {who(at)} has only just "
+                        f"stepped onto it from ({was[0]},{was[1]}).")
+        if any(at == tile for at, _ in now.values()):
+            return note
+        for slot, (at, _) in now.items():
+            off = stood.get(slot)
+            if off is not None and off[0] != tile and tile in (off[1], *earlier.get(slot, ())) and who(at):
+                name = who(at)
+                return (f"{note} {name[0].upper()}{name[1:]} was on it and had stepped off before A was pressed, to "
+                        f"({at[0]},{at[1]}) now.")
+        return note
+
     def _blocked_note(self, button: Button, facts: Facts) -> str | None:
         """What is in the way of ``button`` from where the player stands (``tilemap.blocked_note``). Water on foot,
         when the party can Surf, adds how (WP7.64: "You face it now: press A to Surf."). The notes WP7.69 added here
@@ -3796,7 +3838,10 @@ class Executor:
             walk.ended = "dark"         # not seen in the dark: no walk there, and nothing said of what it is (WP7.62)
             return before, cleared, WALK_FAILED
         self._avoid(walk, terrain, s)
-        route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        # WP7.80 (item 83): an exit that only Surf reaches can have water for its own tile (Pallet Town's south edge
+        # x=7..10): the plan to it is "stand beside it", at its shore, and the edge was then pressed into from there
+        by_surf = isinstance(walk, GoRun) and walk.by_surf
+        route = None if by_surf else self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
         if route is None:
             route = self._surf_plan(walk, terrain, (s.x, s.y), terrain.player_elevation, before)
         if route is not None and route.kind == "warp":
@@ -3839,7 +3884,7 @@ class Executor:
             if them is not None and them.current != walk.aim:
                 walk.moved = them.current      # the one walked to has moved: plan to stand beside them
             here = (before.snapshot.x, before.snapshot.y)
-            again = self._plan(walk, terrain, here, elevation, before.snapshot)
+            again = None if by_surf else self._plan(walk, terrain, here, elevation, before.snapshot)
             if again is not None:
                 walk.surf = None
             else:
@@ -4181,7 +4226,7 @@ class Executor:
                 tile = next((t for t in option.tiles
                              if pathfind.surf_route(terrain, (s.x, s.y), terrain.player_elevation, t, go.stops)), None)
                 if tile is not None:
-                    best = (0, 0, option, tile)
+                    best, go.by_surf = (0, 0, option, tile), True
                     break
         if best is None:
             link = res.options[0][1]

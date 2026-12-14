@@ -1812,7 +1812,7 @@ class _Trial:
             escalation=escalation,
             plan=plan,
             plan_missing=plan_missing,
-            goal_notes=goal_notes, place_spots=place_spots,
+            goal_notes=goal_notes, place_spots=place_spots, entries_note=self._entries_note,
             memory_feedback=self.feedback if said_shown else None,   # memory matched without the said line
             explore_offer=explore_offer,
             tips=[e.tip for e in tips_now],
@@ -2793,6 +2793,16 @@ class _Trial:
         if getattr(self.adapter, "spot_of", None) is None or self.knowledge is None or not self.config.help.place_notes:
             return {}
         return self._spot_notes([(n.text, None, place) for n in self.knowledge.place_notes(place)])
+
+    def _entries_note(self, entries: list[tuple[str, str | None]]) -> str | None:
+        """The adapter's optional ``entries_note`` for the memory entries a prompt shows (WP7.80); None when it has
+        none, has nothing to say or fails."""
+        ask = getattr(self.adapter, "entries_note", None)
+        try:
+            note = ask(entries) if ask is not None else None
+        except Exception:
+            return None
+        return note if isinstance(note, str) and note.strip() else None
 
     def _spot_notes(self, asked: Sequence[tuple[str, str | None, str | None]]) -> dict[str, str]:
         """``spot_of`` for each ``(text, about, written)``: the text to its sentence."""
