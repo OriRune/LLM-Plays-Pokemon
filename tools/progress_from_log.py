@@ -18,9 +18,9 @@ tiles opened ("The ground changed here: ..."), that is compared.
 Two kinds of pushes are not in the log's words and are put back, and counted. ``filled``: a result line leaves out middle
 clauses ("then ..., then"); the boulder then went from its last known tile to the next push's in one straight line, or
 first on as it was going and then the way of the next push, and the act held at least that many presses each way.
-``unsaid``: before WP7.74's push sentence covered walks, a walk's last press, turning to a boulder, could push it
-untold; put back when the boulder is found one tile on and a walk since had ended facing it that way. Any other gap starts a new run that is not whole, so it is never told as a way
-(``gaps``). ``ProgressRecord`` holds a run as one letter a push, so a rebuilt run cannot have a hole.
+``unsaid``: in older logs a walk's last press, turning to a boulder, could push it untold (Luna's T31915 and T39418;
+today's ``act`` tells it); put back when the boulder is found one tile on and a walk since had ended facing it that way.
+Any other gap starts a new run that is not whole, so it is never told as a way (``gaps``). ``ProgressRecord`` holds a run as one letter a push, so a rebuilt run cannot have a hole.
 
 ``continue_from.play_from`` gives a start the record of its checkpoint from the committed JSON
 (``record_for``), where the checkpoint's own sidecar has none; the turns from there to T are played through ``act`` and
