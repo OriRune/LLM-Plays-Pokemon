@@ -141,7 +141,7 @@ from harness.gen3.pathfind import (
 from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
     BOULDER_WORD, ICE, SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, THIN_ICE, CONNECTION_EAST, CONNECTION_NORTH,
-    CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
+    CONNECTION_SOUTH, CONNECTION_WEST, BG_EVENT_SIZE, EVENTS_BG, EVENTS_BG_COUNT, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
     HEADER_LAYOUT, MAP_OFFSET, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
 
@@ -216,6 +216,21 @@ class MapParts:
     """WP7.82: each standable tile -> the pieces of ground (tiles joined by a walk each way) it lies in, one per level."""
     leads_in: dict[int, frozenset[int]] = field(default_factory=dict)
     """WP7.82: piece -> the other pieces a walk leads into it from (a ledge, a shore landed on)."""
+
+    def walked_from(self, starts) -> set[tuple[int, int]]:
+        """Every tile a walk from one of the tiles ``starts`` comes to (``pieces``, ``leads_in``; WP7.83)."""
+        into: dict[int, set[int]] = {}
+        for c, sources in self.leads_in.items():
+            for s in sources:
+                into.setdefault(s, set()).add(c)
+        seen = {c for t in starts for c in self.pieces.get(tuple(t), ())}
+        todo = list(seen)
+        while todo:
+            for c in into.get(todo.pop(), ()):
+                if c not in seen:
+                    seen.add(c)
+                    todo.append(c)
+        return {t for t, cs in self.pieces.items() if not seen.isdisjoint(cs)}
 
     def nook(self, kind: str | None, tile: tuple[int, int]) -> int | None:
         """The piece of ``nooks`` that ``tile`` lies in (a way out of ``kind``: that it is used from), else None. A wall
@@ -670,6 +685,22 @@ def rom_counters(bridge, profile, key: str) -> frozenset[tuple[int, int]] | None
     return _COUNTERS[ck]
 
 
+_SLOPES: dict[tuple[str, str], frozenset[tuple[int, int]]] = {}
+
+
+def rom_slopes(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
+    """The Cycling Road slope tiles of map ``key`` (``MB_CYCLING_ROAD_PULL_DOWN``, WP7.63) below its top row, from the
+    ROM, cached for the process: the bicycle rolls off them when the pad is let go, so no walk ends there. From the top
+    row the bicycle goes on over the map's edge (``pathfind``, "Cycling Road slopes")."""
+    ck = (profile.game_code, key)
+    if ck not in _SLOPES:
+        ground = _ground(bridge, profile, key)
+        _SLOPES[ck] = frozenset() if ground is None else frozenset(
+            (x, y) for y in range(1, ground[0].grid.height) for x in range(ground[0].grid.width)
+            if ground[0].grid.behavior(x, y) in ground[0].grid.mb.pull_down)
+    return _SLOPES[ck]
+
+
 def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
               live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False,
               held: bool = False) -> MapParts | None:
@@ -751,6 +782,25 @@ def rom_templates(bridge, header: int) -> tuple[Template, ...]:
     if not count:
         return ()
     return parse_templates(bridge.read_range(bridge.read32(events + EVENTS_OBJECTS), count * TEMPLATE_SIZE), count)
+
+
+_THINGS: dict[tuple[str, str], frozenset[tuple[int, int]]] = {}
+
+
+def rom_things(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
+    """The tiles of map ``key`` the ROM puts anything on: its object templates (whatever their flags), its signs and
+    other bg events and its warps (WP7.83, ``Explorer.blank_sides``), cached for the process."""
+    ck = (profile.game_code, key)
+    if ck not in _THINGS:
+        header = header_of(bridge, profile, key)
+        events = bridge.read32(header + HEADER_EVENTS)
+        tiles = {(t.x, t.y) for t in rom_templates(bridge, header)} | {tile for tile, _ in _map_warps(bridge, profile, key)}
+        count = bridge.read8(events + EVENTS_BG_COUNT)
+        if count:
+            data = bridge.read_range(bridge.read32(events + EVENTS_BG), count * BG_EVENT_SIZE)
+            tiles |= {struct.unpack_from("<HH", data, i * BG_EVENT_SIZE) for i in range(count)}
+        _THINGS[ck] = frozenset(tiles)
+    return _THINGS[ck]
 
 
 def blocking(templates, flags: bytes, temp_clear: bool) -> frozenset[tuple[int, int]]:
@@ -1148,8 +1198,14 @@ class PartsBook:
                  thing: Callable[[str, tuple[int, int]], str | None] | None = None,
                  moved: Callable[[str, frozenset], MapParts | None] | None = None,
                  warp_to: Callable[[str, tuple[int, int]], str | None] | None = None,
-                 swum: Callable[[str], MapParts | None] | None = None):
+                 swum: Callable[[str], MapParts | None] | None = None,
+                 slopes: Callable[[str], frozenset] | None = None,
+                 things: Callable[[str], frozenset] | None = None):
         self._source = source
+        self._slopes = slopes
+        """Map key -> its slope tiles (``rom_slopes``, WP7.83), or None (made-up parts)."""
+        self._things = things
+        """Map key -> the tiles something is put on (``rom_things``, WP7.83), or None (made-up parts)."""
         self._swum = swum
         """Map key -> its ground with every shore open to Surf and no object closing a tile (WP7.82, ``sealed``), or
         None (made-up parts)."""
@@ -1237,7 +1293,9 @@ class PartsBook:
                    ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved,
                    warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile),
                    swum=lambda key: rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=True,
-                                              held=objects.held(key)))
+                                              held=objects.held(key)),
+                   slopes=lambda key: rom_slopes(bridge, profile, key),
+                   things=lambda key: rom_things(bridge, profile, key))
         return book
 
     @classmethod
@@ -1326,6 +1384,19 @@ class PartsBook:
         self._seals[key] = (read, tiles)
         return tiles
 
+    def no_stop(self, key: str) -> frozenset[tuple[int, int]]:
+        """The tiles of map ``key`` no walk ends on though the ground looks walkable: those nothing leads to
+        (``sealed_tiles``) and the Cycling Road's slope (``rom_slopes``), WP7.83."""
+        return self.sealed_tiles(key) | (self._slopes(key) if self._slopes is not None else frozenset())
+
+    def anything(self, key: str) -> frozenset[tuple[int, int]] | None:
+        """Every tile of map ``key`` that is ground to stand on (also by Surf, with no object closing one) or that the
+        ROM puts something on (``rom_things``); None when that cannot be told (made-up parts), WP7.83."""
+        if self._things is None or self._swum is None:
+            return None
+        mp = self._swum(key)
+        return None if mp is None else frozenset(mp.pieces) | self._things(key)
+
     def ground_of(self, key: str, part: int) -> frozenset[tuple[int, int]]:
         """The tiles of ``part`` of map ``key`` (of the parts of the moment) but the sealed ones (WP7.82): the sea beside
         Route 18's road, from which one could land on it, is counted to that part and nobody ever swims there."""
@@ -1369,6 +1440,19 @@ class PartsBook:
         if self._lead is None:
             return None
         return self._lead(key, tuple(tile), direction if kind == "edge" else None)
+
+    def past(self, key: str, stops: frozenset[tuple[int, int]], front) -> frozenset[tuple[int, int]]:
+        """The ground of map ``key`` that a walk from the tiles ``front`` comes to only over ``stops`` (a scripted stop
+        that turns everybody back, ``stopwatch.turns_back``, WP7.83), with the objects standing now, however small:
+        Vermilion City's pier is 3 tiles, (22..24,34). Empty for made-up parts with no ground of their own."""
+        raw = self.raw(key)
+        if raw is None or self._moved is None or not raw.pieces:
+            return frozenset()
+        things = frozenset(self._standing(key)) if self._standing is not None else frozenset()
+        cut = self._moved(key, things | frozenset(stops))
+        if cut is None:
+            return frozenset()
+        return frozenset(raw.walked_from(front) - cut.walked_from(front) - frozenset(stops))
 
     def use_tile(self, key: str, tile: tuple[int, int], kind: str | None = None) -> tuple[int, int] | None:
         """The ground tile a way out at ``tile`` is used from (the tile below a door; the tile, or a neighbour that is
@@ -1585,6 +1669,20 @@ def unit_hops(ex, here: str, o, part: int | None) -> int | None:
     if part is None:
         return min(found.values())
     return found.get(part)
+
+
+def past_reached(ex, here: str, key: str, i: int) -> bool:
+    """The ways used lead, from where the player stands (map ``here``), to the ground past row ``i`` of
+    ``Explorer.shut_ground[key]`` by another side (WP7.83)."""
+    from harness.gen3.places import PAST
+    return PAST - i in _guide(ex).reached_parts(here).get(key, {})
+
+
+def shut_off(ex, here: str, o, part: int | None) -> bool:
+    """No way used leads from where the player stands to ``part`` of ``o`` (any part when None) except past a stop that
+    turns everybody back now (``Explorer.shut_ground``, WP7.83): the S.S. Anne once it has sailed."""
+    return bool(ex.shut_ground) and unit_hops(ex, here, o, part) is None \
+        and bool(_guide(ex).past_shut_to(here, {(o.key, part)} if part is not None else _guide(ex).nodes_of(o.key)))
 
 
 def far_words(n: int | None) -> str:

@@ -742,7 +742,63 @@ def _ride_steps(old: str, new: str) -> bool:
     return old != new and plain(old) == plain(new) and re.search(_RIDE, new) is not None
 
 
+_SIDE_LIST = r"(?:the )?(?:north|south|west|east)(?:(?:, | and )(?:north|south|west|east))*"
+
+
+def _less_left(old: str, new: str) -> bool:
+    """The "Elsewhere" list of the untried text without what WP7.83 says no more: a place whose only thing left was a side
+    nobody can stop in view of, or that lies past a stop that turns everybody back (the S.S. Anne); fewer sides, or the
+    biker on Cycling Road's slope, of a place that stays. Later places move up and the count of the others is lower."""
+    head = r"^Elsewhere, (?:nearest first|no way there known yet \(latest visited first\)): "        # or a piece of the list
+
+    def read(text: str) -> tuple[list[tuple[str, str]], int]:
+        more = re.search(r"(?:; |^)and (\d+) more places?\.$", text)
+        body = re.sub(head, "", text[:more.start()] if more else text.rstrip(".;"))
+        found = [x.removeprefix("in ").partition(": ") for x in re.split(r"; (?=in )", body)]
+        return [(re.sub(r" \((?:through \d+ exits?|no way there known yet|not reached by any way you have used)\)", "", a), b)
+                for a, _, b in found if a], int(more[1]) if more else 0
+
+    def plain(place: str, left: str) -> str:
+        left = re.sub(rf"(?:^|, ){_SIDE_LIST} not seen$", "", left)
+        return re.sub(r"^1 person not talked to(?:, |$)", "", left) if place.startswith("Route 17") else left
+    side = re.compile(r"^How far this place goes to [^.]* not been seen\. ")
+    here = [(m[0].strip() if (m := side.match(x)) else "") for x in (old, new)]
+    old, new = side.sub("", old), side.sub("", new)
+    if here[0] != here[1] and not _fewer_sides(*here):
+        return False
+    if not all(re.match(rf"(?:{head}|in [A-Z])", x) for x in (old, new) if x) or not old:
+        return False
+    (was, n), (now, k) = read(old), read(new) if new else ([], 0)
+    after = dict(now)
+    for place, left in was:
+        if place in after:
+            if plain(place, left) != plain(place, after[place]):
+                return False
+        elif plain(place, left) and not place.startswith("S.S. Anne"):
+            return False
+    return was != now and (n > k or not n)
+
+
+def _fewer_sides(old: str, new: str) -> bool:
+    """A sentence on the sides of this place not seen yet that is gone, or names fewer of them."""
+    line = re.compile(rf"(?:Not seen yet: how|How) far this place goes to ({_SIDE_LIST})(?: \([^()]*\)| has not been seen)?\.")
+    was, now = line.fullmatch(old), line.fullmatch(new)
+    sides = lambda m: set(re.findall("north|south|west|east", m[1]))  # noqa: E731
+    return was is not None and (not new or (now is not None and sides(now) < sides(was)))
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("shut_goal", "goals|side_goals", (r"", r"\s*\(The way to .* was stopped at \(\d+,\d+\).*\)"),
+     "WP7.83 item 103: a goal that names a place past a stop that turns everybody back says what stopped the player"),
+    ("less_left", "nudge|notice", _less_left,
+     "WP7.83 items 103 to 105: places past such a stop, sides no tile one can stop on shows and sides with nothing on "
+     "them are not listed among what is left elsewhere"),
+    ("blank_side", "explored|nudge|notice", _fewer_sides,
+     "WP7.83 item 105: a side of walls only is not listed once all there is in the place was seen"),
+    ("ride_person", "explored", (r".*Route 17 \(none; 1 person not talked to\);.*", r".*Route 17 \(none\);.*"),
+     "WP7.83 item 104: the slope tiles an older version saved as reached are no ground to stand on"),
+    ("act_start", "history|feedback", lambda old, new: old != new and old.replace(", where you started", "") == new,
+     "WP7.83 item 106: \"where you started\" is said of the tile the act began on only"),
     ("sealed_parts", ".*", _sea_parts,
      "WP7.82 item 95: ground that nothing leads to is no part of a place, and a place with one part left has no part name"),
     ("sealed_list", "explored", _sea_list,
@@ -754,7 +810,8 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
     ("sealed_count", "nudge|notice", lambda old, new: (not new and re.fullmatch(
         r"\d+ exits? not tried yet here cannot be reached from where you are\.", old) is not None)
      or (re.fullmatch(r"and \d+ more places?\.", old) is not None and re.sub(r"\d+", "", old) == re.sub(r"\d+", "", new)),
-     "WP7.82 item 95: such edges and parts are not counted among what is left to try"),
+     "WP7.82 item 95: such edges and parts are not counted among what is left to try; nor what WP7.83 leaves out "
+     "(less_left)"),
     ("sealed_walk_line", "explored", (r"You can walk by yourself with \{\"go_to\".* to any tile of this place a walk reaches\.",
                                       r"You can walk by yourself to any place named here with .*"),
      "WP7.82 item 95: with no ground left that no walk reaches, the line is the plain one"),
@@ -769,7 +826,7 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
      "WP7.82 item 94, as ride_steps: a side no ride stops in view of is not named on Cycling Road"),
     ("sea_target", "explored", (r"(?:Nothing left here\. )?In (?:Route 1[78]|Vermilion City).*: the \w+ side has not "
                                 r"been seen\.", r"(?:Nothing left here\. )?In .*"),
-     "WP7.82 items 94 and 95: a side only ground nothing leads to would show is not named from elsewhere"),
+     "WP7.82 items 94 and 95, WP7.83 item 104: a side only ground nothing leads to would show is not named from elsewhere"),
     ("same_sign_again", "history|feedback", (r".*and the text is still going\..*", r".*the same text is open again: .*"),
      "WP7.82 item 96: a sign the slope rolls the bicycle into again is paged once"),
     ("slope_sign", "explored|history|feedback|map", (r".*(?:Press A while facing it to read it|A reads it).*",

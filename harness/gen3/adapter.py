@@ -264,7 +264,7 @@ from harness.gen3.savepoints import MAX_KEPT as MAX_SAVE_MOMENTS, SavePoints, is
 from harness.gen3.savepoints import BATTLE_TYPE_TRAINER, BOSS_CLASSES, party_wiped, whited_out_text
 from harness.gen3.trainers import TRAINER_CLASS, TRAINER_SIZE, TRAINERS_COUNT, trainer_name
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.stopwatch import Values as StopValues, coord_events_at, header_of, stop_speaker, stop_watch
+from harness.gen3.stopwatch import StopReader, Values as StopValues, coord_events_at, header_of, stop_speaker
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
@@ -492,14 +492,10 @@ class Gen3Adapter:
     def _stop_watch(self):
         """What decides each stop, for ``Explorer.update`` (WP7.54): (map key, tile) -> (the values of the
         flags and vars that decide a stop there, whether a coord event there fires now), or None when nothing
-        readable decides it. The save block's flags and vars are read once, at the first stop asked about.
-        Not on a lag frame (the save block may be half-moved): the caller passes None then."""
-        values = StopValues(self._flags)
-
-        def watch(key: str, tile: tuple[int, int]):
-            w = stop_watch(self.bridge, self.profile, key, tile)
-            return None if w is None else values.of(w)
-        return watch
+        readable decides it; and ``closed``, where a stop puts everybody back who steps onto it (WP7.83). The save
+        block's flags and vars are read once, at the first stop asked about. Not on a lag frame (the save block may
+        be half-moved): the caller passes None then."""
+        return StopReader(self.bridge, self.profile, self._flags)
 
     def _stop_speaker(self, key: str):
         """Who a stop's scene on map ``key`` turns to before its message, for ``Explorer.update`` (WP7.57):
@@ -803,7 +799,8 @@ class Gen3Adapter:
         of describing the current place's plain tiles (WP8.19). ``reach``: the core shows the planner's
         marks (the ``pathfinder`` switch), so a coordinate of the current place gets the explored text's
         mark of the way to it, "no way found from here" or "N steps from here" (WP8.20), from the
-        walks the last ``observe`` read. From the last settled reading and the exploration memory only;
+        walks the last ``observe`` read. With ``reach``, a text with no coordinates that names a place every known way
+        to which leads past a stop that turns everybody back says what stops it (WP7.83). From the last settled reading and the exploration memory only;
         reads nothing, no frame passes."""
         from harness.gen3.spots import Spotter, spot_text
         reading = self._reading
@@ -816,7 +813,11 @@ class Gen3Adapter:
         cached = self.__dict__.get("_spotter")
         if cached is None or cached[0] is not reading or cached[1] is not ways:
             cached = self._spotter = (reading, ways, Spotter(self.explorer, key, reading[1], self.profile, ways))
-        return spot_text(text, cached[2], about, written)
+        note = spot_text(text, cached[2], about, written)
+        places = getattr(self.executor, "places", None)
+        if note is None and reach and places is not None:
+            note = places.shut_place_note(text, key)           # WP7.83: the goal's place lies past a stop that holds
+        return note
 
     def entries_note(self, entries: list[tuple[str, str | None]]) -> str | None:
         """Where the boulders of this place were last seen, when a shown memory entry gives a boulder of it another

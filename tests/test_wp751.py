@@ -110,6 +110,8 @@ def test_a_door_turned_back_in_front_of_is_tried_after_its_stop_lapsed(adapter):
     assert "tried, did not open" in door.status()
     m.stop_info[(36, 11)].times = 1                 # met once, and long ago: the stop lapsed
     m.stops[(36, 11)] = ex.acts - STOP_ACTS - 5
+    assert ex.active_stops("3.1") == [(36, 11)]     # WP7.83: it turns everybody back as things stand: no lapse
+    ex.shut_stops = {}                              # a stop not known to
     assert ex.active_stops("3.1") == []
     door = next(g for g in _groups(m) if g.tiles[0] == (36, 10))
     assert door.tried

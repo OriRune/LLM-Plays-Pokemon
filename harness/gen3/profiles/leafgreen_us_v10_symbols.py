@@ -475,6 +475,7 @@ SYMBOLS = {
     "BattleScript_MoveUsedUnfroze":                               (0x081D9069, None),  # g
     "gSpecials":                                                  (0x0815FD3C, None),  # g
     "GetQuestLogState":                                           (0x08110A8C, 0x14),  # g
+    "IsPlayerLeftOfVermilionSailor":                              (0x08147570, 0x2A),  # g
     "gCurrentMove":                                               (0x02023D4A, 0x2),  # g
     "gBattlerTarget":                                             (0x02023D6C, 0x1),  # g
     "CB2_EasyChatScreen":                                         (0x080FEBE4, 0x16),  # l

@@ -7467,6 +7467,22 @@ _TURN_REFUSED = {
 }
 
 
+_STARTED = ", where you started"
+
+
+def _started_there(segs: list[_Seg], r: PressRecord | None, start: Facts) -> list[_Seg]:
+    """The events of one press with "where you started" said of a slide or a ride only when the tile it came back to is
+    the one the whole act began on (WP7.83, item 106: "Moved 3 steps left, then rode up the slope to (2,62), ..., then
+    the slope carried you down to (2,136), where you started" of an act that began at (5,136), Terra T25928)."""
+    if r is None:
+        return segs
+    b, s = r.before.snapshot, start.snapshot
+    if (b.map_group, b.map_num, b.x, b.y) != (s.map_group, s.map_num, s.x, s.y):
+        for seg in segs:
+            seg.phrase = seg.phrase.replace(_STARTED, "")
+    return segs
+
+
 def _turn_events(t: TurnRun) -> list[_Seg]:
     """What one ``turn`` did (see "Turning in place")."""
     way = _DIR_WORD[t.direction]
@@ -7780,7 +7796,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
                              else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
                              else [_Seg("paged", _paged_phrase(t))] if isinstance(t, PagedRun)
                              else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun)
-                             else _turn_events(t) if isinstance(t, TurnRun) else _events(t))])
+                             else _started_there(_turn_events(t), t.record, start) if isinstance(t, TurnRun)
+                             else _started_there(_events(t), t, start))])
     # text paged before an item (WP7.49) is told where it happened; its readings count for the changes
     records = _in_order(records, [t for t in timeline if isinstance(t, PagedRun)])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
