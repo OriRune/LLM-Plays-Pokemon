@@ -248,3 +248,27 @@ def test_rom_terra_events_without_strength_scenes(adapter, tmp_path):
     assert "STRENGTH" not in o.events_text
     assert "One Island - Pokémon Center 1F: the bag gained Rainbow Pass" in o.events_text
     assert "the bag gained Max Elixir" in o.events_text
+
+
+# ---- the causes named for the continuation tool ----------------------------------------------------------------------
+
+def test_the_new_words_have_named_causes():
+    from tools.continue_from import Difference, explain
+    scene = '- 101 turns ago, Cave: a scene played. "... Would you like to use STRENGTH? VENUSAUR used STRENGTH!"'
+    gift = '- 600 turns ago, Cave: the bag gained Potion.'
+    was = "No way to (5,19) was found from here: someone or something standing on the way blocks it."
+    now = ("No way to (5,19) was found from here: the way opens when all of these are gone: a boulder is on (10,4); "
+           "a boulder is on (15,13).")
+    for section, old, new, cause in (
+            ("knowledge", "", "(You last saw the boulder of this place on (1,2); what an entry above says of it may be "
+                              "from before it moved.)", "boulders_now"),
+            ("events", scene, gift, "field_scenes"), ("events", "", gift, "field_scenes"),
+            ("events", "(33 other events are not shown.)", "(5 other events are not shown.)", "field_scenes"),
+            ("events", gift, "", None),
+            ("explored", "Elsewhere, nearest first: in Cave (through 1 exit): 5 things not checked; and 9 more places.",
+             "Elsewhere, nearest first: in House (through 1 exit): 1 person not talked to; and 8 more places.", "checked_kinds"),
+            ("feedback", "then no way on was found from (12,65).",
+             "then no way on was found from (12,65): the way opens if any one of these is gone: a person is on (1,2).",
+             "closes_together")):
+        assert explain([Difference(section, old, new)])[0].cause == cause, (section, old)
+    assert explain([Difference("feedback", was, now)])[0].cause in ("closes_together", "no_way_reason")

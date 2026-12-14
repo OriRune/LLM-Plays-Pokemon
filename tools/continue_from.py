@@ -643,7 +643,54 @@ def _walk_through(old: str, new: str) -> bool:
     return old != new and re.sub(r" \(walk_to goes through\)|; walk_to goes through", "", new) == old
 
 
+_BOULDERS_NOW = r"\(You last saw the boulders? of this place on .*\)"
+"""The line after the memory entries of WP7.80."""
+
+_EVENT = r"- \d+ turns? ago, .*"
+"""A line of "What has happened in the game"."""
+
+
+def _field_scenes(old: str, new: str) -> bool:
+    """The list of events without the scenes of Strength and Flash: such a line gone or another event in its place, a
+    line that moved up into the room, or the count of those not shown."""
+    count = r"\(\d+ other events? (?:is|are) not shown\.\)"
+    if re.fullmatch(count, old) and (not new or re.fullmatch(count, new)):
+        return True
+    was, now = old.splitlines(), new.splitlines()
+    scene = re.compile(_EVENT + r': a scene played\..*(?:use STRENGTH\?|used (?:STRENGTH|FLASH)!).*')
+    gone = [x for x in was if x not in now and not re.fullmatch(count, x)]
+    come = [x for x in now if x not in was and not re.fullmatch(count, x)]
+    return bool(gone or come) and all(scene.fullmatch(x) for x in gone) and all(re.fullmatch(_EVENT, x) for x in come)
+
+
+def _checked_kinds(old: str, new: str) -> bool:
+    """An untried list whose "N things not checked" counted rocks, trees or boulders: that place, or that sentence, is
+    gone or counts fewer, and later places move up into the room."""
+    things = re.compile(r"\b(\d+) things? not checked")
+    was, now = things.findall(old), things.findall(new)
+    return ("Elsewhere" in old or "cannot be reached from where you are" in old) and bool(was) \
+        and sum(map(int, now)) < sum(map(int, was))
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("boulders_now", "knowledge", (r"", _BOULDERS_NOW),
+     "WP7.80 item 77: entries that give a boulder of this place a tile are followed by where the boulders were last seen"),
+    ("field_scenes", "events", _field_scenes,
+     "WP7.80 item 85: a scene that only put Strength or Flash in use is no event, so older events are listed again"),
+    ("checked_kinds", "explored|nudge|notice", _checked_kinds,
+     "WP7.80 item 78: rocks, trees and boulders of a kind checked before are not counted as things not checked"),
+    ("closes_together", "history|feedback",
+     (r"(?:(.* |)[Nn]o way to .* was found from here: someone or something standing on the way blocks it\..*|"
+      r".*no way on was found from \(\d+,\d+\)\.(?: .*)?)",
+      r".*(?:the way opens when all of these are gone: |no way on was found from \(\d+,\d+\): ).*"),
+     "WP7.80 items 79 and 81: what closes a way together, and who stands where a go_to stopped, is named"),
+    ("part_clause", "history|feedback",
+     (r"", r"\(\d+,\d+\) is in the .* part of this place: no way you have used reaches the .* part(?: now, .*)?\."),
+     "WP7.80 item 84: the part a tile is in is also said from ground in no part"),
+    ("who_stepped", "history|feedback",
+     (r"(?:Nothing to interact with: the tile in front of you, \(\d+,\d+\), is .*)?",
+      r".*(?:has only just stepped onto it from|was on it and had stepped off before A was pressed).*"),
+     "WP7.80 item 81: an A that met someone walking says where they went"),
     ("walk_through", "explored|nudge", _walk_through,
      "WP7.79 item 76: an exit mat or side stairs say that a walk_to them goes through"),
     ("walk_rule", "rules", lambda old, new: "it is a door, stairs or an exit mat, you go" in new
@@ -775,7 +822,7 @@ def _hunks(old: Sequence[str], new: Sequence[str]) -> Iterable[tuple[list[str], 
 def _selection(a: Mapping[str, str], b: Mapping[str, str]) -> bool:
     """Whether two prompts hold the same memory entries, some shown in full in one and by name only in the other: which
     are shown goes by their words in common with the rest of the prompt (``memory.match_entries``)."""
-    full = [set(x.get("knowledge", "").splitlines()) for x in (a, b)]
+    full = [{y for y in x.get("knowledge", "").splitlines() if not re.fullmatch(_BOULDERS_NOW, y)} for x in (a, b)]
     names = [set(x.get("knowledge_names", "").splitlines()) for x in (a, b)]
     for i in (0, 1):
         only = sorted(line for line in full[i] - full[1 - i])
