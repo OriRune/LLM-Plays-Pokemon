@@ -3933,6 +3933,14 @@ class Executor:
         memory = self.memory
         if memory is None or type(walk) is not WalkRun:
             return
+        mat = memory.exit_at(key, here)
+        if walk.why is not None and mat is not None and mat.kind in ("mat", "stairs") \
+                and mat.direction and walk.target == _ahead(here, mat.direction):
+            # WP7.82: the tile past the mat underfoot ("no tile next to it can be reached from here", Mistral T56)
+            walk.why = _replace(walk.why, reason="past_mat", words=(
+                f"it is past the {'exit mat' if mat.kind == 'mat' else 'stairs'} you stand on: press "
+                f"{mat.direction.upper()} to go out",))
+            return
         walk.part = _parts.other_part_words(memory, key, walk.target, here)
         if walk.why is not None and walk.why.reason == "not_standable" and not walk.why.arrow \
                 and not memory.holds_named(key, walk.target):
@@ -7125,6 +7133,11 @@ def _across_counter(terrain, start, elevation, target) -> "pathfind.NoWay | None
     return pathfind.NoWay("counter", stand, blockers=(c,))
 
 
+def _ahead(tile: tuple[int, int], direction: str) -> tuple[int, int]:
+    dx, dy = DIRECTIONS[Button(direction.upper())]
+    return tile[0] + dx, tile[1] + dy
+
+
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
     target's coordinates for a walk_to, None for the exit of a go_to."""
@@ -7160,6 +7173,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         return f": the only way found goes over the cracked ice at ({why.near[0]},{why.near[1]}), and a walk does not step on it"
     if why.reason == "waterfall":
         return f": a waterfall at ({why.near[0]},{why.near[1]}) is in the way" + (f". {why.words[0]}" if why.words else "")
+    if why.reason == "past_mat":
+        return f": {why.words[0]}"
     if why.reason == "exit_blocked":
         return ": it is blocked now, so it cannot be used as it is"
     if why.reason == "closed_off":

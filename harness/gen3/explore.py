@@ -1584,6 +1584,7 @@ class Explorer:
         self.talks_done: list[tuple[str, int, int]] = []
         """(map, local id, ``Person.same``) of each conversation that ended since ``begin_act``."""
         self.talks_begun: list[tuple[str, int]] = []
+        self.looks_begun: list[tuple[str, tuple[int, int]]] = []      # looks at look-at tiles in this act (WP7.82)
         """(map, local id) of each conversation that began since ``begin_act`` (WP7.44: the feedback
         names who spoke)."""
         self._conv: tuple[str, int, list[str]] | None = None
@@ -1654,6 +1655,7 @@ class Explorer:
         self.acts += 1
         self.talks_done = []
         self.talks_begun = []
+        self.looks_begun = []
         self.signs_done = []
 
     def forget_position(self) -> None:
@@ -1913,6 +1915,7 @@ class Explorer:
         if flat:
             r.quote = _sign_text(flat, QUOTE_CHARS) or None
         self._look = (m.key, tile, flat)
+        self.looks_begun.append((m.key, tile))
 
     def _end_talk(self) -> None:
         """The conversation going on has ended: compare its text with the one before."""

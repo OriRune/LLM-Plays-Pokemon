@@ -253,7 +253,7 @@ def test_bedroom_pc_withdraws_the_potion(bridge):
     d = at_bedroom_pc(bridge)
     r = d.run(A)
     assert r.seen_text == ("RED booted up the PC.",)
-    assert r.feedback == ("Pressed A: a dialog opened. The text was advanced for you (1 box), and now the PC's "
+    assert r.feedback == ("Pressed A: a dialog opened from looking at the tile (1,1), where no person stands. The text was advanced for you (1 box), and now the PC's "
                           "menu is open.")
     assert "Mode: the PC's menu is open" in d.adapter.observe().facts_text
     d.walk_menu("top", "pc_menu", TOP, TOP_ENTRIES)

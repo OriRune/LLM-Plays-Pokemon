@@ -298,7 +298,7 @@ def test_braille_is_said_to_be_braille_and_never_a_stale_text(bridge):
     """Terra T18872: the wall of Braille read "RED put the RUBY in the KEY ITEMS POCKET.", the text before it."""
     g = Game(bridge, "terra_ruby_18871")
     r = g.act(WalkTo(7, 2), "A")
-    assert r == "Walked 5 steps to (7,3), next to (7,2), facing up, then a dialog opened."
+    assert r == "Walked 5 steps to (7,3), next to (7,2), facing up, then a dialog opened from looking at the tile (7,2), where no person stands."
     assert g.text == BRAILLE.format(1, MORE) and g.r.seen_text == ()     # not paged: the dots are in the picture only
     g.act("A*7")
     assert g.text == BRAILLE.format(8, LAST) and g.r.seen_text == ()

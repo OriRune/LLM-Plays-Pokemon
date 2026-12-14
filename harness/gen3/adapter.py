@@ -1514,7 +1514,9 @@ class Gen3Adapter:
         person the memory has a name for (``Explorer.speaker_of``: a trainer's name from its battle, or a
         speaker's label the game printed): "then a dialog opened with LEADER BROCK (young man) at (6,5)"
         (WP7.44). The first such conversation of the act, at the first "a dialog opened"; any other
-        feedback comes back unchanged."""
+        feedback comes back unchanged. When the act began no conversation but looked at a tile, the tile is
+        named (WP7.82: "Dishes and plates are neatly lined up." had become a person MOM at (4,1) in Mistral's
+        memory on Dec 13, 2026)."""
         words = DIALOG_OPENED if DIALOG_OPENED in feedback else DIALOG_OPENED.capitalize()
         if words not in feedback:
             return feedback
@@ -1523,6 +1525,9 @@ class Gen3Adapter:
             if who:
                 p = self.explorer.maps[key].people[lid]
                 return feedback.replace(words, f"{words} with {who} at ({p.x},{p.y})", 1)
+        if self.explorer.looks_begun and not self.explorer.talks_begun:
+            x, y = self.explorer.looks_begun[0][1]
+            return feedback.replace(words, f"{words} from looking at the tile ({x},{y}), where no person stands", 1)
         return feedback
 
     def _same_text_note(self) -> str | None:
