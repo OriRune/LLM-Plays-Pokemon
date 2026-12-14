@@ -8,7 +8,11 @@ the trial assisted. The coach never presses buttons and never edits the model's 
 
 When it checks: at the start, then every `--every` turns (200), and earlier (at least `--min-gap` turns
 after the last check, 100) when the stuck detector escalated or nothing new was met for `--stall-turns`
-turns (150). So it acts at most once per `--min-gap` turns.
+turns (150). So it acts at most once per `--min-gap` turns, with one exception: a turn whose result says ground
+opened (a switch pressed, a gate gone) has it look at once, at most every `OPENED_GAP` turns. A pin that asked for
+just that stays up until the coach takes it off: on Dec 13, 2026 Luna pressed the 1F switch of Victory Road at
+T51387, went back to the finished job under the old pin, walked out of 2F and lost the opening, 82 turns before the
+next look.
 
 Every hint and pinned goal is tagged by the coach as `game_knowledge` (it rests on knowing FireRed) or
 `from_logs` (everything in it follows from what the player saw or was told), with its basis; the tag and
@@ -201,6 +205,10 @@ def shorten_goal(text: str, limit: int = PIN_MAX_CHARS) -> str:
     return head.rstrip()
 
 
+OPENED = re.compile(r"The ground changed here: .{0,400}?(?:is|are) open now")
+OPENED_GAP = 10
+
+
 def compact(record: dict) -> dict:
     facts = record.get("facts") or {}
     extra = record.get("extra") or {}
@@ -220,6 +228,7 @@ def compact(record: dict) -> dict:
         "escalation": bool(stuck.get("escalation")),
         "since_new": stuck.get("turns_since_novelty"),
         "operator": bool(extra.get("operator")),
+        "opened": OPENED.search(record.get("feedback") or "") is not None,
     }
 
 
@@ -335,6 +344,8 @@ class Coach:
         gap = turn - last
         if gap >= self.args.every:
             return "interval"
+        if gap >= OPENED_GAP and any(c["turn"] > last and c.get("opened") for c in self.rows):
+            return "ground opened"
         if gap >= self.args.min_gap:
             recent = [c for c in self.rows if c["turn"] > last]
             if any(c["escalation"] or "escalation" in c["events"] for c in recent):
