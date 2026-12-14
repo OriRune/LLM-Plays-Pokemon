@@ -420,8 +420,8 @@ class GroundWatch:
         left = f"went to {place}" if place else "left"
         if found["boulders"]:
             n = found["boulders"]
-            said = "While you were away, " + ("the boulder you had moved went back to where it started" if n == 1 else
-                                              f"the {n} boulders you had moved went back to where they started")
+            said = "While you were away, " + ("the boulder you had moved here went back to where it started" if n == 1 else
+                                              f"the {n} boulders you had moved here went back to where they started")
             if closed:
                 where = tiles_text(closed, "blocked").rsplit(" ", 3)[0]
                 said += f", and {where}, open when you left, {'is' if len(closed) == 1 else 'are'} blocked now"

@@ -75,7 +75,7 @@ import heapq
 import re
 import unicodedata
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from harness.gen3 import parts as _parts
 from harness.gen3.explore import (
@@ -105,6 +105,13 @@ PAST = -1_000_000
 """``Link.part`` / ``dest_part`` of ground past a stop that turns everybody back as the story stands now
 (``Explorer.shut_ground``, WP7.83): ``PAST - i`` for the map's row i. No walk leads there from the rest of the map; the
 other way round the stop's scene itself puts the player back on its near side."""
+
+
+SHUT_IN = -2_000_000
+"""``Link.dest_part`` of ground that still objects standing now shut in (WP7.87, item 143): the way in is open and the
+player arrives on the place, but no known way goes on from there. Mt. Ember's summit is entered at (9,15), under four
+boulders that stand again on every visit: from its Summit Path, go_to "Mt. Ember - Summit" was refused 9 times ("things
+standing now in Mt. Ember - Exterior shut off its exit mat (29,7)"), and each time Terra then walked there."""
 
 
 def _in_nook(part: int | None) -> bool:
@@ -273,7 +280,11 @@ class PlaceGuide:
         every = [link for link in every if raw is None or link.kind == K_EDGE
                  or not all(raw.pocket_exit(link.kind, t) is not None for t in link.tiles) or self._at_hand(book, link)]
         shut = [link for link in every if self._shut(book, link) and not self._at_hand(book, link)]
-        return [link for link in every if link not in shut], shut
+        # shut only where it arrives: a way to the place itself, not through it (``SHUT_IN``); it stays among the shut ones
+        # too, for ``blocked_note``'s words on the ways that go on
+        ends = [replace(link, dest_part=SHUT_IN) for link in shut
+                if not all(book.closed(link.source, t, link.kind) for t in link.tiles)]
+        return [link for link in every if link not in shut] + ends, shut
 
     def _at_hand(self, book, link: Link) -> bool:
         """The player stands on map ``link.source`` and the planner's walks of the last reading reach the ground the
@@ -402,7 +413,7 @@ class PlaceGuide:
         raw = book.raw(key) if book is not None and hasattr(book, "raw") else None
         return frozenset({(key, None)} | ({(key, p.index) for p in mp.parts} if mp is not None else set())
                          | ({(key, NOOK - n) for n in raw.nooks.values()} if raw is not None else set())
-                         | {(key, PAST - i) for i in range(len(self._shut_rows(key)))})
+                         | {(key, PAST - i) for i in range(len(self._shut_rows(key)))} | {(key, SHUT_IN)})
 
     def _shut_rows(self, key: str) -> list:
         return getattr(self.explorer, "shut_ground", {}).get(key, [])

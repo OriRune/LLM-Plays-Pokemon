@@ -318,8 +318,10 @@ from harness.core.memory import (
     KnowledgeBase,
     NextPlan,
     Notes,
+    Parked,
     SIDE,
     SaidComment,
+    SetAside,
     TranscriptTurn,
     clean_line,
     cut_text,
@@ -1213,8 +1215,13 @@ def _turns_ago(n: int) -> str:
     return "just now" if n <= 0 else ("1 turn ago" if n == 1 else f"{n} turns ago")
 
 
+PARKED_MIN = 2
+"""A goal's line and the list of goals set aside say how often it was set aside from this many times on."""
+
+
 def goal_stamp_text(
-    stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False
+    stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False,
+    parked: Parked | None = None,
 ) -> str:
     """The tag after a goal that says what it is about and when it was written, in square brackets after
     two spaces, so that it looks like a column the harness adds and not like goal text (until WP4.10 it
@@ -1227,7 +1234,8 @@ def goal_stamp_text(
     to say, as ``  [written turn 34, ...]``. ``now`` is the turn of the prompt: with ``age`` (the
     reflection) the tag adds how long ago (``  [in Pallet Town; written turn 34, 25 turns ago]``), and
     once the goal is ``stale_turns`` old or more (0: never) it adds that and asks
-    (``, 116 turns ago, still not done?``). Empty without a stamp. ``memory.strip_goal_tags`` strips every
+    (``, 116 turns ago, still not done?``). A goal set aside twice or more before ends ``; set aside 9 times
+    before, first on turn 30661`` (``parked``, WP7.87). Empty without a stamp. ``memory.strip_goal_tags`` strips every
     form this has ever had from a goal a reply sends back."""
     if stamp is None:
         return ""
@@ -1236,6 +1244,8 @@ def goal_stamp_text(
     tail = ""
     if ago is not None and (age or stale):
         tail = ", " + _turns_ago(ago) + (", still not done?" if stale else "")
+    if parked is not None and parked.times >= PARKED_MIN:
+        tail += f"; set aside {parked.times} times before, first on turn {parked.first}"
     if show_place and stamp.about:
         return f"  [in {stamp.about}; written turn {stamp.turn}{tail}]"
     if show_place and stamp.place:
@@ -1255,7 +1265,7 @@ def _stamped_goal_lines(
         stamp = knowledge.goal_stamp(g)
         claim = _claim_note(claims, "goal", g, g, f"goal {i}", written=stamp.place if stamp else None,
                             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
-        lines.append(f"{i}. {g}{goal_stamp_text(stamp, show_place, now, stale_turns, age)}{_goal_note(notes, g)}{claim}")
+        lines.append(f"{i}. {g}{goal_stamp_text(stamp, show_place, now, stale_turns, age, knowledge.parked(g))}{_goal_note(notes, g)}{claim}")
     return lines
 
 
@@ -1491,7 +1501,13 @@ def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
     # goal_review_limit "drop": set aside by the harness; goal_ladder: the model said it was not from the game
     forced = {f.text: f.why for f in knowledge.forced_off}
     tags = {None: " at the review limit", "ladder": " after you said it did not come from the game"}
-    lines = [f"- {a.text}  [set aside on turn {a.turn}{tags.get(forced[a.text], '') if a.text in forced else ''}]"
+    def when(a: SetAside) -> str:
+        p = knowledge.parked(a.text)
+        if p is None or p.times < PARKED_MIN:
+            return f"set aside on turn {a.turn}"
+        return f"set aside {p.times} times, first on turn {p.first}, last on turn {a.turn}"
+
+    lines = [f"- {a.text}  [{when(a)}{tags.get(forced[a.text], '') if a.text in forced else ''}]"
              for a in knowledge.set_aside]
     hint = [SET_ASIDE_HINT]
     whys = {forced[a.text] for a in knowledge.set_aside if a.text in forced}
@@ -1577,7 +1593,7 @@ def _knowledge_sections(
         claim = "" if not side_goals else _claim_note(
             claims, "side_goal", g, g, f"side goal {i}", written=stamp.place if stamp else None,
             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
-        side_lines.append(f"- {g}{goal_stamp_text(stamp, show_place, now, stale_turns, ages)}{_goal_note(goal_notes, g)}{claim}")
+        side_lines.append(f"- {g}{goal_stamp_text(stamp, show_place, now, stale_turns, ages, knowledge.parked(g))}{_goal_note(goal_notes, g)}{claim}")
     if side_lines and text_seen:
         side_lines.append(SIDE_GOALS_DONE_LINE)
     side = (
@@ -2331,7 +2347,7 @@ def _review_lines(
                             _review_label_text(kind, label).lower(), written=stamp.place if stamp else None,
                             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
         lines.append(f"{_review_label_text(kind, label)}: {goal}"
-                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True)}{_goal_note(notes, goal)}{claim}")
+                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True, knowledge.parked(goal))}{_goal_note(notes, goal)}{claim}")
         record = knowledge.goal_review(kind, goal)
         if record is None or record.kept == 0:
             continue

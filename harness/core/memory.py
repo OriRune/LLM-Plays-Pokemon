@@ -527,13 +527,13 @@ def _short(text: str, limit: int = 80) -> str:
 # N)", "(written in <place>, turn N)", "(written on turn N: ...)", the stale tail ": M turns ago, still not
 # done?", and since WP4.10 "[in <place>; written turn N]" and "[written turn N, while in <place>]". The
 # last form, open and unclosed, is what a reply cut short leaves.
-_TAG_HEAD = (r"(?:set aside on turn \d|written (?:on )?turn \d|written in [^()\[\]]*?,\s*turn \d"
+_TAG_HEAD = (r"(?:set aside (?:on turn )?\d|written (?:on )?turn \d|written in [^()\[\]]*?,\s*turn \d"
              r"|written (?:\d+ turns? ago|just now)|in [^()\[\];]*;\s*written turn \d)")
 #: The place half of a bracket tag, copied alone ("Talk to the man at (13,17)  [in Pallet Town]"): Gemma 12B
 #: sent side goals this way, and the prompt then showed them with a second, different tag.
 _PLACE_TAG = re.compile(r"\s*\[in [^()\[\];]{1,60}\]\s*$", re.IGNORECASE)
 _GOAL_TAG = re.compile(r"\s*(?:\(" + _TAG_HEAD + r"[^()\[\]]*\)|\[" + _TAG_HEAD + r"[^()\[\]]*\])\s*$", re.IGNORECASE)
-_GOAL_TAG_OPEN = re.compile(r"\s*[(\[](?:set aside on|written (?:on |in )?|in [^()\[\];]*;\s*written)[^()\[\]]*$",
+_GOAL_TAG_OPEN = re.compile(r"\s*[(\[](?:set aside (?:on|\d)|written (?:on |in )?|in [^()\[\];]*;\s*written)[^()\[\]]*$",
                             re.IGNORECASE)
 _GOAL_TOKEN = re.compile(r"[a-z0-9]+")
 
@@ -1141,6 +1141,27 @@ class SetAside:
 
 
 @dataclass(frozen=True)
+class Parked:
+    """How often a goal was set aside in this game (WP7.87, item 142), kept while it is taken up and set aside
+    again, in any wording (``is_rewording`` with the same numbers), until it is done. Between T30661 and T31473
+    Terra swapped "Explore the eastern part of Mt. Ember - Summit" and "Investigate the unchecked area in Icefall
+    Cave - B1F (south-east part)" about every 40 turns: each time it gave one up the list offered the other as
+    ``[set aside on turn N]``, and once taken up its ``written turn`` began again."""
+
+    text: str
+    times: int
+    first: int
+    last: int
+
+    def to_json(self) -> dict[str, object]:
+        return {"text": self.text, "times": self.times, "first": self.first, "last": self.last}
+
+
+MAX_PARKED = 40
+"""Goals whose count of being set aside is kept; past it the one set aside longest ago is dropped."""
+
+
+@dataclass(frozen=True)
 class LadderRecord:
     """What the goal ladder (switch ``goal_ladder``, WP8.18) made of one goal, kept with it through
     rewordings (as its ``GoalStamp``) and saved in ``knowledge.json``. ``ladders`` counts the ladders run on
@@ -1665,6 +1686,7 @@ class KnowledgeBase:
         self._side_stamps: dict[str, GoalStamp] = {}
         self._pinned: list[str] = []
         self._set_aside: list[SetAside] = []
+        self._parked: list[Parked] = []          # how often each goal was set aside, the latest last (WP7.87)
         self._entries: dict[str, Entry] = {}
         self._archive: dict[str, Entry] = {}     # entries put away (``when_full`` "archive", WP8.61)
         self._used: dict[str, int] = {}          # turn an entry was last shown in full or recalled, by key
@@ -2413,8 +2435,23 @@ class KnowledgeBase:
                     continue
                 kept = [a for a in kept if not is_rewording(a.text, goal)]
                 kept.append(SetAside(goal, turn))
+                self._count_parked(goal, turn)
         self._set_aside = kept[-MAX_SET_ASIDE:]
         return self._aside_change(before, turn)
+
+    def _count_parked(self, goal: str, turn: int) -> None:
+        old = self.parked(goal)
+        self._parked = [p for p in self._parked if p is not old]
+        self._parked.append(Parked(goal, old.times + 1 if old else 1, old.first if old else turn, turn))
+        self._parked = self._parked[-MAX_PARKED:]
+
+    def parked(self, goal: str) -> Parked | None:
+        """How often ``goal`` was set aside so far, or None: never, or not since it was last done."""
+        numbers = re.findall(r"\d+", goal)
+        for p in reversed(self._parked):
+            if _same_goal(p.text, goal) or (re.findall(r"\d+", p.text) == numbers and is_rewording(p.text, goal)):
+                return p
+        return None
 
     def _unlist_held(self, turn: int) -> Change | None:
         """Take off the list of goals set aside every entry that is a goal or side goal held now
@@ -2524,6 +2561,9 @@ class KnowledgeBase:
                     continue
                 refused.append(Change("refused", turn, name=text, reason="no_goal",
                                       notice=f'Nothing taken off for "{_short(text, 80)}": it is not one of your goals.'))
+        for text in finished:       # done: written again later, it is a new goal (WP7.87)
+            ended = self.parked(text)
+            self._parked = [p for p in self._parked if p is not ended]
         changes: list[Change] = []
         stays = " ".join(f'"{_short(t, 80)}" is still under the goals set by the person running this game; only they '
                          'take it off.' for t in dict.fromkeys(copies)) or None
@@ -2975,6 +3015,8 @@ class KnowledgeBase:
             data["pinned"] = list(self._pinned)
         if self._set_aside:
             data["set_aside"] = [a.to_json() for a in self._set_aside]
+        if self._parked:
+            data["parked"] = [p.to_json() for p in self._parked]
         places = {place: [n.to_json() for n in notes] for place, notes in self._places.items() if notes}
         if places:
             data["places"] = places
@@ -3043,6 +3085,12 @@ class KnowledgeBase:
             if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
                 kb._set_aside.append(SetAside(clean_goal(text), turn))
         kb._set_aside = kb._set_aside[-MAX_SET_ASIDE:]
+        parked = data.get("parked", [])             # absent in files from before WP7.87: the count begins there
+        for item in parked if isinstance(parked, list) else []:
+            if isinstance(item, dict) and isinstance(item.get("text"), str) and item["text"] and all(
+                    type(item.get(k)) is int for k in ("times", "first", "last")):
+                kb._parked.append(Parked(item["text"], item["times"], item["first"], item["last"]))
+        kb._parked = kb._parked[-MAX_PARKED:]
         kb._unlist_side_held(0)                     # files from before WP8.26 can hold a goal as a side goal too
         kb._unlist_held(0)                          # files from before Dec 2, 2026 can hold a goal in both
         kb._goal_stamps = _load_stamps(data.get("goals_written"), kb._goals)        # absent in older files

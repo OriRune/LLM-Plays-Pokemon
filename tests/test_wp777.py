@@ -194,7 +194,7 @@ def test_rom_leaving_for_route_23_is_told_in_plain_words(adapter, tmp_path):
     adapter.resume(saved, keep_memory=True)
     adapter.observe()
     r = _act(adapter, [{"walk_to": [5, 28]}])
-    assert r.feedback.endswith("While you were away, the boulder you had moved went back to where it started, and "
+    assert r.feedback.endswith("While you were away, the boulder you had moved here went back to where it started, and "
                                "(12,14..15), open when you left, are blocked now."), r.feedback
     text = adapter.observe().explored_reach_text
     assert _line(text, "- exit mat (11,20)").endswith(

@@ -2930,6 +2930,26 @@ class Explorer:
 
     # --- rendering -----------------------------------------------------------------
 
+    def _unbroken_ice(self, m: MapMemory, x: int, y: int, ways: Distances | None) -> list[str]:
+        """``Thin ice seen here with no fall through it on record: (8,3); (15,5), no way found from here.`` (item 147):
+        the thin or cracked ice of the current place that has been on screen and is no exit yet, only for a player who
+        has fallen through ice before (what it does is theirs to find out). Terra fell into Icefall Cave B1F's west
+        part 70 times through the same five tiles, the only ones the exit list named, and gave the cave up: "the
+        available thin-ice routes have repeatedly led to the same area" (T30575)."""
+        terrain = getattr(ways, "terrain", None)
+        if terrain is None or not any(e.direction == BROKEN_ICE for o in self.maps.values() for e in o.exits.values()):
+            return []
+        found = sorted((t for t in m.seen if t not in m.exits and terrain.ice(*t) in (THIN_ICE, CRACKED_ICE)),
+                       key=lambda t: (t[1], t[0]))
+        if not found:
+            return []
+        words = []
+        for t in found[:MAX_EXITS]:
+            mark = _way_mark(ways.way(t), abs(t[0] - x) + abs(t[1] - y))
+            words.append(f"({t[0]},{t[1]})" + (f", {mark}" if mark else ""))
+        more = f"; and {len(found) - MAX_EXITS} more" if len(found) > MAX_EXITS else ""
+        return [f"Thin ice seen here with no fall through it on record: {'; '.join(words)}{more}."]
+
     def text(self, key: str, x: int, y: int, ways: Distances | None = None) -> str | None:
         """The block for the prompt while on map ``key`` at (x, y), or None if nothing of
         this map has been on screen. ``ways`` (``WayReader.read``: the planner's walks from
@@ -2948,6 +2968,7 @@ class Explorer:
         say = _StopSay(self, m)
         lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key),
                              undone=lambda to: self.leaves.exit_words(key, to))
+        lines += self._unbroken_ice(m, x, y, ways)
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
         lines += _unread_sign_lines(m, x, y, sw, say)
