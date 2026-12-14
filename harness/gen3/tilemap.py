@@ -2155,7 +2155,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
             return f"{word} (walking into it reads it)"
         walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
         if SIDE[direction] in look:
-            return f"{word} (blocked; A reads it)"
+            turned = _slope_turns(tm, direction, walk)
+            return f"{word} (blocked; {turned})" if turned else f"{word} (blocked; A reads it)"
         if not walk | look:
             return f"{word} (blocked; read it from the next place)" if (x, y) in tm.beyond else f"{word} (blocked; nothing to read)"
         return f"{word} (blocked)"
@@ -2630,9 +2631,23 @@ def _look_clause(sides, side: str) -> str:
     return f" Something there can be looked at with A from {sides_text(sides)}."
 
 
+def _slope_turns(tm: TileMap, direction: str, walk) -> str | None:
+    """For a sign to the left or right of a bicycle on a Cycling Road slope, why A does not read it from there, with
+    what does (``walk``: the sides it is read from by moving into it); None anywhere else. The slope turns the bicycle
+    down as soon as the press toward the sign is let go, so the A after it meets the tile below (Terra T24408, T24419:
+    RIGHT, A at (11,97) beside the sign (12,97), told "Press A while facing it to read it")."""
+    if direction not in ("left", "right") or tm.player not in tm.slopes:
+        return None
+    return ("the slope turns you down as soon as you let go, so A does not reach it from this side"
+            + ("; rolling down into it from above reads it" if "above" in walk else ""))
+
+
 def _sign_clause(tm: TileMap, tile, side: str) -> str:
     walk, look = tm.signs.get(tile, (frozenset(), frozenset()))
     if side in look:
+        turned = _slope_turns(tm, next(d for d, name in SIDE.items() if name == side), walk)
+        if turned:
+            return f" {turned[0].upper()}{turned[1:]}."
         return " Press A while facing it to read it."
     if walk | look:
         return f" It can be read from {sides_text(walk | look)}."

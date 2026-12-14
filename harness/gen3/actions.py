@@ -175,6 +175,8 @@ not. ``auto_stop()`` decides, after every settle:
 - ``screen``: ``unknown``, or anything else not idle on plain text.
 - ``quiet`` / ``cap``: the screen settled by the quiet rule or ran to the settle cap.
 - ``unreadable``: the facts still advised a re-read (lag) after their retries.
+- ``sign_again``: a sign's text that came back in the same act on a slope of Cycling Road, where the
+  bicycle rolls into the sign below it again each time its text closes (WP7.82).
 - ``limit``: ``AUTO_CAP`` (80) auto presses in one act. The longest run met is Oak's
   Pokédex scene: 32 presses, 35 texts; Oak's walk-up and lab speech is 15.
 
@@ -1982,6 +1984,7 @@ class PagedRun:
     ended: str = ""              # auto_stop's reason it stopped (``free``, ``menu``, ``question``, ...)
     detail: str | None = None    # the mode detail of the screen it stopped at
     boxes: int = 0               # texts of ``seen_text`` it counts (those listed since the last count)
+    ways: list[str] | None = None    # for ``sign_again``: the presses that lead off the slope's lane (WP7.82)
 
     def to_json(self) -> dict[str, Any]:
         return {"item": self.item, "presses": len(self.records), "boxes": self.boxes, "ended": self.ended,
@@ -2783,7 +2786,7 @@ class Executor:
                 from_map = (before.snapshot.map_group, before.snapshot.map_num)
                 before, auto_p, p.records, cleared = self._auto_advance(before, cleared, log, settles)
                 unreadable += auto_p["unresolved"]
-                p.ended, p.detail = auto_p["ended"], auto_p["detail"]
+                p.ended, p.detail, p.ways = auto_p["ended"], auto_p["detail"], auto_p.get("ways")
                 log.flush(before.mode_state)
                 p.boxes, counted = len(log.done) - counted, len(log.done)
                 pagings.append(p)
@@ -3219,11 +3222,19 @@ class Executor:
         details, the records and whether the last facts were readable."""
         records: list[PressRecord] = []
         unresolved = 0
+        signs: set[tuple] = set()
+        ways: list[str] = []
         while True:
             how = self.last_settle.how if self.last_settle is not None else "cap"
             ended = auto_stop(before.mode_state, how, cleared)
             if ended is not None:
                 break
+            sign = self._sign_box(before)
+            if sign is not None and sign in signs:
+                ended = "sign_again"          # WP7.82: the slope rolled the bicycle into it again
+                ways = self._slope_ways(before)
+                break
+            signs.add(sign)
             if len(records) >= AUTO_CAP:
                 ended = "limit"
                 break
@@ -3247,7 +3258,31 @@ class Executor:
             "on": [r.before.mode_state.detail for r in records],
             "unresolved": unresolved,
         }
+        if ended == "sign_again":
+            auto["ways"] = ways
         return before, auto, records, cleared
+
+    def _sign_box(self, f: Facts) -> tuple | None:
+        """The box of a sign the player moved into, as (tile, text), when the player is on a slope of Cycling Road; else
+        None. There the bicycle rolls into the sign below it again as soon as its text closes (Terra T24409, T24420, ...:
+        Route 17's sign (12,53) read 40 times in one act, eight times over)."""
+        ms = f.mode_state
+        if ms.mode == BATTLE or ms.detail != "dialog" or not ms.text or \
+                self.bridge.read8(self.profile.symbol("sMsgBoxIsCancelable")) != 1:
+            return None
+        s = f.snapshot
+        if FieldGrid(self.bridge, self.profile, s.x, s.y, 1, 1).behavior(s.x, s.y) not in _behaviors(_field_tables(self.profile)).pull_down:
+            return None
+        return _facing_tile(f), ms.text
+
+    def _slope_ways(self, f: Facts) -> list[str]:
+        """The sideways presses that move the bicycle off its slope tile (``pathfind.slope_press``): with a sign's text
+        open they close it and take it to the next lane."""
+        from harness.gen3.pathfind import read_terrain, slope_press
+        terrain, at = read_terrain(self.bridge, self.profile), (f.snapshot.x, f.snapshot.y)
+        level = FieldGrid(self.bridge, self.profile, *at, 1, 1).player_elevation
+        moves = {d: slope_press(terrain, at, level, d) for d in ("left", "right")}
+        return [d.upper() for d, m in moves.items() if m and m.reached != at]
 
     # -- what a press did, beyond the stop policy (see "Feedback line") -----------------
 
@@ -6586,10 +6621,20 @@ _AUTO_ENDINGS = {
     "quiet": "now a screen the harness cannot read is open",
     "cap": "the game is still busy",
     "limit": "the text is still going",
+    "sign_again": "the same text is open again: each time it closes, the slope rolls you into the sign once more",
     "braille": "now a text written in Braille is on the screen",
     "unread": "now a message the harness cannot read is waiting",
     "unreadable": "then the screen changed",
 }
+
+
+def _auto_ending(ended: str, ways: list[str] | None) -> str:
+    """Why auto-advance stopped, in words (``_AUTO_ENDINGS``); for a sign the slope rolls the player into, with the
+    presses that lead off it (``Executor._slope_ways``, WP7.82)."""
+    text = _AUTO_ENDINGS.get(ended, "then it stopped")
+    if ended == "sign_again" and ways:
+        text += f" ({' or '.join(ways)} closes it and takes you off that lane)"
+    return text
 
 
 def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str:
@@ -6608,7 +6653,7 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     if ended == "menu":
         ending = f"now {_PLACE_WORDS.get(auto['detail'], 'a menu')} is open"
     else:
-        ending = _AUTO_ENDINGS.get(ended, "then it stopped")
+        ending = _auto_ending(ended, auto.get("ways"))
     return f"{text}, and {ending}."
 
 
@@ -6639,7 +6684,7 @@ def _paged_phrase(p: PagedRun) -> str:
     if p.ended == "menu":
         events.append(f"now {_PLACE_WORDS.get(p.detail, 'a menu')} is open")
     elif p.ended != "free":
-        events.append(_AUTO_ENDINGS.get(p.ended, "then it stopped"))
+        events.append(_auto_ending(p.ended, p.ways))
     return text + (" and " + " and ".join(events) if events else "")
 
 
