@@ -487,7 +487,10 @@ class PlaceGuide:
         only something standing in this map shuts off (its ground alone joins them to the player; WP7.80, item 87).
         The walk to the first is planned, and the answer is walk_to's own reason. On Victory Road 1F, behind the boulder
         at (7,19), go_to "Route 23" had read "the exits you have used lead from there toward here, not back (a ledge or a
-        hole goes one way)" of the exit mat (11,20), used 2,701 times (Luna T49278, T49482, T49574)."""
+        hole goes one way)" of the exit mat (11,20), used 2,701 times (Luna T49278, T49482, T49574). None when the place is
+        a part of this same map: what keeps the two apart says it (``blocked_note``), not an exit out and back in."""
+        if any(n[0] == here for n in nodes):
+            return []
         hops = self.node_hops_to(nodes)
         book, last = self._book(), getattr(self.explorer, "_last", None)
         g = book.ground(here) if book is not None and hasattr(book, "ground") and last is not None and last[0] == here else None
