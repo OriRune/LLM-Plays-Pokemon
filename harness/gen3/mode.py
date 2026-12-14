@@ -140,6 +140,9 @@ class Choice:
     at: tuple[int, int] | None = None
     pocket: int | None = None
     about: str = ""
+    names: tuple[str, ...] | None = None
+    """The whole names that mean this entry besides its label and line, when nothing less may (WP7.84: a Pokédex
+    list, where MEW must not mean MEWTWO); () for an entry nothing can name. None: the usual rules of a choose."""
 
     @property
     def line(self) -> str:
@@ -172,6 +175,11 @@ class Menu:
     shown_as: str | None = field(default=None, compare=False)
     """The screen's own text, which ``choice_text`` shows in place of the entries one per line (WP2.30: the PC's
     boxes, where a Pokémon's row and column matter)."""
+    page: int = field(default=0, compare=False)
+    """For a COLUMN: how many entries LEFT (up) and RIGHT (down) move the cursor, stopping at the ends; 0 when they
+    do not (WP7.84)."""
+    example: str | None = field(default=None, compare=False)
+    """The name the last line of ``choice_text`` gives as its example, when not the first entry's label."""
 
     @property
     def shown(self) -> tuple[Choice, ...]:
@@ -219,7 +227,7 @@ def choice_text(menu: Menu, types: bool = True) -> str:
                 for p, items in groups.items()))
     if menu.note:
         lines.append(menu.note)
-    first = shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
+    first = menu.example if menu.example else shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
     lines.append((CHOOSE_LINE_POCKETS if others else CHOOSE_LINE) % first)
     return "\n".join(lines)
 
@@ -566,6 +574,14 @@ DEX_REGISTER_WAIT = 11          # Task_DexScreen_RegisterMonToPokedex: state 11 
 DEX_INPUT_STATES = (("Task_PokedexScreen", (6,)), ("Task_DexScreen_NumericalOrder", (6,)),
                     ("Task_DexScreen_CharacteristicOrder", (6,)), ("Task_DexScreen_CategorySubmenu", (5, 17, 23)),
                     ("Task_DexScreen_ShowMonPage", (5, 9)))
+DEX_AREA_STATES = (9, 23)       # ShowMonPage and CategorySubmenu: the AREA page waits for a key
+DEX_UNSEEN = "-----"            # gText_5Dashes
+DEX_NEW_KEYS = "A: NEXT."
+DEX_LIST_KEYS = "LEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
+DEX_LIST_CHOOSE = ("LEFT and RIGHT move 9 entries. B goes back. A Pokémon you have seen can be chosen by its name, also one "
+                   "further up or down this list.")
+DEX_HABITAT_KEYS = ("LEFT and RIGHT pick, and at the ends turn the page (past the first or the last page the habitat "
+                    "closes). A: CHECK. B: CANCEL.")
 # struct Sprite (include/sprite.h), 0x44 bytes; s16 data[8] at +0x2E
 SPRITE_SIZE = 0x44
 SPRITE_DATA = 0x2E
@@ -795,6 +811,7 @@ _DEBUG_NAMES = (
         "Task_NamingScreen", "Task_HandleInput", "Task_UpdateButtonFlash", "Task_DexScreen_RegisterMonToPokedex",
         "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
+        "Task_ShowAreaMarkers",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap", "Task_FlyMap", "Task_ListMenuHandleInput",
         "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
@@ -2906,23 +2923,113 @@ def _buy_menu(sig: _Signals) -> ModeState:
     return _state(OTHER, "shop_list", False, None, None, sig, "buy menu, no input task")
 
 
+def _dex_caught(index: int) -> str:
+    """" (caught)" for a species entry of a Pokédex list whose ball icon the list draws (``index`` holds the entry's
+    flags over the species: 1 << 16 seen, 1 << 17 caught)."""
+    return " (caught)" if index > 0 and index >> 17 & 1 else ""
+
+
 def _dex_register(sig: _Signals) -> ModeState:
-    """The Pokédex page a newly caught species gets (Task_DexScreen_RegisterMonToPokedex);
-    A or B closes it once its zoom-in has finished (state 11)."""
+    """The Pokédex page a newly caught species gets (Task_DexScreen_RegisterMonToPokedex): its data page, with only
+    "NEXT" below. A or B closes it once its zoom-in has finished (state 11)."""
+    from harness.gen3 import pokedex
     mode = BATTLE if sig.in_battle else OTHER
-    ptr = sig.bridge.read32(sig.a.pokedex_ptr)
+    b, profile = sig.bridge, sig.profile
+    ptr = b.read32(sig.a.pokedex_ptr)
     if ptr >> 24 != 0x02:
         return _state(mode, "pokedex", False, None, None, sig, "Pokédex page: no screen data")
-    state = sig.bridge.read8(ptr + DEX_STATE)
-    species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
-    text = "POKéDEX page: %s (new entry)" % species if species else None
-    return _state(mode, "pokedex", state == DEX_REGISTER_WAIT and not sig.fade, ADVANCE_TEXT, text, sig,
-                  "Pokédex page of a new entry, state %d" % state)
+    state, species = b.read8(ptr + DEX_STATE), b.read16(ptr + DEX_SPECIES)
+    ready = state == DEX_REGISTER_WAIT and not sig.fade
+    name = pokedex.title(b, profile, species) if ready else None
+    text = "\n".join([f"POKéDEX data page: {name} (new entry)", *pokedex.data_lines(b, profile, species),
+                      DEX_NEW_KEYS]) if name else None
+    return _state(mode, "pokedex", ready, ADVANCE_TEXT, text, sig, "Pokédex page of a new entry, state %d" % state,
+                  dex=("data", name))
+
+
+def _dex_page(sig: _Signals, ptr: int, area: bool, from_list: bool) -> tuple[str | None, str | None]:
+    """(text, "No. 244 ENTEI") of a species' page in the Pokédex (WP7.84): the data page as drawn (question marks for
+    what a species only seen does not show), or with ``area`` the AREA page: the places with a red mark, by the names
+    the town map has for them, or the page's own AREA UNKNOWN. ``from_list``: the page was opened from the numerical
+    list, where UP and DOWN turn to another species' page and leaving goes back to the list."""
+    from harness.gen3 import pokedex
+    b, profile = sig.bridge, sig.profile
+    species = b.read16(ptr + DEX_SPECIES)
+    name = pokedex.title(b, profile, species)
+    if name is None:
+        return None, None
+    back = "the list" if from_list else "the habitat's page"
+    if not area:
+        more = " UP and DOWN turn to the Pokémon seen before and after it." if from_list else ""
+        return "\n".join([f"POKéDEX data page: {name}", *pokedex.data_lines(b, profile, species),
+                          f"START: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to {back}).{more}"]), name
+    task = sig.task_raw.get(sig.a.fn["Task_ShowAreaMarkers"])
+    places = pokedex.marked_places(b, profile, task) if task is not None else None
+    if places is None:
+        where = None
+    else:
+        where = "Marked on the map: " + ", ".join(places) if places else "AREA UNKNOWN"
+    types = pokedex.type_words(b, profile, species)
+    return _join(f"POKéDEX AREA page: {name}", f"Type: {types}" if types else None, where,
+                 f"START: CRY. A: CANCEL (back to {back}). B: PREVIOUS DATA (the data page)."), name
+
+
+def _dex_list(sig: _Signals, ready: bool) -> tuple[str | None, str | None]:
+    """(text, entry under the cursor) of a list of species (the numerical and the A TO Z, TYPE, LIGHTEST and SMALLEST
+    ones): nine entries on screen, each with its number and, when caught, its ball icon (WP2.30). LEFT and RIGHT move
+    the cursor nine entries, stopping at the list's ends. With ``menu=True`` every Pokémon the list names can be
+    chosen by its whole name, on screen or not (WP7.84: Terra turned 25 pages to No. 244 five times)."""
+    from harness.gen3 import pokedex
+    lst = _list_menu(sig)
+    if lst is None:
+        return None, None
+    b, profile, entries = sig.bridge, sig.profile, lst["entries"]
+    species = [index & 0xFFFF for _label, index in entries]
+    table = struct.unpack("<%dH" % max(species, default=0),
+                          b.read_range(profile.symbol("sSpeciesToNationalPokedexNum"), 2 * max(species, default=0)))
+    numbers = [pokedex.number(table[s - 1] if s else 0) for s in species]
+
+    def label(i: int) -> str:
+        seen = entries[i][1] >> 16 & 1
+        return f"{numbers[i]} {profile.species_rom_names.get(species[i], '?') if seen else DEX_UNSEEN}"
+
+    first, end, cursor = lst["first"], min(lst["first"] + lst["shown"], len(entries)), lst["cursor"]
+    shown = [label(i) + _dex_caught(entries[i][1]) if first <= i < end else None for i in range(len(entries))]
+    listed = _list_text(shown, cursor, first, lst["shown"])
+    if ready and sig.want_menu:
+        choices = []
+        for i in range(len(entries)):
+            full, name = label(i), profile.species_rom_names.get(species[i], "?")
+            seen = entries[i][1] >> 16 & 1
+            choices.append(Choice(full, _dex_caught(entries[i][1]).strip(), names=(
+                name, f"{name} (caught)", numbers[i], numbers[i][4:]) if seen else ()))
+        named = [c for c in (choices[cursor:cursor + 1] + choices[first:end] + choices) if c.names]
+        _offer(sig, choices, cursor, page=lst["shown"], shown_as=_join("POKéDEX", listed), note=DEX_LIST_CHOOSE,
+               example=named[0].names[0] if named else None)
+    return _join("POKéDEX", listed, DEX_LIST_KEYS), (shown[cursor] if first <= cursor < end else None)
+
+
+def _dex_habitat(sig: _Signals, ptr: int, ready: bool) -> tuple[str, str | None]:
+    """(text, heading) of a habitat's page (Task_DexScreen_CategorySubmenu, state 5; WP7.84, it had no text): its
+    heading, the one to four Pokémon drawn on it, the cursor's marked."""
+    from harness.gen3 import pokedex
+    from harness.gen3.reader import Reader
+    b, profile = sig.bridge, sig.profile
+    heading, species, cursor = pokedex.habitat_page(b, profile, ptr, Reader(b, profile).national_dex())
+    caught = [pokedex.seen_caught(b, profile, pokedex.dex_number(b, profile, s))[1] for s in species]
+    labels = [pokedex.title(b, profile, s) or "?" for s in species]
+    drawn = _choices([label + (" (caught)" if c else "") for label, c in zip(labels, caught)], cursor)
+    if ready:
+        _offer(sig, [Choice(label, "(caught)" if c else "", at=(0, i)) for i, (label, c) in enumerate(zip(labels, caught))],
+               cursor, f"POKéDEX habitat page: {heading}", layout=GRID, note=DEX_HABITAT_KEYS, shown_as=drawn)
+    return _join(f"POKéDEX habitat page: {heading}", drawn, DEX_HABITAT_KEYS), heading
 
 
 def _pokedex(sig: _Signals) -> ModeState:
     """The Pokédex opened from the start menu (CB2_PokedexScreen): its list screens and pages,
-    each a task with a state that reads keys (DEX_INPUT_STATES)."""
+    each a task with a state that reads keys (DEX_INPUT_STATES). ``debug["dex"]`` is which of them is up and what it
+    is about, for the feedback: ("contents", None), ("list", the entry under the cursor), ("habitat", its heading),
+    ("data" or "area", "No. 244 ENTEI")."""
     if sig.has_task("Task_DexScreen_RegisterMonToPokedex"):
         return _dex_register(sig)
     ptr = sig.bridge.read32(sig.a.pokedex_ptr)
@@ -2930,27 +3037,34 @@ def _pokedex(sig: _Signals) -> ModeState:
         return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no screen data")
     state = sig.bridge.read8(ptr + DEX_STATE)
     for task, states in DEX_INPUT_STATES:
-        if sig.has_task(task):
-            ready = state in states and not sig.fade
-            text = None
-            if task == "Task_DexScreen_ShowMonPage" or task == "Task_DexScreen_CategorySubmenu" and state != 5:
-                species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
-                text = "POKéDEX page: %s" % species if species else None
-            elif task != "Task_DexScreen_CategorySubmenu":   # (a habitat's page of icons has no text)
-                lst = _list_menu(sig, all_labels=task == "Task_PokedexScreen" and sig.want_menu)
-                if lst is not None:
-                    # WP2.30: a species' entry holds its flags (index >> 16: 1 seen, 2 caught), and the list draws
-                    # its ball icon for the caught ones (ItemPrintFunc_OrderedListMenu)
-                    labels = [f"{label} (caught)" if task != "Task_PokedexScreen" and index > 0 and index >> 17 & 1
-                              else label for label, index in lst["entries"]]
-                    text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
-                    if task == "Task_PokedexScreen" and ready:
-                        # the table of contents takes choose (WP2.30); its headings (LIST_HEADER) are no entries
-                        real = [(i, label) for i, (label, index) in enumerate(lst["entries"]) if index != LIST_HEADER]
-                        _offer(sig, [label for _i, label in real],
-                               next((n for n, (i, _l) in enumerate(real) if i == lst["cursor"]), None), "POKéDEX")
-            return _state(OTHER, "pokedex", ready, MENU, text if ready else None, sig,
-                          "Pokédex %s state %d" % (task, state))
+        if not sig.has_task(task):
+            continue
+        ready = state in states and not sig.fade and not sig.lagging
+        text = None
+        dex: tuple[str, str | None] | None = None
+        if not ready:
+            pass
+        elif task == "Task_DexScreen_ShowMonPage" or task == "Task_DexScreen_CategorySubmenu" and state != 5:
+            area = state in DEX_AREA_STATES
+            text, name = _dex_page(sig, ptr, area, task == "Task_DexScreen_ShowMonPage")
+            dex = ("area" if area else "data", name)
+        elif task == "Task_DexScreen_CategorySubmenu":
+            text, heading = _dex_habitat(sig, ptr, ready)
+            dex = ("habitat", heading)
+        elif task != "Task_PokedexScreen":
+            text, on = _dex_list(sig, ready)
+            dex = ("list", on)
+        else:
+            lst = _list_menu(sig, all_labels=sig.want_menu)
+            dex = ("contents", None)
+            if lst is not None:
+                labels = [label for label, _index in lst["entries"]]
+                text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+                # the table of contents takes choose (WP2.30); its headings (LIST_HEADER) are no entries
+                real = [(i, label) for i, (label, index) in enumerate(lst["entries"]) if index != LIST_HEADER]
+                _offer(sig, [label for _i, label in real],
+                       next((n for n, (i, _l) in enumerate(real) if i == lst["cursor"]), None), "POKéDEX")
+        return _state(OTHER, "pokedex", ready, MENU, text, sig, "Pokédex %s state %d" % (task, state), dex=dex)
     return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no known task")
 
 
@@ -4141,7 +4255,8 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     ("FIGHT opens the move list with the cursor on GROWL": ``_fight_cursor_line``), messages the
     party menu prints from ROM ("It won't have any effect.", detail ``dialog``, also in battle),
     the evolution scene's messages (detail ``evolution``), the naming screen (title, name so far, the key or button under the
-    cursor) and the Pokédex (its lists, the species on a page).
+    cursor) and the Pokédex (its lists with their numbers, a habitat's page, a species' data page and its AREA page
+    with the places marked on the map: WP7.84, ``harness/gen3/pokedex.py``).
     Item descriptions (WP2.19): the bag (in and out of battle, selling, DEPOSIT ITEM), the Mart's
     buy list and the PC's withdraw list end with the line the box under the list shows for the
     entry under the cursor, "LABEL: description" ("CANCEL: CLOSE BAG", "CANCEL: Quit shopping.",
@@ -4176,7 +4291,7 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     two yes/no boxes on the way out of the boxes. The box screens (WP2.30, ``_poke_storage``): ``pc_box``
     (the box's Pokémon by row and column, the party's column, the hand, the cursor), ``pc_box_menu``,
     ``pc_which_box``, their questions and messages. It is None for the trainer
-    card, a Pokédex habitat page, screens reported as ``unknown``, and on
+    card, screens reported as ``unknown``, and on
     lag frames unless a printer is drawing, and for a trainer walking over after seeing the
     player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
     waits for the trainer's speech instead of ending by the quiet rule).
@@ -4204,10 +4319,10 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
     entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
     list and submenu, the TM Case's list and its USE / GIVE / EXIT box (WP2.20), the Berry Pouch's list and its
-    box (WP2.29). The entries of the bag (all
+    box (WP2.29), the Pokédex's contents (WP2.30), lists and habitats' pages (WP7.84). The entries of the bag (all
     pockets), the buy list, the withdraw list and the TM Case each carry the description the screen shows
     for them (``Choice.about``, WP2.19; a TM's with its move's type, power, accuracy and PP). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
-    the option menu, the summary's move pages, the move reordering, the Pokédex, an item
+    the option menu, the summary's move pages, the move reordering, a species' page in the Pokédex, an item
     being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
     ``text`` is the same.
     """

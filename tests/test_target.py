@@ -212,6 +212,9 @@ class _Reach:
     def way(self, t):
         return Way(self.tiles[t][0][0], t) if t in self.tiles else None
 
+    def edge_way(self, tiles, side):
+        return min((w for w in map(self.way, tiles) if w is not None), key=lambda w: w.steps, default=None)
+
 
 # --- a tile that turned the player back --------------------------------------------------------
 

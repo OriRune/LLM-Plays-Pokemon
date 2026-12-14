@@ -326,6 +326,12 @@ Task_DexScreen_CharacteristicOrder  # state 6 takes keys
 Task_DexScreen_CategorySubmenu  # a habitat page; state 5 takes keys
 Task_DexScreen_ShowMonPage      # a species' page; states 5 and 9 take keys
 CB2_ClosePokedex                # pokedex_screen.c: leaving the Pokédex
+# The Pokédex's pages in full (harness/gen3/pokedex.py, WP7.84)
+gPokedexEntries                 # pokedex.c: struct PokedexEntry[387] by National Dex number (category, height, weight, description)
+gDexCategories                  # pokedex_screen.c: {struct PokedexCategoryPage *page; u8 count}[9], the habitats
+sDexCategoryNamePtrs            # pokedex_screen.c: const u8 *[9], the habitats' names
+Task_ShowAreaMarkers            # pokedex_area_markers.c: runs while an AREA page is up; data: struct SubspriteTable
+sAreaMarkers                    # pokedex_area_markers.c: s8[80][4] by DEX_AREA_*: marker kind, x, y
 CB2_LoadNamingScreen            # naming_screen.c: builds the naming screen
 ChangePokemonNickname_CB        # field_specials.c: after the starter's naming screen
 

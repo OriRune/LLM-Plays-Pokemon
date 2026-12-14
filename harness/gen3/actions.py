@@ -2077,10 +2077,15 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
     starts with it as whole words ("DIGLETT Lv15" for "DIGLETT Lv15 HP 32/32", WP7.66: Luna sent it six times on
     a party list of two Digletts and was told it was no entry), a label that holds it. Several entries that read
     the same (two stacks of one item) are one. YES and NO are only ever whole labels, and one or two letters are
-    never looked for inside one (WP2.30: "NO" picked VENONAT on the PC's box screen)."""
+    never looked for inside one (WP2.30: "NO" picked VENONAT on the PC's box screen). Entries that give their own
+    ``names`` (a Pokédex list, WP7.84) are meant only by one of those or by their whole label or line."""
     n = normal_name(name)
     if not n:
         return "unknown", []
+    if any(c.names is not None for c in choices):
+        found = [i for i, c in enumerate(choices) if c.names
+                 and n in (normal_name(c.label), normal_name(c.line), *map(normal_name, c.names))]
+        return ("found", found[:1]) if found else ("unknown", [])
     labels = [normal_name(c.label) for c in choices]
     lines = [normal_name(c.line) for c in choices]
     if n in ("yes", "no") and n not in labels:
@@ -4936,7 +4941,8 @@ def _entry_index(menu: Menu, target: Choice) -> int | None:
 def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
     """The press that takes the cursor a step toward entry ``at``, leaving out the presses in
     ``tried`` (they did not move it); None when none is left. A COLUMN goes UP or DOWN (the shorter
-    way round when the menu wraps); a GRID goes UP or DOWN to the row, then LEFT or RIGHT."""
+    way round when the menu wraps), by LEFT or RIGHT while the entry is a whole ``page`` away (WP7.84); a GRID
+    goes UP or DOWN to the row, then LEFT or RIGHT."""
     cursor, n = menu.cursor, len(menu.shown)
     if menu.layout == MAP:
         # the Fly map (WP2.28): from the cursor's square to the entry's, rows first, one square a press
@@ -4956,6 +4962,8 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
         down, up = (at - cursor) % n, (cursor - at) % n
         if not menu.wraps:
             order = [Button.DOWN, Button.UP] if at > cursor else [Button.UP, Button.DOWN]
+            if menu.page and abs(at - cursor) >= menu.page:
+                order.insert(0, Button.RIGHT if at > cursor else Button.LEFT)
         else:
             order = [Button.DOWN, Button.UP] if down <= up else [Button.UP, Button.DOWN]
     else:
@@ -4973,6 +4981,8 @@ def _offered(menu: Menu) -> list[str]:
         from harness.gen3.boxes import BOX_TITLE, BUTTONS, IN_PARTY, PARTY_SIZE
         return ["the Pokémon listed on the screen"] + [
             c.label for c in menu.choices if c.at[0] in (BOX_TITLE, BUTTONS) or c.at == (IN_PARTY, PARTY_SIZE)]
+    if any(c.names is not None for c in menu.choices):     # WP7.84: up to 386 entries
+        return ["the Pokémon this list names, by their whole names (----- is one you have not seen)"]
     labels = [normal_name(c.label) for c in menu.choices]
     if len(set(labels)) < len(labels):
         return [c.line for c in menu.choices]
@@ -4990,7 +5000,7 @@ def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
         return "text is on the screen"
     if k in (MENU_KIND, QUESTION) and not ms.idle:
         return "the menu is not ready yet"
-    if ms.detail in ("summary", "trainer_card"):
+    if ms.detail in ("summary", "trainer_card", "pokedex"):     # pokedex: a species' page (WP7.84)
         return "there is nothing to choose on this screen: B goes back"
     if k in (MENU_KIND, QUESTION):
         return "this screen's entries cannot be chosen by name"
@@ -5021,8 +5031,9 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
     """The exit tile a go_to walks to: of ``options`` (``(exits to go, places.Link)``, fewest
     first), among those with the fewest exits to go that have a tile the player can reach, the
     tile whose way (``pathfind.plan_avoiding``, keeping off ``stops`` and ``terrain.soft`` where it
-    can) crosses none of ``stops``, then the one reached in the fewest steps (ties: the first in the
-    order given). An edge tile must be one to stand on, any other exit one to go through. Returns
+    can) crosses none of ``stops``, then an edge tile from which the step over the edge is possible the way the
+    player arrives there (``Terrain.crosses``, WP7.84), then the one reached in the fewest steps (ties: the first in
+    the order given). An edge tile must be one to stand on, any other exit one to go through. Returns
     ``(exits to go, steps, link, tile)``, or None when no tile of any option can be reached (a
     one-way ledge in the way)."""
     best = rank = None
@@ -5039,7 +5050,9 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
             route = pathfind.plan_avoiding(terrain, start, level, tile, stops).route
             if route is None:
                 continue
-            mine = (pathfind.crossed(route, stops) is not None, len(route.steps))
+            at = route.steps[-1].elevation if route.steps else level
+            shut = is_edge(link) and kind == "arrive" and not terrain.crosses(tile, link.direction, at)
+            mine = (pathfind.crossed(route, stops) is not None, shut, len(route.steps))
             if best is None or mine < rank:
                 best, rank = (hops, len(route.steps), link, tile), mine
     return best
@@ -5984,6 +5997,9 @@ def _event_of(r: PressRecord) -> _Seg:
     box = _box_event(r)             # WP2.30
     if box is not None:
         return box
+    dex = _dex_event(r)             # WP7.84
+    if dex is not None:
+        return dex
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
@@ -6309,6 +6325,40 @@ def _berry_pouch_event(r: PressRecord) -> _Seg | None:
     if mb.detail == "party_menu" and ma.detail == "trade" and btn == Button.A and lb:
         return _Seg("open", f"chose {_short_label(lb)}: the trade started", button=btn)     # an in-game trade
     return None
+
+
+def _dex_event(r: PressRecord) -> _Seg | None:
+    """Which of the Pokédex's screens a press brought up (``ModeState.debug["dex"]``, WP7.84): the data page and the
+    AREA page of a species had read the same, so A and B between them were told as "Nothing changed", and a list or a
+    habitat that opened as a cursor move. None for a press that stayed on one screen, which the menu rows tell."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    if ma.detail != "pokedex" or mb.mode != ma.mode:
+        return None
+    b, a = mb.debug.get("dex"), ma.debug.get("dex")
+    if mb.detail != "pokedex":
+        return _Seg("open", "the Pokédex opened", button=btn) if a == ("contents", None) else None
+    if b is None or a is None or b == a or (b[0] == a[0] and a[0] in ("contents", "list")):
+        return None
+    screen, name = a
+    if name is None and screen != "contents":
+        return None
+    label = cursor_label(ma.text)
+    cursor = f", cursor on {label}" if label else ""
+    if screen == "area":
+        phrase = f"the AREA page of {name} is shown now"
+    elif screen == "data":
+        if b[0] == "area":
+            phrase = f"went back to the data page of {name}"
+        else:
+            phrase = f"the data page of {name} " + ("is shown now" if b[0] == "data" else "opened")
+    elif screen == "habitat":
+        phrase = {"contents": f"the habitat page opened: {name}", "habitat": f"the page shown is now {name}"}.get(
+            b[0], f"went back to the habitat page: {name}" if b[0] != "list" else f"its habitat page opened: {name}") + cursor
+    elif screen == "list":
+        phrase = ("the Pokémon list opened" if b[0] == "contents" else "went back to the Pokémon list") + cursor
+    else:
+        phrase = f"went back to the table of contents{cursor}"
+    return _Seg("open", phrase, button=btn)
 
 
 def _no_quantity(label: str) -> str:

@@ -4770,9 +4770,10 @@ class _Finder:
             best = None
             goal = {o.key} if part < 0 else {(o.key, part)}
             for _, link in guide.toward(here, goal):
-                found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
                 if link.kind == K_EDGE:
-                    found = [w for w in found if w.press is None and w.stand in link.tiles]
+                    found = [w for w in (self.ways.edge_way(link.tiles, link.direction),) if w is not None]
+                else:
+                    found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
                 for w in found:
                     if self.clear(w.stand, w.steps) and (best is None or w.steps < best[1].steps):
                         best = (link, w)
@@ -5579,9 +5580,9 @@ def _group_way(g: _Group, ways: Distances) -> Way | None:
     """The shortest of the planner's walks to the tiles of an exit group (onto an edge tile,
     through a door, stairs or mat). For an edge only a walk that stands on the edge tile counts
     (one with someone standing there would stop beside it, which crosses nothing)."""
-    found = [w for w in (ways.way(t) for t in g.tiles) if w is not None]
     if g.kind == K_EDGE:
-        found = [w for w in found if w.press is None and w.stand in g.tiles]
+        return ways.edge_way(g.tiles, g.direction)          # WP7.84: a tile with ground past it first
+    found = [w for w in (ways.way(t) for t in g.tiles) if w is not None]
     return min(found, key=lambda w: w.steps) if found else None
 
 

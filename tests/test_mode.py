@@ -37,7 +37,7 @@ import pytest
 from harness.core.interfaces import Button
 from harness.gen3 import text as gtext
 from harness.gen3.actions import cursor_label
-from harness.gen3.mode import DETAILS, NAMING_LABELS, PARTY_MENU_KEYS, read_mode, visible_box_text
+from harness.gen3.mode import DETAILS, DEX_LIST_KEYS, NAMING_LABELS, PARTY_MENU_KEYS, read_mode, visible_box_text
 from harness.gen3.profiles import FIRERED_US_V10 as PROFILE
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -732,10 +732,22 @@ WP24B_STOPS = {
         ("pokedex", "menu", "POKéDEX\n  POKéMON LIST\n> NUMERICAL MODE\n  POKéMON HABITATS\n  Grassland POKéMON\n"
                             "  Forest POKéMON\n  Water's-edge POKéMON\n  Sea POKéMON\n  Cave POKéMON\n"
                             "  Mountain POKéMON\n(more below)"),
-        ("pokedex", "menu", "POKéDEX page: RATTATA"),
-        ("pokedex", "menu", "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n"
-                            "  -----\n  -----\n(more below)"),
-        ("pokedex", "menu", "POKéDEX page: CHARMANDER"),
+        # WP7.84: each entry's number, the habitat's page, and the data page and the AREA page apart
+        ("pokedex", "menu", "POKéDEX habitat page: Grassland POKéMON, PAGE 1/1\n> No. 019 RATTATA\n"
+                            "LEFT and RIGHT pick, and at the ends turn the page (past the first or the last page the "
+                            "habitat closes). A: CHECK. B: CANCEL."),
+        ("pokedex", "menu", "POKéDEX data page: No. 019 RATTATA\n??????????? POKéMON\nHT ??'??\"\nWT ????.? lbs.\n"
+                            "START: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to the habitat's page)."),
+        ("pokedex", "menu", "POKéDEX AREA page: No. 019 RATTATA\nMarked on the map: POKéMON MANSION, ROUTE 1, ROUTE 2, "
+                            "ROUTE 4, ROUTE 9, ROUTE 16, ROUTE 17, ROUTE 18, ROUTE 22\n"
+                            "START: CRY. A: CANCEL (back to the habitat's page). B: PREVIOUS DATA (the data page)."),
+        ("pokedex", "menu", "POKéDEX\n  No. 001 -----\n  No. 002 -----\n  No. 003 -----\n> No. 004 CHARMANDER (caught)\n"
+                            "  No. 005 -----\n  No. 006 -----\n  No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n"
+                            "(more below)\n" + DEX_LIST_KEYS),
+        ("pokedex", "menu", "POKéDEX data page: No. 004 CHARMANDER\nLIZARD POKéMON\nHT 2'00\"\nWT 18.7 lbs.\n"
+                            "From the time it is born, a flame burns\nat the tip of its tail. Its life would end\n"
+                            "if the flame were to go out.\nSTART: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to "
+                            "the list). UP and DOWN turn to the Pokémon seen before and after it."),
     ],
     "starter_nickname": [
         ("naming_screen", "menu", "CHARMANDER's nickname?\nName so far: (empty) (0 of 10 letters)\nKeyboard: UPPER\n"
@@ -761,7 +773,9 @@ WP24B_STOPS = {
         ("summary", "menu", "CHARMANDER Lv8\nPOKéMON SKILLS\nHP 26/26, ATTACK 13, DEFENSE 10, SP. ATK 15, SP. DEF 14, SPEED 17\n"
          "LEFT and RIGHT turn the page. B goes back."),
         ("bag_submenu", "menu", "POKé BALL is selected.\n> USE\n  CANCEL"),
-        ("pokedex", "advance_text", "POKéDEX page: PIDGEY (new entry)"),
+        ("pokedex", "advance_text", "POKéDEX data page: No. 016 PIDGEY (new entry)\nTINY POKéMON\nHT 1'00\"\n"
+                                     "WT 4.0 lbs.\nDoes not like to fight. It hides in\ntall grass and so on, "
+                                     "foraging for food\nsuch as small bugs.\nA: NEXT."),
         ("battle_yes_no", "menu", "Give a nickname to the\ncaptured PIDGEY?\n> YES\n  NO"),
         ("naming_screen", "menu", "PIDGEY's nickname?\nName so far: B (1 of 10 letters)\nKeyboard: UPPER\n"
                                   "  A    B    C    D    E    F    space    .        page button (to lower)\n"

@@ -196,10 +196,12 @@ def test_pokedex_contents_take_choose_and_lists_show_the_caught_mark(bridge):
     g.act("START", "@POKéDEX")
     assert g.text.startswith("POKéDEX\nNUMERICAL MODE\nGrassland POKéMON\n") and "\nCLOSE POKéDEX\n" in g.text
     assert "POKéMON LIST" not in g.text                            # a heading is no entry
-    assert g.act("@NUMERICAL MODE") == "Chose NUMERICAL MODE: cursor is now on BULBASAUR (caught)."
-    assert g.text.startswith("POKéDEX\n> BULBASAUR (caught)\n  IVYSAUR (caught)\n  VENUSAUR (caught)\n  CHARMANDER\n")
+    assert g.act("@NUMERICAL MODE") == "Chose NUMERICAL MODE: the Pokémon list opened."     # WP7.84
+    assert g.text.startswith("POKéDEX\n> No. 001 BULBASAUR (caught)\n  No. 002 IVYSAUR (caught)\n  No. 003 VENUSAUR (caught)\n"
+                             "  No. 004 CHARMANDER\n")
     g.act("B")
-    assert g.act("@A TO Z MODE") == "Chose A TO Z MODE: cursor is now on ABRA (caught)."
+    assert g.act("@A TO Z MODE") == "Chose A TO Z MODE: the Pokémon list opened."
+    assert g.text.startswith("POKéDEX\n> No. 063 ABRA (caught)\n")
     g.act("B")
     assert g.act("@CLOSE POKéDEX") == "Chose CLOSE POKéDEX: went back to the start menu."
 

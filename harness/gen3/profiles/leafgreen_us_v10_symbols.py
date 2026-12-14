@@ -305,6 +305,11 @@ SYMBOLS = {
     "Task_DexScreen_CategorySubmenu":                             (0x08103AA0, 0x76C),  # l
     "Task_DexScreen_ShowMonPage":                                 (0x081042C4, 0x378),  # l
     "CB2_ClosePokedex":                                           (0x08102830, 0x24),  # g
+    "gPokedexEntries":                                            (0x0844E270, 0x366C),  # g
+    "gDexCategories":                                             (0x0845266C, 0x48),  # g
+    "sDexCategoryNamePtrs":                                       (0x08451D64, 0x24),  # l
+    "Task_ShowAreaMarkers":                                       (0x081341D8, 0x30),  # l
+    "sAreaMarkers":                                               (0x08462FA0, 0x140),  # l
     "CB2_LoadNamingScreen":                                       (0x0809D9B4, 0xA4),  # l
     "ChangePokemonNickname_CB":                                   (0x080CC118, 0x2C),  # l
     "gMapConnectionFlags":                                        (0x02036E24, 0x4),  # l
