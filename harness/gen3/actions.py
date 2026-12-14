@@ -631,7 +631,8 @@ Route 13 at (23,14), whose only open neighbour is (23,13). On foot ``_turn`` hol
 ``TURN_HOLD_FRAMES`` frames, which only turns the player: "turned down, without a step". Facing that way already,
 nothing is pressed (the same tap would take a step) and the items after it run. On the bicycle, while surfing and off
 the field nothing is pressed, the feedback says so ("did not turn down: a turn is only made on foot, so get off
-the bicycle first (nothing was pressed)") and the act ends with ``turn_failed``, also when it was the last item. A wild battle or a sign a turn opens is told and
+the bicycle first (nothing was pressed)") and the act ends with ``turn_failed``, also when it was the last item. So is a turn toward a door right ahead, or on an
+exit mat toward the way out: the game takes the player through on the first frame of the press. A wild battle or a sign a turn opens is told and
 stops the act as after any press. ``executed`` lists the ``Turn`` once; ``details['turns']`` how each ended. The
 exploration memory is not told of the press (a turn toward a door does not try it).
 
@@ -987,7 +988,7 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, ICE, THIN_ICE, CRACKED_ICE, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
-                                  on_tile_words, strength_on, read_tilemap, _person_words, no_surf_ahead, FieldGrid,
+                                  on_tile_words, strength_on, read_tilemap, predict_step, _person_words, no_surf_ahead, FieldGrid,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -1965,7 +1966,7 @@ class TurnRun:
 
     run: int                     # index of the requested item
     direction: Button
-    ended: str = ""              # turned, already, not_free, bicycle, cycling_road, surfing, moved or stopped
+    ended: str = ""              # turned, already, not_free, bicycle, cycling_road, surfing, door, mat, moved or stopped
     record: PressRecord | None = None
 
     def to_json(self) -> dict[str, Any]:
@@ -2551,6 +2552,11 @@ class Executor:
         if before.snapshot.facing == _DIR_WORD[button]:
             t.ended = "already"          # a tap the way the player faces takes a step
             return before, cleared, None
+        tm = read_tilemap(self.bridge, self.profile, ms)
+        if tm is not None and predict_step(tm, _DIR_WORD[button]) == "warp" and (
+                tm.under == PRESS_WARP or tm.at(tm.player[0], tm.player[1] - 1) == DOOR):
+            t.ended = "mat" if tm.under == PRESS_WARP else "door"       # the game takes even a tap that way through
+            return before, cleared, TURN_FAILED
         boxes, structure = log.boxes, self._sig.structure()
         self._before_press(ms, button, auto=False)
         self._hold_for = TURN_HOLD_FRAMES[way]
@@ -7441,6 +7447,8 @@ _TURN_REFUSED = {
     "cycling_road": "a turn is only made on foot, and you are on the bicycle",
     "surfing": "a turn is only made on foot, and you are surfing",
     "not_free": "you are not free to move",
+    "door": "the door is right there, and any press toward it takes you through it",
+    "mat": "you are standing on the way out, and any press that way takes you through it",
 }
 
 
@@ -7451,8 +7459,14 @@ def _turn_events(t: TurnRun) -> list[_Seg]:
         return [_Seg("turned", f"turned {way}, without a step")]
     if t.ended == "already":
         return [_Seg("turned", f"you face {way} already, so nothing was pressed")]
-    if t.record is not None:
-        return _events(t.record)
+    if t.record is not None:         # it moved after all, or a battle or a sign's text came up
+        events = _events(t.record)
+        first = events[0] if events else None
+        if first is not None and first.kind not in ("move", "blocked") and not first.phrase.startswith("turned "):
+            events.insert(0, _Seg("turned", f"turned {way}"))
+        elif first is not None:
+            events[0] = _replace(first, kind="turned") if first.kind not in ("move", "blocked") else first
+        return events
     return [_Seg("turned", f"did not turn {way}: {_TURN_REFUSED[t.ended]} (nothing was pressed)")]
 
 

@@ -109,6 +109,25 @@ def test_a_turn_on_cycling_road_does_not_ask_to_get_off(play):
     assert "Did not turn left: a turn is only made on foot, and you are on the bicycle (nothing was pressed)." == result.feedback
 
 
+@pytest.mark.rom
+def test_a_turn_toward_a_door_is_refused_and_one_toward_a_sign_reads_it(bridge):
+    from harness.gen3.adapter import Gen3Adapter
+    adapter = Gen3Adapter(bridge, map_style="rays", menu_choice=True)
+    adapter.resume(FIX.parent / "signs" / "e4b_turn150.state")        # Pallet Town (6,8), a door above, facing right
+    adapter.observe()
+    result, observation = _act(adapter, {"turn": "UP"})
+    assert result.stop_event == "turn_failed" and "Position: x=6, y=8, facing right" in observation.facts_text
+    assert result.feedback == ("Did not turn up: the door is right there, and any press toward it takes you through it "
+                               "(nothing was pressed).")
+    _act(adapter, {"button": "UP"})
+    result, _ = _act(adapter, {"turn": "LEFT"}, {"turn": "DOWN"})
+    assert "Turned left, without a step, then did not turn down: you are standing on the way out" in result.feedback
+    _act(adapter, {"button": "DOWN"})
+    _act(adapter, {"walk_to": [4, 8]})
+    result, _ = _act(adapter, {"turn": "UP"}, {"turn": "DOWN"})
+    assert result.feedback.startswith("Turned up, then walked into the sign at (4,7) and read it, without moving.")
+
+
 # ---- 94, 95: water no one can Surf on, ground nothing leads to -------------------------------------------------------
 
 @pytest.mark.rom
