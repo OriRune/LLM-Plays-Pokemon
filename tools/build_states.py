@@ -619,11 +619,11 @@ STAGES = [stage_boot, stage_options, stage_leave_house, stage_town_sign, stage_m
 
 # --- outputs -----------------------------------------------------------------------
 
-def after_digests(saved: list[Saved], out: Path):
+def after_digests(saved: list[Saved], out: Path, rom: Path | None = None):
     """Load each state in a fresh bridge, check its memory matches what was saved,
-    and record the frame after AFTER_FRAMES idle frames."""
+    and record the frame after AFTER_FRAMES idle frames. ``rom``: another game file than ROM."""
     from harness.emu.bridge import MgbaBridge
-    b = MgbaBridge(ROM)
+    b = MgbaBridge(rom or ROM)
     for s in saved:
         b.load_state(out / f"{s.name}.state")
         if ram_digest(b) != s.ram_sha256 or frame_digest(b) != s.frame_sha256:
