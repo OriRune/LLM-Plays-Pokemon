@@ -292,6 +292,10 @@ class ProgressRecord:
             if o.standing is not None:
                 o.standing.wiped = True
 
+    def failed(self, error: Exception) -> None:
+        """A reading or a push this record could not take: kept for the turn log (``act_details.progress.errors``)."""
+        self._log.setdefault("errors", []).append(f"{type(error).__name__}: {error}"[:200])
+
     def take_log(self) -> dict[str, list] | None:
         """What was recorded since the last call (pushes ``[boulder, x, y, x, y]``, openings, losses), for the turn log."""
         out, self._log = self._log, {}

@@ -563,8 +563,8 @@ class Gen3Adapter:
         try:
             self.progress.see(key, facts.location, (s.x, s.y), ground, self.events.acts, self._flags.var,
                               party_wiped(facts.data))
-        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
-            pass
+        except Exception as e:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            self.progress.failed(e)
 
     def _on_push(self, push, boulder: int) -> None:
         """A boulder the last press pushed (``Executor.on_push``), for the progress record (WP8.60)."""
@@ -580,8 +580,8 @@ class Gen3Adapter:
                 events = coord_events_at(self.bridge, header_of(self.bridge, self.profile, key), tile)
                 return events[0][0] if events else None
             self.progress.pushed(boulder, push.start, push.to, home, self.events.acts, switch_var, push.fell)
-        except Exception:  # noqa: BLE001
-            pass
+        except Exception as e:  # noqa: BLE001
+            self.progress.failed(e)
 
     @staticmethod
     def _learned_reading(facts: Facts):
