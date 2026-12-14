@@ -188,6 +188,18 @@ def test_the_itemfinder_says_its_dings_and_where_its_arrow_points(play, tile, di
         assert f"The Itemfinder dinged {dings} times, each time with an arrow pointing {way}" in result.feedback
 
 
+@pytest.mark.rom
+def test_on_the_items_own_tile_the_arrow_turns_with_the_player(play):
+    """Item 113: at (23,14) itself the arrow only follows the player's facing (Terra T26250)."""
+    adapter, _ = play("hidden_24087")
+    _act(adapter, *OFF_BICYCLE, {"choose": "WALK"})
+    _act(adapter, {"walk_to": [23, 14]})
+    for way, compass in (("up", "north"), ("left", "west")):
+        _act(adapter, {"turn": way.upper()})
+        result, _ = _act(adapter, *ITEMFINDER)
+        assert f"dinged 4 times, each time with an arrow pointing {way} ({compass}), the way you are facing." in result.feedback
+
+
 # ---- 99: two battles in one settle -----------------------------------------------------------------------------------
 
 @pytest.mark.rom

@@ -9,7 +9,7 @@ import pytest
 
 from harness.core.interfaces import WalkAround
 from harness.core.reply import _parse_item
-from harness.gen3.explore import MapMemory, tied_place
+from harness.gen3.explore import MapMemory, _unread_sign_lines, tied_place
 
 FIX = Path(__file__).parent / "fixtures" / "wp783b"
 GOAL = ("Reach Victory Road - 2F (west part) by pushing the 1F boulder onto the floor switch at (20,16) on "
@@ -57,6 +57,16 @@ def test_a_walk_that_ends_facing_a_boulder_only_turns(adapter):
 
 
 @pytest.mark.rom
+def test_a_direction_after_a_choose_waits_for_the_text(adapter):
+    """Item 112: the DOWN of T53060 was spent on "VENUSAUR used STRENGTH!" and the walk after it ran."""
+    _act(adapter, {"walk_to": [7, 18]}, {"button": "A"})
+    said = _act(adapter, {"choose": "YES"}, {"button": "UP", "count": 1})
+    assert said.startswith("Answered YES, then the text was advanced for you (2 boxes), then pushed the boulder from (7,18) "
+                           "to (7,17)"), said
+    assert "did nothing" not in said
+
+
+@pytest.mark.rom
 def test_the_place_named_after_a_coordinate_is_the_goals(adapter):
     assert adapter.place_of(GOAL) == "Victory Road - 1F"
     note = adapter.spot_of(GOAL, about="Viridian City", written="Viridian City", reach=True)
@@ -85,3 +95,13 @@ def test_tied_place():
     assert name("Navigate to the ladder at (5,10) to reach the exit to Route 4") is None
     assert name("In Route 4, go to (5,10)") is None
     assert name("From (5,10) in Route 4 to (3,3) in Viridian City") is None
+
+
+def test_the_signs_not_read_yet_are_named_where_they_stand():
+    """Item 117: Terra went to Pewter City three times for "2 signs not read" and was never told which (T27531)."""
+    m = MapMemory("3.2", "Pewter City", 48, 40)
+    m.sign_tiles = {(15, 25): 0, (16, 25): 0, (11, 16): 1234, (31, 25): 99}
+    m.signs = {(31, 25): "PEWTER CITY A Stone Gray City"}
+    assert _unread_sign_lines(m, 30, 20) == ["Signs seen here and not read yet, nearest first: (15..16,25); (11,16)."]
+    m.signs.update({(15, 25): "POKéMON CENTER", (11, 16): "GYM"})
+    assert _unread_sign_lines(m, 30, 20) == []

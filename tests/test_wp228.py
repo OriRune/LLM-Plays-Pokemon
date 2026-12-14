@@ -264,9 +264,13 @@ def test_rom_a_gift_sent_to_the_pc(bridge):
 @pytest.mark.rom
 def test_rom_direction_presses_on_a_waiting_box(bridge):
     a = _adapter(bridge, RUN)
+    # item 112: after a choose the text is paged first, and the presses then move the player (they had been spent on it)
     r = _act(a, Choose("RUN"), Press(Button.LEFT, 2), Press(Button.UP, 2))
-    assert r.feedback.startswith("Chose RUN: battle text appeared, then LEFT x2, UP x2 did nothing, "
-                                 "because a text box was still on the screen.")
+    assert r.feedback.startswith("Chose RUN: battle text appeared, then the text was advanced for you (1 box) and you got "
+                                 "away from the battle, then moved 2 steps left")
+    a = _adapter(bridge, RUN)
+    r = a.act([Choose("RUN"), Press(Button.LEFT, 2), Press(Button.UP, 2)])     # with no auto-advance, as before
+    assert "LEFT x2, UP x2 did nothing, because a text box was still on the screen" in r.feedback
 
 
 @pytest.mark.rom

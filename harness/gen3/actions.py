@@ -207,7 +207,10 @@ walked 17 of 46 steps toward (18,37)" (and "and now a question is waiting" when 
 box count is the texts of ``seen_text`` listed by then, and the end-of-act sentence counts only those
 after it; its presses are in ``details['paged_before']`` (``item``, ``presses``, ``boxes``, ``ended``,
 ``detail``, ``on``), its readings count for the act's changes, the battle Pokémon list's message and the
-way back. Buttons never page: A, B and the rest do what they did before.
+way back. Buttons do not page: A, B and the rest do what they did before. The exception (item 112): a direction
+press after a choose of the same act. In ["YES", DOWN, walk_to, RIGHT x5] at a boulder the DOWN was spent on "VENUSAUR
+used STRENGTH!" and the rest ran as if the player had stepped (LUNA T53060; 16 of 1,171 turns lost presses so); now the
+text is paged and the press then moves the player. Paging that ends anywhere but free in the field ends the act there.
 
 The feedback line gets one more sentence, e.g. "The text was advanced for you (3 boxes);
 along the way the battle ended: you won, and you can move again." (endings: "you can move
@@ -2895,7 +2898,10 @@ class Executor:
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
-            if auto_advance_text and isinstance(button, _PAGED_FOR) and self.last_settle is not None \
+            # item 112: a direction after a choose ("YES", DOWN) can do nothing on plain text either
+            steer = isinstance(button, Button) and button in DIRECTIONS \
+                and any(isinstance(b, Choose) for b, _ in buttons[:index])
+            if auto_advance_text and (isinstance(button, _PAGED_FOR) or steer) and self.last_settle is not None \
                     and auto_stop(before.mode_state, self.last_settle.how, cleared) is None:
                 # The walk, go_to, explore, choose or type would fail only because plain text is up (a won
                 # battle's messages after the move that won it, "Please come again!" after SEE YA!): page
@@ -2914,6 +2920,9 @@ class Executor:
                     # WP8.59: the text led to another place (YES to the Safari Zone's clerk, then a walk_to the
                     # tile (4,1) of the room just left: Terra T17563): as any map change, it ends the act
                     stop, cut_from = MAP_CHANGED, index
+                    break
+                if steer and p.ended != "free":     # it was meant for the field, not for this menu or question
+                    stop, cut_from = MODE_CHANGED, index
                     break
             item_start = before
             if isinstance(button, Turn):
@@ -7928,7 +7937,9 @@ def _travel_sentence(start: Facts, end: Facts) -> str | None:
 
 def _itemfinder_sentences(records: list[PressRecord]) -> list[str]:
     """What the Itemfinder played and drew, as a player sees and hears it (WP7.82): the game's text says only that it
-    responds (Terra used it some 60 times on Route 13 and was never told the arrow). Never what or where the item is."""
+    responds (Terra used it some 60 times on Route 13 and was never told the arrow). Never what or where the item is.
+    An arrow that points the way the player faces says so (item 113): on the item's own tile the game has no direction and
+    draws it that way (``CreateArrowSprite``, DIR_NONE), and Terra, standing there (T26250), read "down" as a place."""
     out = []
     for r in records:
         for w in r.passed:
@@ -7937,7 +7948,8 @@ def _itemfinder_sentences(records: list[PressRecord]) -> list[str]:
                 times = "once" if n == "1" else f"{n} times"
                 out.append(f"The Itemfinder dinged {times}, " + (
                     "with a star over you each time and no arrow." if way == "star"
-                    else f"each time with an arrow pointing {way} ({_COMPASS[way]})."))
+                    else f"each time with an arrow pointing {way} ({_COMPASS[way]})"
+                         + (", the way you are facing." if r.after.snapshot.facing == way else ".")))
     return out
 
 

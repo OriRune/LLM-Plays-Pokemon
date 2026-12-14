@@ -2934,6 +2934,7 @@ class Explorer:
                              undone=lambda to: self.leaves.exit_words(key, to))
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
+        lines += _unread_sign_lines(m, x, y, sw, say)
         unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in _gone_over(m)
                   and s not in self.blank_sides(m)]
         if unseen:
@@ -5777,6 +5778,27 @@ def _sign_lines(m: MapMemory, px: int, py: int) -> list[str]:
     shown = [f'{_tiles_label(m.sign_group(t))} "{text}"' for t, text in signs[:MAX_SIGNS]]
     more = f"; and {len(signs) - MAX_SIGNS} more further away" if len(signs) > MAX_SIGNS else ""
     return ["Signs read here, nearest first: " + "; ".join(shown) + more + "."]
+
+
+def _unread_sign_lines(m: MapMemory, px: int, py: int, sw: "_StopWays | None" = None,
+                       say: "_StopSay | None" = None) -> list[str]:
+    """The signs of this place seen and not read, with their tiles (item 117): another place's line counts them ("in
+    Pewter City (through 19 exits): 2 signs not read"), and in the town nothing named them once they were off the
+    screen, so Terra went there three times, looked along the edges and left with "no unread signs listed" (T27531)."""
+    unread = sorted(m.unread_signs(), key=lambda t: (abs(t[0] - px) + abs(t[1] - py), t[1], t[0]))
+    if not unread:
+        return []
+    shown = []
+    for t in unread[:MAX_SIGNS]:
+        label = _tiles_label(m.sign_group(t))
+        if sw is not None:
+            way, stop = sw.find(lambda d: d.way(t))  # noqa: B023 (called at once)
+            mark = say(stop) if stop is not None else _way_mark(way, abs(t[0] - px) + abs(t[1] - py))
+            if mark:
+                label += f", {mark}"
+        shown.append(label)
+    more = f"; and {len(unread) - MAX_SIGNS} more further away" if len(unread) > MAX_SIGNS else ""
+    return ["Signs seen here and not read yet, nearest first: " + "; ".join(shown) + more + "."]
 
 
 # --- novelty ------------------------------------------------------------------------
