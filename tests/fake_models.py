@@ -128,7 +128,7 @@ class FakeModels:
             if self.kind == "lmstudio" and path == "/api/v0/models":
                 return 200, {"data": [{"id": m["name"], "type": "embeddings" if not m["chat"] else "vlm" if m["vision"] else "llm",
                                        "loaded_context_length": m["room"]} for m in rows]}
-            if path.endswith("/models") and (self.kind == "openrouter") == path.startswith("/api/v1"):
+            if path == ("/api/v1/models" if self.kind == "openrouter" else "/v1/models"):
                 return 200, {"data": [self._row(m) for m in rows]}
             if self.kind == "openrouter" and path == "/api/v1/credits":
                 if key != self.key:

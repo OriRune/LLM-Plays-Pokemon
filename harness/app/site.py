@@ -17,12 +17,13 @@ import sys
 import threading
 import time
 import urllib.error
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from harness.app import finder, gamefile, gameconfig, starting_points
 from harness.app.gameconfig import STARTS, Player
+from harness.app.games import Game, Games, write_record
 from harness.app.keys import KeyStore
 from harness.app.levels import DEFAULT, GETS, LEVELS, RANK, STEPS as ROAD_STEPS
 from harness.core.config import ConfigError
@@ -35,6 +36,7 @@ BUDGET = 1_000_000
 """Turns a game may take: it ends when the person stops it."""
 LIMITS = (1.0, 2.0, 5.0, 10.0, 0.0)
 DEFAULT_LIMIT = 1.0
+MOST_OTHERS = 5
 MODELS_KEPT_S = 24 * 3600
 ONLINE_ROOM = 32_768
 TURN_IN, TURN_OUT = 5000, 200
@@ -111,6 +113,10 @@ class Job:
         return {"state": self.state, "seconds": round(time.monotonic() - self.started), **self.progress}
 
 
+def _money(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1000
+
+
 # --------------------------------------------------------------------------------------------------- the site
 
 
@@ -140,6 +146,7 @@ class AppSite:
         self.points: Job | None = None
         self.practice: Job | None = None
         self.launch: str | None = None
+        self.games = Games(self.runs, self.configs)
         self.launcher = Launcher(repo_root=REPO_ROOT, configs_dir=self.configs, runs_dir=self.runs,
                                  saves_dir=self.data / "saves", python=python, environ=self.keys.environ(self.base_environ),
                                  say=self.say)
@@ -239,10 +246,34 @@ class AppSite:
     # ------------------------------------------------------------------ the AI
 
     def look(self) -> list[dict[str, Any]]:
-        found = finder.look(self.places)
+        found = finder.look([*self.places, *((root, finder.OTHER) for root in self._others())])
         with self.lock:
             self.found = {f.id: f for f in found}
         return [self._found_public(f) for f in found]
+
+    def _others(self) -> list[str]:
+        """The addresses the person gave, still checked: only this computer's."""
+        out = []
+        for text in self.kept.get("others") or []:
+            try:
+                out.append(finder.address(text))
+            except finder.AddressError:
+                pass
+        return out
+
+    def add_address(self, typed: Any) -> list[dict[str, Any]]:
+        """A model program that is not on one of the usual places; kept when it answers with models."""
+        try:
+            root = finder.address(typed)
+        except finder.AddressError as exc:
+            raise AppError("This address does not work", str(exc), 400) from None
+        mine = next((name for port, name in self.places if root.endswith(f":{port}")), None)
+        if not finder.look_at(root, mine or finder.OTHER):
+            raise AppError("We found no model there", "Is the program open, with a model loaded? Many programs also need their "
+                           "server switched on; that is where they show this address.")
+        if mine is None:
+            self._keep(others=[*(r for r in self._others() if r != root), root][-MOST_OTHERS:])
+        return self.look()
 
     @staticmethod
     def _found_public(f: finder.Found) -> dict[str, Any]:
@@ -398,35 +429,121 @@ class AppSite:
             raise AppError("First choose an AI and try it out")
         if player.way == "online" and not self.keys.read():
             raise AppError("First give us your OpenRouter key")
-        if self.playing()["going"]:
-            raise AppError("A game is going on already", "One game at a time. Watch it, and save and stop it there before you "
-                           "start a new one.")
+        self._one_at_a_time()
         level, start = str(body.get("level") or DEFAULT), str(body.get("start") or "beginning")
         limit = body.get("limit", DEFAULT_LIMIT)
-        if level not in RANK or start not in STARTS or isinstance(limit, bool) or not isinstance(limit, (int, float)) \
-                or not 0 <= limit <= 1000:
+        if start not in STARTS or not _money(limit):
+            raise AppError("Something on the page was not filled in", "Load the page again.", 400)
+        character = body.get("character") is True
+        path = self._config(player, level, start, character, float(limit), result.get("cost_a_turn"))
+        self._keep(level=level, start=start, character=character, limit=float(limit))
+        self._launch(path, lambda: self.launcher.start({"config": path.name, "budget": BUDGET}), player)
+        return {}
+
+    def _one_at_a_time(self) -> None:
+        if self.playing()["going"]:
+            raise AppError("A game is going on already", "One game at a time. Watch it, and save and stop it there before you "
+                           "start another one.")
+
+    def _config(self, player: Player, level: str, start: str, character: bool, limit: float, cost_a_turn: Any) -> Path:
+        """The config of a game as chosen, checked and written."""
+        if level not in RANK:
             raise AppError("Something on the page was not filled in", "Load the page again.", 400)
         if level == "own" and not player.pictures:
             raise AppError("This AI cannot see the picture", "On its own it would get nothing at all. Choose more help.")
         try:
-            config = gameconfig.build(level, player, rom=Path(game.path), states=self.states, runs=self.runs,
-                                      saves=self.data / "saves", start=start, character=body.get("character") is True,
-                                      limit=float(limit))
+            config = gameconfig.build(level, player, rom=Path(self.game().path), states=self.states, runs=self.runs,
+                                      saves=self.data / "saves", start=start, character=character, limit=limit)
         except ConfigError as exc:
             self.say(f"app: the game's config does not load: {exc}")
             raise AppError("These choices do not go together", "Try another help level.") from None
-        self._keep(level=level, start=start, character=body.get("character") is True, limit=float(limit))
         path = gameconfig.write(config, self.configs)
+        write_record(path, player, level=level, start=start, character=character and level == "full",
+                     cost_a_turn=cost_a_turn if _money(cost_a_turn) else None)
+        return path
+
+    def _launch(self, made: Path | None, start: Callable[[], dict[str, Any]], player: Player) -> None:
+        """Start the run; ``made`` is the config written for it, taken away again when it cannot start."""
         try:
-            launch = self.launcher.start({"config": path.name, "budget": BUDGET})
+            self.launch = start()["id"]
         except LaunchError as exc:
-            path.unlink(missing_ok=True)
+            if made is not None:
+                made.unlink(missing_ok=True)
+                made.with_suffix(".json").unlink(missing_ok=True)
             self.say(f"app: not started: {exc}")
             if exc.status == 409 and player.way == "here":
                 raise AppError("Another game is already using this AI", "Watch that one, or stop it before you start a new "
                                "game.") from None
             raise AppError("The game could not be started", "Try again. If it keeps happening, try another AI.") from None
-        self.launch = launch["id"]
+
+    # ------------------------------------------------------------------ my games
+
+    def list_games(self) -> list[dict[str, Any]]:
+        live = {Path(r["run"]).name for r in self.launcher.live_runs() if r["how"] != "log moving, no --serve"}
+        return [self.games.public(g, g.tip.name in live) for g in self.games.all()]
+
+    def _ready_to_answer(self, player: Player) -> None:
+        """The AI of a saved game is there; else say what to open."""
+        if player.way == "online":
+            if not self.keys.read():
+                raise AppError("Your OpenRouter key is not here any more", "Give it again under “New game”, “Your AI”.")
+            if not any(m["id"] == player.model for m in self.online_models()) \
+                    and not any(m["id"] == player.model for m in self.online_models(again=True)):
+                raise AppError(f"OpenRouter does not offer {player.name} any more", "Continue with a different AI.")
+            return
+        program = player.program or "the program it ran in"
+        root = player.base_url.removesuffix("/v1")
+        found = finder.look_at(root, next((name for p, name in self.places if root.endswith(f":{p}")), program))
+        if any(f.model == player.model for f in found):
+            return
+        if found:
+            raise AppError(f"{player.name} is not there", f"{found[0].program} is running, but with other models. Load "
+                           f"{player.name} in it, then try again. Or continue with a different AI.")
+        raise AppError(f"{program[:1].upper()}{program[1:]} is not running", f"Open it and load {player.name}, then try again. Or continue "
+                       "with a different AI.")
+
+    def continue_game(self, body: Mapping[str, Any]) -> dict[str, Any]:
+        """Go on with a game from its newest save. ``other``: with the AI that was tried out last. ``level`` and
+        ``character`` may be given anew; ``more`` is what it may spend from now on (0: no limit)."""
+        rom, game = self.game(), self.games.find(body.get("id"))
+        if rom is None or not rom.ok or not self._points_ready(rom.sha1):
+            raise AppError("First choose your game file", "It is not where it was. Choose it again under “New game”.")
+        if game is None:
+            raise AppError("This game is not there any more", "Load the page again.", 404)
+        self._one_at_a_time()
+        level, character, more = body.get("level"), body.get("character"), body.get("more")
+        if not (level is None or isinstance(level, str)) or not (character is None or isinstance(character, bool)) \
+                or not (more is None or _money(more)):
+            raise AppError("Something on the page was not filled in", "Load the page again.", 400)
+        player, cost = game.player, game.cost_a_turn
+        if body.get("other") is True:
+            ai = self.kept.get("ai") or {}
+            new = self._player()
+            if new is None or not (ai.get("result") or {}).get("ok"):
+                raise AppError("First choose an AI and try it out")
+            player, cost = new, ai["result"].get("cost_a_turn")
+        if player.way == "online" and more is None and (game.limit_reached or body.get("other") is True):
+            raise AppError("How much may it still spend?", "Choose a new limit first.")
+        self._ready_to_answer(player)
+        limit = game.limit if more is None else 0.0 if more == 0 else round(game.spent + float(more), 4)
+        changed = player != game.player or (level or game.level) != game.level \
+            or (character is not None and character != game.character)
+        made = None
+        if changed:
+            made = self._config(player, level or game.level or DEFAULT, game.start,
+                                game.character if character is None else character, limit, cost)
+        else:
+            run = replace(game.config.run, rom_path=rom.path, states_dir=str(self.states), runs_dir=str(self.runs),
+                          saves_dir=str(self.data / "saves"), spend_limit_usd=limit if player.way == "online" else 0.0,
+                          spend_limit_includes_earlier=player.way == "online" and limit > 0,
+                          **({"price_in_per_m": player.price_in, "price_out_per_m": player.price_out}
+                             if player.way == "online" and limit > 0 else {}))
+            if run != game.config.run or game.config_file is None:
+                made = gameconfig.write(replace(game.config, run=run), self.configs)
+                write_record(made, player, level=game.level or DEFAULT, start=game.start, character=game.character, cost_a_turn=cost)
+        name = made.name if made is not None else game.config_file
+        save = str(game.save.state.resolve().relative_to(self.runs.resolve()))
+        self._launch(made, lambda: self.launcher.resume({"checkpoint": save, "config": name, "budget": BUDGET}), player)
         return {}
 
     def playing(self) -> dict[str, Any]:
@@ -476,6 +593,8 @@ class AppSite:
     def get(self, what: str) -> dict[str, Any]:
         if what == "state":
             return self.state()
+        if what == "games":
+            return {"ok": True, "games": self.list_games(), "playing": self.playing()}
         raise KeyError(what)
 
     def post(self, what: str, body: Mapping[str, Any]) -> dict[str, Any]:
@@ -495,6 +614,8 @@ class AppSite:
             return self.state()
         if what == "ai/look":
             return {"ok": True, "found": self.look()}
+        if what == "ai/address":
+            return {"ok": True, "found": self.add_address(body.get("address"))}
         if what == "ai/try":
             self.try_out(body)
             return self.state()
@@ -513,5 +634,8 @@ class AppSite:
             return {"ok": True, "models": self.online_models(body.get("again") is True)}
         if what == "play":
             self.play(body)
+            return self.state()
+        if what == "games/continue":
+            self.continue_game(body)
             return self.state()
         raise KeyError(what)

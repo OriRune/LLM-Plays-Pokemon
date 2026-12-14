@@ -16,6 +16,7 @@ from __future__ import annotations
 import json
 import re
 import urllib.error
+import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
@@ -27,6 +28,9 @@ CREATE_TIMEOUT_S = 120.0
 
 #: (port, the program that usually answers there). LM Studio, Strata or llama.cpp, llama.cpp, Ollama.
 USUAL: tuple[tuple[int, str], ...] = ((1234, "LM Studio"), (8080, "llama.cpp"), (8081, "llama.cpp"), (11434, "Ollama"))
+
+#: What an address a person gave is called until it says what it is.
+OTHER = "another program"
 
 Get = Callable[[str], Any]
 _NO_CHAT = re.compile(r"embed|bge-|rerank|whisper|minilm", re.I)
@@ -52,8 +56,16 @@ class Found:
         return asdict(self)
 
 
+class _Stay(urllib.request.HTTPRedirectHandler):
+    """A program on this computer must not send us on to another address."""
+
+    def redirect_request(self, *args: Any, **kwargs: Any) -> None:
+        return None
+
+
 def get_json(url: str, timeout: float = TIMEOUT_S) -> Any:
-    with urllib.request.urlopen(urllib.request.Request(url, headers={"Accept": "application/json"}), timeout=timeout) as r:
+    asking = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.build_opener(_Stay).open(asking, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8"))
 
 
@@ -122,17 +134,44 @@ def _plain(root: str, get: Get, program: str) -> list[Found] | None:
     return out
 
 
-def look_at(port: int, usual: str, get: Get = get_json) -> list[Found]:
-    """The models of whatever answers on ``port``; an empty list when nothing does."""
-    root = f"http://127.0.0.1:{port}"
-    for ask in ((_ollama,) if usual == "Ollama" else (_lm_studio,) if usual == "LM Studio" else ()):
+class AddressError(ValueError):
+    """The address is not one of this computer; the text is for the person."""
+
+
+def address(text: Any) -> str:
+    """``http://127.0.0.1:5000`` from what a person typed or pasted (``localhost:5000/v1`` ...), else
+    ``AddressError``. Only this computer: what a model is sent must not leave it unnoticed."""
+    typed = str(text).strip() if isinstance(text, str) else ""
+    if not typed:
+        raise AddressError("Type the address first. It looks like 127.0.0.1:5000.")
+    try:
+        parts = urllib.parse.urlsplit(typed if "://" in typed else "http://" + typed)
+        host, port = (parts.hostname or "").lower(), parts.port
+    except ValueError:
+        raise AddressError("This is not an address we can read. It looks like 127.0.0.1:5000.") from None
+    if host not in ("127.0.0.1", "localhost") or parts.username is not None or parts.password is not None:
+        raise AddressError("Here we only talk to programs on this computer, so that nothing from your game goes elsewhere "
+                           "without you knowing. The address has to start with 127.0.0.1. For a model on the "
+                           "internet, choose “Online”.")
+    if parts.scheme != "http":
+        raise AddressError("The address has to start with http:// or with nothing before it, like 127.0.0.1:5000.")
+    if port is None or not port:
+        raise AddressError("The number at the end is missing. The address looks like 127.0.0.1:5000; the program shows its "
+                           "number where its server is switched on.")
+    return f"http://{host}:{port}"
+
+
+def look_at(place: int | str, usual: str, get: Get = get_json) -> list[Found]:
+    """The models of whatever answers on a port of this computer, or at an ``address``; an empty list when nothing does."""
+    root = place if isinstance(place, str) else f"http://127.0.0.1:{place}"
+    for ask in {"Ollama": (_ollama,), "LM Studio": (_lm_studio,), OTHER: (_ollama, _lm_studio)}.get(usual, ()):
         found = ask(root, get)
         if found is not None:
             return found
-    return _plain(root, get, usual if usual not in ("Ollama", "LM Studio") else "Another program") or []
+    return _plain(root, get, usual if usual not in ("Ollama", "LM Studio") else OTHER) or []
 
 
-def look(places: Iterable[tuple[int, str]] = USUAL, get: Get = get_json) -> list[Found]:
+def look(places: Iterable[tuple[int | str, str]] = USUAL, get: Get = get_json) -> list[Found]:
     """Every model found, those on this computer first."""
     places = list(places)
     with ThreadPoolExecutor(max_workers=max(1, len(places))) as pool:

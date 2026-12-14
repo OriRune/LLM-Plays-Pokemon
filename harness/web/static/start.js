@@ -1,4 +1,6 @@
-// The start page (WP8.63): the person's game file, the AI that plays, how much help it gets, Play.
+// The start page (WP8.63): the person's game file, the AI that plays, how much help it gets, Play. And "My games"
+// (WP8.64, /games): what was played so far, to go on with. /start?go_on=GAME is the same AI and help steps for a game
+// that goes on (&same=1: with the AI it has).
 // Everything shown comes from GET /api/app/state; every button is one POST /api/app/... Text from outside (model and
 // file names) only ever becomes a text node.
 "use strict";
@@ -6,9 +8,12 @@
 const token = document.querySelector('meta[name="llmplays-token"]').content;
 const main = document.getElementById("main"), going = document.getElementById("going"), told = document.getElementById("told");
 let S = null;                                   // the server's state
+const onGames = location.pathname === "/games", asked = new URLSearchParams(location.search);
+const goOn = { id: asked.get("go_on"), same: asked.get("same") === "1", game: null };   // the game that goes on, if any
+document.querySelector(`nav a[href="${onGames ? "/games" : "/start"}"]`).setAttribute("aria-current", "page");
 const U = { step: 0, way: "here", found: null, looking: false, pick: null, models: null, model: null, more: false, filter: "",
             browse: null, error: null, busy: "", why: false, newKey: false, wrong: null, level: null, start: null,
-            character: null, limit: null, starting: false };
+            character: null, limit: null, starting: false, games: null, spend: {}, asks: null };
 
 // ------------------------------------------------------------------------------------------------ small things
 
@@ -90,7 +95,7 @@ const errorBox = () => U.error && msg("bad", U.error.title, U.error.text);
 // ------------------------------------------------------------------------------------------------ the steps
 
 const gameReady = () => S.game?.ok && S.points.state === "ready";
-const aiReady = () => gameReady() && !!S.ai?.result?.ok && !busyTrying();
+const aiReady = () => gameReady() && (goOn.game && goOn.same || !!S.ai?.result?.ok && !busyTrying());
 const busyTrying = () => S.practice?.state === "going";
 function goTo(step) {
   U.step = step; U.error = null; U.browse = null; draw();
@@ -100,7 +105,7 @@ function goTo(step) {
 }
 function stepBar() {
   const open = [true, gameReady(), aiReady()], done = [gameReady(), aiReady(), false];
-  return h("ol", { class: "steps" }, ["Your game", "Your AI", "Play"].map((name, i) => h("li", {}, h("button", {
+  return h("ol", { class: "steps" }, ["Your game", "Your AI", goOn.game ? "Go on" : "Play"].map((name, i) => h("li", {}, h("button", {
     type: "button", "data-key": "step" + i, class: done[i] ? "done" : null, "aria-current": U.step === i + 1 ? "step" : null,
     disabled: !open[i], onclick: () => goTo(i + 1) }, (done[i] && U.step !== i + 1 ? "✓ " : "") + name))));
 }
@@ -178,11 +183,20 @@ const look = () => { U.looking = true; return act("look", async () => {
   try { U.found = (await ask("ai/look", {})).found; } finally { U.looking = false; }
   if (!U.found.some(f => f.id === U.pick)) U.pick = U.found.find(f => !f.cloud)?.id ?? null;
 }); };
+const addAddress = address => act("address", async () => {
+  const before = new Set((U.found || []).map(f => f.id));
+  U.found = (await ask("ai/address", { address })).found;
+  U.pick = U.found.find(f => !before.has(f.id))?.id ?? U.pick;
+});
 const loadModels = () => act("models", async () => { U.models = (await ask("online/models", {})).models; U.model = U.model || U.models[0]?.id || null; });
 const tryOut = body => act("try", async () => { S = await ask("ai/try", body); U.again = false; poll(); });
 
 function later() {
-  return h("div", { class: "later" }, ["Get a model for me", "Use a model file I have"].map(t => h("div", {}, h("span", {}, t), tag("Coming later", "quiet"))));
+  const typed = h("input", { type: "text", id: "address", "data-key": "address", autocomplete: "off", spellcheck: "false", placeholder: "127.0.0.1:5000" });
+  return [h("details", {}, h("summary", {}, "My program is not listed"), h("form", { onsubmit: e => { e.preventDefault(); addAddress(typed.value); } },
+      h("label", { for: "address", class: "small" }, "Its address on this computer. The program shows it where you switch its server on."),
+      h("div", { class: "row" }, typed, h("button", { type: "submit", disabled: !!U.busy }, U.busy === "address" ? "Looking…" : "Look there")))),
+    h("div", { class: "later" }, ["Get a model for me", "Use a model file I have"].map(t => h("div", {}, h("span", {}, t), tag("Coming later", "quiet"))))];
 }
 function localBox() {
   if (U.looking || (!U.found && U.busy)) return [h("h2", {}, "Looking for your models…"), h("p", {}, "We ask LM Studio, Ollama, llama.cpp and Strata what they have.")];
@@ -268,7 +282,8 @@ function stepAI() {
   const trying = busyTrying(), result = S.ai?.result && !U.again;
   const way = trying || result ? S.ai.way : U.way;
   const broke = !trying && S.practice?.state === "failed" && !result && !U.again;
-  return [title("Who should play?", "Any AI model can be the player. We try it out first, so you know whether it can."),
+  return [title("Who should play?", goOn.game ? "The new AI takes over where the last one stopped. We try it out first, so you know whether it can play."
+      : "Any AI model can be the player. We try it out first, so you know whether it can."),
     h("div", { class: "two" }, choices("Where the AI runs", [
         { value: "here", name: "On this computer", tags: tag("Free and private"), about: "Uses a model running on your own graphics card.", off: trying },
         { value: "online", name: "Online", tags: tag("Quickest to set up"), about: "Uses a strong model over the internet through your own OpenRouter account. You pay for what it uses.", off: trying },
@@ -277,12 +292,13 @@ function stepAI() {
       h("section", { class: "frame" }, errorBox(),
         broke && msg("bad", "The practice turns broke off", "That is our mistake, not the model’s. Try it once more."),
         trying ? tryingBox() : result ? resultBox() : U.way === "here" ? localBox() : onlineBox(),
-        result && S.ai.result.ok && !trying && h("div", { class: "bar" }, button("Next: get ready to play", () => goTo(3), "go"))))];
+        result && S.ai.result.ok && !trying && h("div", { class: "bar" }, button(goOn.game ? "Next: go on with the game" : "Next: get ready to play", () => goTo(3), "go"))))];
 }
 
 // ------------------------------------------------------------------------------------------ step 3: help and play
 
 function stepPlay() {
+  if (goOn.game) return stepGoOn();
   const c = S.chosen, level = U.level ?? c.level, start = U.start ?? c.start, character = U.character ?? c.character, limit = U.limit ?? c.limit;
   const rank = S.rank[level], online = S.ai.way === "online";
   const set = (k, v) => { U[k] = v; draw(); };
@@ -320,6 +336,86 @@ function turnsFor(v) {
   return `, about ${Math.max(1, Math.round(n / step) * step).toLocaleString("en")} turns`;
 }
 const play = (level, start, character, limit) => act("play", async () => { S = await ask("play", { level, start, character, limit }); U.starting = true; poll(); });
+
+// ------------------------------------------------------------------------------------------ going on with a game
+
+const MORE = [1, 2, 5, 10, 0];                   // dollars it may spend from now on; 0: no limit
+const moreOptions = (chosen, keep) => [keep && h("option", { value: "keep", selected: chosen === "keep" }, keep),
+  MORE.map(v => h("option", { value: v, selected: v === chosen }, v > 0 ? `$${v} more` : "No limit"))];
+const moreOf = e => e.target.value === "keep" ? "keep" : +e.target.value;
+const left = g => g.limit > 0 ? `Keep the limit: $${Math.max(0, g.limit - g.spent).toFixed(2)} left of $${+g.limit.toFixed(2)}` : "No limit, as before";
+
+function goOnWith(body) { return act("play", async () => { S = await ask("games/continue", body); U.starting = true; poll(); }); }
+function stepGoOn() {
+  const g = goOn.game, ai = goOn.same ? g.ai : S.ai, online = ai.way === "online";
+  const level = U.level ?? g.level ?? "full", character = U.character ?? g.character;
+  const keep = goOn.same && !g.limit_reached, more = U.limit ?? (keep ? "keep" : 1);
+  const starting = U.starting || U.busy === "play", less = S.rank[level] < S.rank[g.level ?? "full"];
+  const set = (k, v) => { U[k] = v; draw(); };
+  return [title("Go on with this game", "It goes on from its last save. You can change how much help it gets first."),
+    h("div", { class: "two" }, h("section", { class: "stack" },
+        choices("How much help", S.levels.map(l => ({ value: l.key, name: l.name, tags: l.key === g.level ? tag("As before", "quiet") : null,
+          about: l.key === "own" && !ai.pictures ? "Not for this AI: it cannot see the picture, so nothing would be left." : l.about, off: l.key === "own" && !ai.pictures })), level, v => set("level", v)),
+        less && msg("bad", "It will forget what it wrote down", "Its goals and its memory belong to the help it has now. They do not come back if you choose more help again later.")),
+      h("section", { class: "stack" },
+        h("div", { class: "frame" }, gameHead(g)),
+        h("div", { class: "frame" },
+          h("label", { class: "opt" }, h("input", { type: "checkbox", "data-key": "character", checked: character && level === "full", disabled: level !== "full", onchange: e => set("character", e.target.checked) }),
+            h("span", {}, h("b", {}, "Give it a personality"), h("span", {}, level === "full" ? "It makes up a character for itself and comments as it plays." : "Only with full help: it needs its memory for this."))),
+          online && h("div", { class: "field" }, h("label", { for: "more" }, "How much may it spend from now on?"),
+            h("select", { id: "more", "data-key": "more", onchange: e => set("limit", moreOf(e)) }, moreOptions(more, keep && left(g))),
+            h("p", { class: "small", style: "margin:6px 0 0" }, more === 0 ? "It goes on until you stop it or your credit is used up." : "Then the game saves and stops by itself."))),
+        h("div", { class: "frame" }, errorBox(), !U.error && S.playing.title && !starting && msg("bad", S.playing.title, S.playing.text),
+          h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(ai))),
+          button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, character: character && level === "full", ...(online && more !== "keep" ? { more } : {}) }),
+            "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
+          S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. Watch it and save and stop it there first."),
+          starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];
+}
+
+// ---------------------------------------------------------------------------------------------------- my games
+
+const aiWords = ai => `${ai.name}${ai.way === "online" ? ", online" : ai.cloud ? `, in ${ai.program}’s cloud` : ai.program ? ` in ${ai.program}` : ""}`;
+function since(seconds) {
+  const gone = Date.now() / 1000 - seconds, day = d => new Date(d * 1000).toDateString();
+  if (gone < 90) return "just now";
+  if (gone < 3600) return `${Math.round(gone / 60)} minutes ago`;
+  const clock = new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  if (day(seconds) === day(Date.now() / 1000)) return `today at ${clock}`;
+  if (day(seconds) === day(Date.now() / 1000 - 86400)) return `yesterday at ${clock}`;
+  return new Date(seconds * 1000).toLocaleDateString([], { day: "numeric", month: "long", year: "numeric" });
+}
+const gameHead = g => [g.picture && h("img", { class: "shot", src: g.picture, width: 240, height: 160, alt: `The game’s last picture, in ${g.place}` }),
+  h("h2", {}, g.place), h("p", { style: "margin:0" }, `Turn ${g.turn.toLocaleString("en")}, `,
+    g.badges ? `${g.badges} badge${g.badges === 1 ? "" : "s"}` : `no badge yet (${g.steps[0]} of ${g.steps[1]} steps to the first)`)];
+function gameCard(g) {
+  const asks = U.asks === g.id, starting = U.starting || U.busy === "play", more = U.spend[g.id] ?? 1;
+  return h("article", { class: "frame game", "aria-label": `Game in ${g.place}` }, h("div", {}, gameHead(g)),
+    h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(g.ai)),
+      h("dt", {}, "Help"), h("dd", {}, (g.level_name || "Its own mix") + (g.character ? ", with a personality" : "")),
+      h("dt", {}, "Spent"), h("dd", {}, g.ai.way === "online" ? `${g.spent > 0 ? money(g.spent) : "Nothing"}${g.limit > 0 ? `, limit $${+g.limit.toFixed(2)}` : ""}` : g.ai.cloud ? `Counts toward your ${g.ai.program} account` : "Free"),
+      h("dt", {}, "Last played"), h("dd", {}, g.going ? "now" : since(g.played))),
+    g.going ? h("p", {}, h("b", {}, "It is being played right now.")) : h("p", { class: "small" }, g.why),
+    asks && h("div", { class: "field", style: "margin:0 0 14px" }, h("label", { for: "more-" + g.id }, "How much may it spend from now on?"),
+      h("select", { id: "more-" + g.id, "data-key": "more:" + g.id, onchange: e => { U.spend[g.id] = moreOf(e); draw(); } }, moreOptions(more))),
+    U.error?.game === g.id && msg("bad", U.error.title, U.error.text),
+    h("div", { class: "bar" }, g.going ? h("a", { class: "btn go", href: "/display" }, "Watch it")
+      : [button(starting && U.goes === g.id ? "Starting the game…" : asks ? "Go on" : "Continue", () => {
+            if (g.limit_reached && !asks) { U.asks = g.id; U.error = null; draw(); main.querySelector(`[data-key="${CSS.escape("more:" + g.id)}"]`)?.focus(); return; }
+            U.goes = g.id; goOnWith({ id: g.id, ...(asks ? { more } : {}) }).then(() => { if (U.error) { U.error.game = g.id; draw(); } });
+          }, "go", { disabled: starting || S.playing.going, "data-key": "go:" + g.id }),
+         h("a", { class: "btn", href: `/start?go_on=${encodeURIComponent(g.id)}` }, "Continue with a different AI"),
+         h("a", { class: "link", href: `/start?go_on=${encodeURIComponent(g.id)}&same=1` }, "Change its help first")]));
+}
+function gamesPage() {
+  const stray = U.error && !U.error.game && errorBox();
+  return [title("My games", "Every game is saved as it goes. Pick one up where it stopped."), stray,
+    !U.error && S.playing.title && !U.starting && msg("bad", S.playing.title, S.playing.text),
+    S.playing.going && !U.games.some(g => g.going) && h("div", { class: "frame" }, h("h2", {}, "A game has just started"), h("p", {}, "It shows up here after its first turn. The introduction can take a minute or two."), h("a", { class: "btn go", href: "/display" }, "Watch it")),
+    U.games.length ? h("div", { class: "games" }, U.games.map(gameCard))
+      : !S.playing.going && h("div", { class: "frame" }, h("h2", {}, "No game yet"), h("p", {}, "Games you start show up here."), h("a", { class: "btn go", href: "/start" }, "Start a new game"))];
+}
+const loadGames = async () => { U.games = (await ask("games")).games; goOn.game = goOn.id ? U.games.find(g => g.id === goOn.id) || null : null; };
 
 // ------------------------------------------------------------------------------------------------- the picture
 
@@ -367,9 +463,10 @@ function draw() {
   const caret = key && at.tagName === "INPUT" && at.type !== "checkbox" ? [at.value, at.selectionStart] : null;
   const opened = [...main.querySelectorAll("details")].map(d => d.open), scroll = main.querySelector(".files")?.scrollTop || 0;
   if (!S) { main.replaceChildren(errorBox() || h("p", {}, "One moment…")); return; }
-  const games = [null, stepGame, stepAI, stepPlay][U.step]();
-  main.replaceChildren(...[stepBar(), games].flat(9).filter(Boolean));
-  going.replaceChildren(...(S.playing.going && !U.starting ? [h("span", {}, "A game is going on."), h("a", { class: "btn go", href: "/display" }, "Watch it")] : []));
+  const page = onGames ? gamesPage() : [null, stepGame, stepAI, stepPlay][U.step]();
+  const banner = !onGames && goOn.game && U.step < 3 && h("p", { class: "goon" }, `You are choosing who goes on with your game in ${goOn.game.place.replace(/^The /, "the ")}. `, h("a", { href: "/games" }, "Leave it as it is"));
+  main.replaceChildren(...[!onGames && stepBar(), banner, page].flat(9).filter(Boolean));
+  going.replaceChildren(...(S.playing.going && !U.starting && !onGames ? [h("span", {}, "A game is going on."), h("a", { class: "btn go", href: "/display" }, "Watch it")] : []));
   main.querySelectorAll("details").forEach((d, i) => { d.open = !!opened[i]; });
   const list = main.querySelector(".files"); if (list && U.busy !== "folder") list.scrollTop = 0; else if (list) list.scrollTop = scroll;
   if (key) {
@@ -393,6 +490,10 @@ function poll() {                                // only while something is goin
       if (S.playing.state === "running") { location.href = "/display"; return; }
       if (["failed", "ended"].includes(S.playing.state)) { U.starting = false; draw(); }
     }
+    if (onGames && (was.playing.going || S.playing.going) && !U.starting) {
+      const before = JSON.stringify(U.games);
+      try { await loadGames(); if (JSON.stringify(U.games) !== before || was.playing.going !== S.playing.going) draw(); } catch { /* the next look */ }
+    }
     if (was.points.state === "going" && S.points.state !== "going") tell(S.points.state === "ready" ? "Starting points made." : "The starting points could not be made.");
     if (wasTrying && !busyTrying()) tell(S.ai?.result?.title || "The practice turns have ended.");
     if (S.points.state === "going" || busyTrying() || U.starting || S.playing.going) poll();
@@ -400,9 +501,15 @@ function poll() {                                // only while something is goin
 }
 (async () => {
   try { await refresh(false); } catch (e) { U.error = e; draw(); return; }
+  if (onGames || goOn.id) {
+    try { await loadGames(); } catch (e) { U.error = e; U.games = []; }
+    if (onGames) { draw(); poll(); return; }
+    if (!goOn.game) U.error = { title: "This game is not there any more", text: "You can start a new one here." };
+  }
   if (S.ai) U.way = S.ai.way;
-  U.step = aiReady() ? 3 : gameReady() ? 2 : 1;
+  if (goOn.game && !goOn.same && !busyTrying()) U.again = true;   // another AI is wanted: show the lists, not the last result
+  U.step = goOn.game && !goOn.same && gameReady() ? 2 : aiReady() ? 3 : gameReady() ? 2 : 1;
   draw(); poll();
-  if (U.step === 2 && !S.ai?.result && !busyTrying()) setWay(U.way);
+  if (U.step === 2 && (!S.ai?.result || U.again) && !busyTrying()) { const e = U.error; setWay(U.way); U.error = e; draw(); }
 })();
 })();

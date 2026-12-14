@@ -970,7 +970,7 @@ class _Handler(BaseHTTPRequestHandler):
             return self._console(route[len("/api/console/"):], parse_qs(url.query))
         if route == "/settings":
             return self._page("settings.html")
-        if route == "/start" and self.ui.app is not None:
+        if route in ("/start", "/games") and self.ui.app is not None:
             return self._page("start.html")
         if route.startswith("/api/app/") and self.ui.app is not None:
             return self._app(lambda: self.ui.app.get(route[len("/api/app/"):]))
@@ -987,6 +987,8 @@ class _Handler(BaseHTTPRequestHandler):
             return self._json(HTTPStatus.OK, call())
         except KeyError:
             return self._json(HTTPStatus.NOT_FOUND, {"ok": False, "title": "Not found", "text": ""})
+        except ConnectionError:
+            return None  # the page was closed before the answer
         except Exception as exc:  # noqa: BLE001
             public = getattr(exc, "public", None)
             if callable(public):

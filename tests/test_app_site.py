@@ -61,6 +61,70 @@ def test_the_usual_places():
     assert [p for p, _ in finder.USUAL] == [1234, 8080, 8081, 11434]
 
 
+@pytest.mark.parametrize("typed, root", [
+    ("127.0.0.1:5000", "http://127.0.0.1:5000"), (" http://localhost:5000/v1/ ", "http://localhost:5000"),
+    ("LOCALHOST:5000/v1/chat/completions", "http://localhost:5000"),
+])
+def test_an_address_of_this_computer(typed, root):
+    assert finder.address(typed) == root
+
+
+@pytest.mark.parametrize("typed, said", [
+    ("192.168.1.20:5000", "this computer"), ("example.com:5000", "this computer"), ("http://127.0.0.1.example.com:5000", "this computer"),
+    ("http://127.0.0.1@example.com:5000", "this computer"), ("http://me:pw@127.0.0.1:5000", "this computer"),
+    ("0.0.0.0:5000", "this computer"), ("127.0.0.2:5000", "this computer"), ("http://[::1]:5000", "this computer"),
+    ("file:///etc/passwd", "this computer"), ("https://localhost:5000", "http://"), ("localhost", "number"), ("localhost:99999", "not an address"),
+    ("", "Type"), (None, "Type"), ("localhost:0", "number"),
+])
+def test_any_other_address_is_refused_with_the_reason(typed, said):
+    with pytest.raises(finder.AddressError) as err:
+        finder.address(typed)
+    assert said in str(err.value)
+
+
+def test_a_program_that_is_not_listed_is_found_by_its_address_and_remembered(tmp_path):
+    app = site(tmp_path)
+    with FakeModels("llamacpp", [{"name": "strange"}]) as plain, FakeModels("ollama", [{"name": "gemma4:12b"}]) as ol:
+        found = app.post("ai/address", {"address": f"localhost:{plain.port}"})["found"]
+        assert [(f["name"], f["program"]) for f in found] == [("strange", "llama.cpp")]
+        found = app.post("ai/address", {"address": f"127.0.0.1:{ol.port}/v1"})["found"]
+        assert {(f["name"], f["program"]) for f in found} == {("strange", "llama.cpp"), ("gemma4:12b", "Ollama")}
+        assert {r[0] for r in plain.requests + ol.requests} == {"GET"}
+        assert len(site(tmp_path).post("ai/look", {})["found"]) == 2  # still known the next time
+    with pytest.raises(AppError) as err:
+        app.post("ai/address", {"address": f"127.0.0.1:{plain.port}"})
+    assert err.value.title == "We found no model there"
+    with pytest.raises(AppError) as err:
+        app.post("ai/address", {"address": "http://example.com:5000"})
+    assert "this computer" in err.value.text
+    assert app.post("ai/look", {})["found"] == []
+    app._keep(others=["http://example.com:80", f"http://127.0.0.1:{plain.port}"])  # a changed file opens no way out
+    assert app._others() == [f"http://127.0.0.1:{plain.port}"]
+
+
+def test_a_local_program_cannot_send_us_elsewhere():
+    from http.server import BaseHTTPRequestHandler, HTTPServer
+    from threading import Thread
+
+    class Away(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(302)
+            self.send_header("Location", f"http://127.0.0.1:{target.port}{self.path}")
+            self.end_headers()
+
+        def log_message(self, *a):
+            pass
+
+    with FakeModels("llamacpp", [{"name": "strange"}]) as target:
+        server = HTTPServer(("127.0.0.1", 0), Away)
+        Thread(target=server.serve_forever, daemon=True).start()
+        try:
+            assert finder.look_at(server.server_address[1], finder.OTHER) == [] and target.requests == []
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
 def test_more_room_makes_a_second_entry_with_a_larger_context():
     with FakeModels("ollama", [{"name": "gemma4:12b", "room": 4096}]) as fake:
         made = finder.more_room(f"{fake.root}/v1", "gemma4:12b")
@@ -186,14 +250,14 @@ def test_no_jargon_on_the_page():
     import ast
     import re
 
-    from harness.app import gamefile, keys, levels, practice
+    from harness.app import finder, gamefile, games, keys, levels, practice
     from harness.app import site as site_module
 
     static = Path(__file__).resolve().parents[1] / "harness" / "web" / "static"
     shown = re.findall(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', (static / "start.js").read_text(encoding="utf-8"))
     texts = [a or b for a, b in shown if " " in (a or b) and re.match(r"[A-Z]", a or b)]
     assert len(texts) > 60
-    for module in (levels, practice, gamefile, site_module, keys):
+    for module in (levels, practice, gamefile, games, finder, site_module, keys):
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
         about = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}  # docstrings
         texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
@@ -245,6 +309,31 @@ def test_from_the_game_file_to_a_game_that_is_going_on(tmp_path, rom_path):
             assert json.loads((run / "trial_1" / "trial.json").read_text())["end_reason"] == "stopped"
             written = list((tmp_path / "data" / "configs").glob("*.toml"))
             assert len(written) == 1 and "thinking_on_demand = true" in written[0].read_text()
+            # My games: the same game goes on, from its newest save and with its config
+            games = http.json("/api/app/games")["games"]
+            assert [(g["ai"]["name"], g["level"], g["why"]) for g in games] == [("gemma4-12b-for-games", "full", "You stopped it.")]
+            turn, runs = games[0]["turn"], tmp_path / "data" / "runs"
+
+            def go_on(**how):
+                known = {p.name for p in runs.iterdir()}
+                status, body, *_ = http.post("app/games/continue", {"id": games[0]["id"], **how})
+                assert status == 200, body
+                _wait(lambda: any(p.name not in known for p in runs.iterdir()), 60)
+                new = next(p for p in runs.iterdir() if p.name not in known)
+                _wait(lambda: (new / "trial_1" / "turns.jsonl").is_file(), 90)
+                _wait(lambda: http.post("quit", {"confirm": True})[0] == 200, 60)
+                _wait(lambda: not state()["playing"]["going"], 60)
+                return new
+
+            second = go_on()
+            first_turn = json.loads((second / "trial_1" / "turns.jsonl").read_text().splitlines()[0])["turn"]
+            source = json.loads((second / "run.json").read_text())
+            assert first_turn == turn + 1 and source["resumed_from"]["run"] == run.name and "changed_from" not in source
+            third = go_on(level="some")
+            source = json.loads((third / "run.json").read_text())
+            assert source["resumed_from"]["run"] == second.name and source["changed_from"]
+            after = http.json("/api/app/games")["games"]
+            assert len(after) == 1 and after[0]["id"] == games[0]["id"] and after[0]["level"] == "some" and after[0]["turn"] > first_turn
         finally:
             ui.app.close()
             ui.stop()
