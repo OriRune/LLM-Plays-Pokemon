@@ -67,6 +67,8 @@ class LocalLedger:
         """(map key, ``MapMemory.visit``) of the visit it is about."""
         self.rows = None
         """The map's blocks at the last settled reading (not saved: a checkpoint's are the ones loaded)."""
+        self._blocks = 0
+        """Digest of which tiles of ``rows`` are blocked."""
         self.opening: Opening | None = None
         self.seen: set[int] = set()
         """Digests of the settings of boulders and blocks seen on this visit."""
@@ -82,7 +84,10 @@ class LocalLedger:
             self.__init__()
             self.visit = (m.key, m.visit)
         before, self.rows = self.rows, rows
-        if before is None or before == rows:
+        if before == rows:
+            return
+        self._blocks = zlib.crc32(repr([[_blocked(b) for b in row] for row in rows]).encode())
+        if before is None:
             return
         opened, _ = changes(before, rows)
         if opened and m.reach_visit == m.visit and m.reach:      # else this visit has no earlier reading of the walks
@@ -127,8 +132,7 @@ class LocalLedger:
     def _setting(self, ex, key: str) -> int:
         objects = getattr(ex.parts, "objects", None)
         boulders = sorted(now for now, _ in objects.boulders(key).values()) if hasattr(objects, "boulders") else []
-        blocks = [[_blocked(b) for b in row] for row in self.rows or ()]
-        return zlib.crc32(repr((boulders, blocks)).encode())
+        return zlib.crc32(repr((boulders, self._blocks)).encode())
 
     def _opened(self, ex, m, at, ways):
         """(the target, the untried list's sentence) for the ground opened on this visit, or None; forgets an opening
