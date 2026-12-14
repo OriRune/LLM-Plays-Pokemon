@@ -71,7 +71,7 @@ class LocalLedger:
         self.seen: set[int] = set()
         """Digests of the settings of boulders and blocks seen on this visit."""
         self.quiet = 0
-        """Acts the ledger was shown in since the last new one."""
+        """Acts since the last new one in which the line was the ledger's, or the plain one said what is left here."""
         self.last = -1
 
     # --- reading --------------------------------------------------------------------------
@@ -108,20 +108,21 @@ class LocalLedger:
             return None
         if self.quiet >= LEDGER_ACTS and self.last != ex.acts:
             return None
-        if free and self.last != ex.acts:
-            self.quiet, self.last = self.quiet + 1, ex.acts
+        kind = target.kind if target is not None else None
+        out = None
         if pick is not None:
-            if target is not None and (target.kind == "exit" or (target.kind in ("side", "ground") and self.opening is not None
-                                                                 and target.tile not in self.opening.before)):
-                return None                   # a way out not used, or what was never seen or walked behind the opening, is first
-            text, words = pick[0], pick[1]
-            return {"why": "opened", "target": text, "untried": words}
-        if target is None or target.kind != "elsewhere":
-            return None                       # the plain target is of this place already
-        from harness.gen3.explore import Target
-        steps = ways.tiles.get(left.tile)
-        return {"why": "left", "target": Target(f"Left here: {left.words(ex.acts)}.", m.key, left.tile,
-                                                steps[0][0] if steps else 0, "left_here"), "untried": None}
+            # a way out not used comes first, and so does what was never seen or walked behind the opening
+            new = kind == "exit" or (kind in ("side", "ground") and target.tile not in self.opening.before)
+            if not new:
+                out = {"why": "opened", "target": pick[0], "untried": pick[1]}
+        elif kind == "elsewhere":             # else the plain target is of this place already
+            from harness.gen3.explore import Target
+            steps = ways.tiles.get(left.tile)
+            out = {"why": "left", "target": Target(f"Left here: {left.words(ex.acts)}.", m.key, left.tile,
+                                                   steps[0][0] if steps else 0, "left_here"), "untried": None}
+        if free and self.last != ex.acts and (out is not None or kind == "left_here"):
+            self.quiet, self.last = self.quiet + 1, ex.acts
+        return out
 
     def _setting(self, ex, key: str) -> int:
         objects = getattr(ex.parts, "objects", None)
