@@ -255,6 +255,7 @@ sCursorOptions                  # party_menu.c (data/party_menu.h): {const u8 *t
 # Summary screen: the move to forget when learning a fifth move
 Task_InputHandler_SelectOrForgetMove
 sMoveSelectionCursorPos         # pokemon_summary_screen.c: u8, 0..3 known moves, 4 the new move
+sMoveSwapCursorPos              # pokemon_summary_screen.c: u8, the move picked up to change places (isSwappingMoves)
 # Bag
 sBagMenuDisplay                 # item_menu.c: struct BagMenuAlloc *; itemOriginalLocation u8 at +4
 sPocketNames                    # item_menu.c: const u8 *const[3]: ITEMS, KEY ITEMS, POKé BALLS

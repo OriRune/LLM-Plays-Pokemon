@@ -97,6 +97,7 @@ from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _an
 from harness.gen3.explore import _named_before, _named_in, floor_named
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
+from harness.gen3.progress import tiles_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   BOULDER_WORD, PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
@@ -583,6 +584,10 @@ class Spotter:
         if here:
             p = here[0]
             return _Spot(tile, f"where you saw the {p.word}, " + ("which is gone" if p.category == "thing" else "who has left"))
+        if tile in o.switches:      # item 140: seen from outside, the switch of the goal was "ground you have walked on"
+            opened = o.switches[tile].opened
+            return _Spot(tile, "a floor switch" + (f"; when it was pressed, {tiles_words(opened)} opened" if opened else ""),
+                         True)
         if tile in o.stood:
             return _Spot(tile, "ground you have walked on", group=("ground", "ground you have walked on"))
         if tile in o.seen:
@@ -806,8 +811,12 @@ class Spotter:
                 lead = False
                 i = j
             for s in run:
-                if guess and not s.feature:
-                    other = self.ex.where_else(self.key, s.tile, limit=1, named=named)
+                if s.feature:
+                    continue
+                if guess or (s.inside and s.tile not in self.m.seen):
+                    # item 139: a tile never seen here, though the note was written here, when another place has a way
+                    # that leads here at it ("the exit at (11,20) leads back to Route 23", a note on Route 23)
+                    other = self.ex.where_else(self.key, s.tile, limit=1, named=named if guess else None)
                     if other:
                         sentences.append(other)
         return sentences

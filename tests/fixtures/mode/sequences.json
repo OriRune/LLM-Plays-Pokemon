@@ -4486,17 +4486,17 @@
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT turns the page. A puts a cursor on the moves. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL\nB goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL\nA picks up the move under the cursor, to change its place in the list. B, or A on CANCEL, goes back to the page without a cursor."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT turns the page. A puts a cursor on the moves. B goes back."
    ],
    [
     "summary",

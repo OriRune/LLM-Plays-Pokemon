@@ -5204,8 +5204,18 @@ def _busy_reason(ms: ModeState, cleared: bool) -> str:
     if k == QUESTION:
         return "a question is waiting for an answer"
     if k == MENU_KIND:
-        return "a menu is open"
+        place = _PLACE_WORDS.get(ms.detail)
+        if place is None:
+            return "a menu is open"
+        back = " (B leaves it)" if ms.detail in _B_GOES_BACK else ""
+        return f"a menu is open: {place}{back}"
     return "the game is busy"
+
+
+_B_GOES_BACK = frozenset({"start_menu", "party_menu", "party_submenu", "bag", "bag_submenu", "option_menu",
+                          "trainer_card", "summary", "tm_case"})
+"""Screens of the field's START menu that B leaves, one screen at a time (item 138): "because a menu is open" named
+neither the screen nor the way out, 46 times in two games of Qwen3.5 9B."""
 
 
 # --- Feedback -----------------------------------------------------------------------------
@@ -6109,6 +6119,9 @@ def _event_of(r: PressRecord) -> _Seg:
     tm = _tm_case_event(r)          # WP2.20
     if tm is not None:
         return tm
+    moves = _summary_moves_event(r)     # item 137
+    if moves is not None:
+        return moves
     berry = _berry_pouch_event(r)   # WP2.29
     if berry is not None:
         return berry
@@ -6238,6 +6251,28 @@ def _party_menu_event(r: PressRecord) -> _Seg | None:
             return _Seg("open", f"chose {cursor_label(mb.text)}: its entries "
                                 f"{', '.join(_entries(ma.text))} are shown{cursor}", button=r.button)
         return _Seg("open", f"went back to the Pokémon submenu{cursor}", button=r.button)
+    return None
+
+
+def _summary_moves_event(r: PressRecord) -> _Seg | None:
+    """What A or B did on the summary's list of moves (item 137): the cursor put on the moves and taken off them, a
+    move picked up, put down, or changing places with another. None for anything else."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    if not mb.detail == ma.detail == "summary" or mb.text is None or ma.text is None \
+            or btn not in (Button.A, Button.B):
+        return None
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    was, now = mb.debug.get("picked"), ma.debug.get("picked")
+    if la and not lb:
+        return _Seg("open", f"a cursor appeared on the moves, on {_short_label(la)}", button=btn)
+    if lb and not la:
+        return _Seg("open", "went back to the page without a cursor", button=btn)
+    if now and not was:
+        return _Seg("open", f"picked up {now}, to change places with another move", button=btn)
+    if was and not now:
+        if btn == Button.A and _entries(mb.text) != _entries(ma.text):
+            return _Seg("open", f"{was} and {_short_label(lb)} changed places", button=btn)
+        return _Seg("open", f"put {was} down, and no move changed places", button=btn)
     return None
 
 

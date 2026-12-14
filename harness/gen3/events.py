@@ -390,6 +390,13 @@ def _boxes(texts: Iterable[str]) -> list[str]:
     return out
 
 
+_COME_ALONG = re.compile(r"\bcome with me\b\s*[.!]?", re.IGNORECASE)
+"""Being asked along ("I know! Here, come with me!"): when more of the same scene follows, the scene itself took the
+player along before they could move again, so nothing is left to do (item 136). In the eight small-model games of Dec 14,
+2026 it stayed the asked line after Oak had led the player to the lab, on up to 240 turns (the starter joins the party
+fewer than ``LAPSE_ACTS`` acts later, so it did not lapse either), and the goal menu made it goal 1 three times."""
+
+
 def _asking_box(e: Event) -> int | None:
     """The index in ``_boxes(e.texts)`` of the latest box that asks or tells the player to do something
     (``_ASKS``), or None when the event is no request (``EventLog.asked_text``)."""
@@ -400,10 +407,11 @@ def _asking_box(e: Event) -> int | None:
     boxes = _boxes(e.texts)
     after = next((i for i in range(len(boxes) - 1, -1, -1) if _OUTCOME.search(boxes[i])), -1)
     in_battle = {_flat(t) for t in e.battle_texts}
+    last = len(boxes) - 1
     # what was said before a battle ("Fine, then! Show me your best!") was answered by the battle; a battle's
     # own messages ("Go for it, VENUSAUR!") ask nothing of the player (WP7.61)
-    return next((i for i in range(len(boxes) - 1, after, -1) if boxes[i] not in in_battle and _asks(boxes[i])),
-                None)
+    return next((i for i in range(last, after, -1) if boxes[i] not in in_battle
+                 and _asks(_COME_ALONG.sub(" ", boxes[i]) if i < last else boxes[i])), None)
 
 
 def _asked_quote(e: Event, budget: int | None = None) -> str:

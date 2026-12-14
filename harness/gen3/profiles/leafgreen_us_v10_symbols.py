@@ -240,6 +240,7 @@ SYMBOLS = {
     "sCursorOptions":                                             (0x0845A038, 0xF0),  # l
     "Task_InputHandler_SelectOrForgetMove":                       (0x081393AC, 0x394),  # l
     "sMoveSelectionCursorPos":                                    (0x0203B16D, 0x1),  # l
+    "sMoveSwapCursorPos":                                         (0x0203B16E, 0x1),  # l
     "sBagMenuDisplay":                                            (0x0203AD10, 0x4),  # l
     "sPocketNames":                                               (0x0845271C, 0xC),  # l
     "sContextMenuItemsPtr":                                       (0x0203AD24, 0x4),  # l

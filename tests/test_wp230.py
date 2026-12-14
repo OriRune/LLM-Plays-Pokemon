@@ -228,7 +228,7 @@ def test_the_summary_says_b_goes_back(bridge):
     assert g.act("@CANCEL") == ('Could not choose "CANCEL" because there is nothing to choose on this screen: '
                                 "B goes back.")
     g.act("RIGHT*2", "A")
-    assert g.text.endswith("\n  CANCEL\nB goes back.") and "> GLARE" in g.text
+    assert "\n  CANCEL\n" in g.text and "B, or A on CANCEL, goes back" in g.text and "> GLARE" in g.text     # WP7.86
     g.act("B")
     assert g.act("B") == "Pressed B: went back to the Pokémon submenu, cursor on SUMMARY."
 

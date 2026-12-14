@@ -591,6 +591,7 @@ SUMMARY_PAGE = 0x3214           # u8 curPageIndex: PSS_PAGE_INFO, SKILLS, MOVES,
 SUMMARY_MOVE_IDS = 0x3258       # u16 moveIds[5] ([4]: the move to learn). pret comments say 0x325A, but
                                 # flipPagesBgHofs is an s16 at 0x324C, so moveTypes[5] starts at 0x324E
                                 # and moveIds at 0x3258 (verified: the moves page shows these names)
+SUMMARY_SWAPPING = 0x3268       # u8 isSwappingMoves: a move is picked up to change places (item 137)
 SUMMARY_MON = 0x3290            # struct Pokemon currentMon
 SUMMARY_PAGES = ("POKéMON INFO", "POKéMON SKILLS", "KNOWN MOVES", "KNOWN MOVES")
 SUMMARY_FORGET_INPUT = 2        # Task_InputHandler_SelectOrForgetMove: selectMoveInputHandlerState 2 reads keys
@@ -880,6 +881,7 @@ class _Addr:
         self.map_names = sym("sMapNames")
         self.summary_ptr = sym("sMonSummaryScreen")
         self.summary_move_cursor = sym("sMoveSelectionCursorPos")
+        self.summary_swap_cursor = sym("sMoveSwapCursorPos")
         self.message_window = sym("sMessageWindowId")
         self.multichoice_lists = sym("sMultichoiceLists")
         self.multichoice_count = (profile.symbol_size("sMultichoiceLists") or 0) // MULTICHOICE_LIST_SIZE
@@ -2745,8 +2747,10 @@ def _summary(sig: _Signals) -> ModeState:
                       "summary screen takes input (state3270 2)")
     if sig.has_task("Task_HandleInput_SelectMove"):
         move_state = sig.bridge.read8(ptr + SUMMARY_SELECT_MOVE_STATE) if ptr >> 24 == 0x02 else None
+        picked = _picked_move(sig, ptr)
         return _state(mode, "summary", move_state == 0, MENU, _summary_text(sig, ptr, cursor=True), sig,
-                      "summary move details, selectMoveInputHandlerState %s" % move_state)
+                      "summary move details, selectMoveInputHandlerState %s" % move_state,
+                      **({"picked": picked} if picked else {}))
     return _state(mode, "summary", False, None, None, sig, "summary screen state3270 %s" % state)
 
 
@@ -2781,6 +2785,17 @@ def _hm_moves(sig: _Signals) -> tuple[int, ...]:
     """The moves IsMoveHm counts (sTMHMMoves after the TMs), from the ROM."""
     return struct.unpack("<%dH" % HMS_CHECKED, sig.bridge.read_range(sig.a.tmhm_moves + 2 * NUM_TECHNICAL_MACHINES,
                                                                       2 * HMS_CHECKED))
+
+
+def _picked_move(sig: _Signals, ptr: int) -> str | None:
+    """The name of the move picked up on the summary's list of moves, to change places with another
+    (Task_HandleInput_SelectMove: A sets isSwappingMoves and sMoveSwapCursorPos), or None (item 137)."""
+    b = sig.bridge
+    if ptr >> 24 != 0x02 or not b.read8(ptr + SUMMARY_SWAPPING):
+        return None
+    at = b.read8(sig.a.summary_swap_cursor)
+    move = b.read16(ptr + SUMMARY_MOVE_IDS + 2 * at) if at < 4 else 0
+    return sig.profile.move_rom_names.get(move, "?%d" % move) if move else None
 
 
 def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool = False) -> str | None:
@@ -2826,7 +2841,12 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
         lines.append(_choices(labels + ["CANCEL"], b.read8(sig.a.summary_move_cursor)))
     elif page >= 2:
         lines += labels
-    lines.append(SUMMARY_DETAILS_KEYS if page == 3 else SUMMARY_KEYS)
+    if page == 3 and cursor:
+        picked = _picked_move(sig, ptr)
+        lines.append(SUMMARY_PICKED_KEYS.format(picked) if picked
+                     else SUMMARY_LIST_KEYS_BATTLE if sig.in_battle else SUMMARY_LIST_KEYS)
+    else:
+        lines.append(SUMMARY_DETAILS_KEYS if page == 3 else SUMMARY_MOVES_KEYS if page == 2 else SUMMARY_KEYS)
     return "\n".join(lines)
 
 
@@ -2834,6 +2854,16 @@ SUMMARY_KEYS = "LEFT and RIGHT turn the page. B goes back."
 SUMMARY_DETAILS_KEYS = "B goes back."
 """How a summary page is left (Task_InputHandler_Info, Task_HandleInput_SelectMove): WP2.30. The page has no menu and
 its text named no way out; a small model stayed on it for over 70 turns."""
+SUMMARY_MOVES_KEYS = "LEFT turns the page. A puts a cursor on the moves. B goes back."
+SUMMARY_LIST_KEYS = ("A picks up the move under the cursor, to change its place in the list. B, or A on CANCEL, goes back "
+                     "to the page without a cursor.")
+SUMMARY_LIST_KEYS_BATTLE = "B, or A on CANCEL, goes back to the page without a cursor."
+SUMMARY_PICKED_KEYS = ("{0} is picked up, and CANCEL cannot be reached until it is put down: A on another move makes the "
+                       "two change places, B puts {0} down.")
+"""The moves' pages (Task_HandleInput_SelectMove; item 137). On the screen they say "PAGE, A DETAIL" and "PICK, A SWITCH",
+and a picked-up move has a second cursor of its own. Until Dec 14, 2026 the text was the same before and after the A that
+picked a move up ("Nothing changed after A"), and the first B only put it down: Qwen3.5 9B stayed on this screen for 165
+of 300 turns, counting DOWN presses to a CANCEL it could not reach."""
 
 
 SUMMARY_CUR_PP_STRS = 0x30B8    # PokeSummary.moveCurPpStrBufs[5][11] (summary at 0x3028; verified on the screen)
