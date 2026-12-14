@@ -1040,6 +1040,7 @@ PASSED_RAN_AWAY = "ran_away"               # gBattleOutcome became B_OUTCOME_RAN
 # ghost battle get away without raising it). It is 0 from the battle's start; an escape the game refuses at
 # selection (a trainer battle, a trapped Pokémon) never reaches it.
 BATTLE_STRUCT_RUN_TRIES = 0x6C
+SPRITE_CALLBACK = 0x1C                     # include/sprite.h struct Sprite.callback
 B_OUTCOME_RAN = 4                          # include/constants/battle.h
 EWRAM_RANGE = (0x02000000, 0x02040000)
 
@@ -1064,6 +1065,8 @@ BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (s
 # player's battler changes while gBattlerAttacker is the foe and gCurrentMove one of those moves).
 PASSED_FOE_ITEM = "foe_item:"
 PASSED_DRAGGED = "dragged:"
+PASSED_ITEMFINDER = "itemfinder:"           # WP7.82: + "<dings>:<up|down|left|right|star>", as the game played it
+_COMPASS = {"up": "north", "down": "south", "left": "west", "right": "east"}
 PASSED_LAST_OUT = "last_out:"               # WP2.30: + the species the player had out when the battle got its outcome
 FOE_ITEM_SCRIPTS = ("BattleScript_AIUseFullRestoreOrHpHeal", "BattleScript_UseFluffyTail")
 DRAG_MOVES = frozenset({18, 46})            # MOVE_WHIRLWIND, MOVE_ROAR (include/constants/moves.h)
@@ -2209,7 +2212,38 @@ class Executor:
             self._probe_last_out()
         if self._trail is not None:
             self._probe_trail()
+        if ms.mode == "other":
+            self._probe_itemfinder()
         return ms
+
+    def _probe_itemfinder(self) -> None:
+        """The Itemfinder's dings and arrow (WP7.82): while its task runs, the dings played so far (``tDingNum``) and
+        the way the arrow drawn with the newest one moves over the screen (its sprite), or the star drawn when the item
+        is underfoot. One read of the task table on a frame that is neither battle nor free."""
+        p, br = self.profile, self.bridge
+        tasks = br.read_range(p.symbol("gTasks"), gmode.NUM_TASKS * gmode.TASK_SIZE)
+        arrow, star = (p.symbol(f"Task_Itemfinder{w}SoundsAndAnims") | 1 for w in ("Response", "Underfoot"))
+        for k in range(0, len(tasks), gmode.TASK_SIZE):
+            func = int.from_bytes(tasks[k:k + 4], "little")
+            if not tasks[k + 4] or func not in (arrow, star):
+                continue
+            dings = struct.unpack_from("<h", tasks, k + 8 + 2 * 5)[0]
+            way = "star" if func == star else self._itemfinder_arrow()
+            if dings > 0 and way is not None:
+                self._passed = {w for w in self._passed if not w.startswith(PASSED_ITEMFINDER)}
+                self._passed.add(f"{PASSED_ITEMFINDER}{dings}:{way}")
+            return
+
+    def _itemfinder_arrow(self) -> str | None:
+        """The way the Itemfinder's arrow on the screen moves (``CreateArrowSprite``: ``spDeltaX``, ``spDeltaY``)."""
+        p = self.profile
+        sprites = self.bridge.read_range(p.symbol("gSprites"), 64 * gmode.SPRITE_SIZE)
+        callback = (p.symbol("SpriteCallback_Arrow") | 1).to_bytes(4, "little")
+        for k in range(0, len(sprites), gmode.SPRITE_SIZE):
+            if sprites[k + SPRITE_CALLBACK:k + SPRITE_CALLBACK + 4] == callback:
+                dx, dy = struct.unpack_from("<hh", sprites, k + gmode.SPRITE_DATA + 2)
+                return ("left" if dx < 0 else "right") if dx else ("up" if dy < 0 else "down") if dy else None
+        return None
 
     def _probe_trail(self) -> None:
         """The player object's tile and its behaviour now (``currentCoords``, ``currentMetatileBehavior``, set
@@ -7722,6 +7756,21 @@ def _travel_sentence(start: Facts, end: Facts) -> str | None:
     return _TRAVEL_CHANGES.get((way0, way1))
 
 
+def _itemfinder_sentences(records: list[PressRecord]) -> list[str]:
+    """What the Itemfinder played and drew, as a player sees and hears it (WP7.82): the game's text says only that it
+    responds (Terra used it some 60 times on Route 13 and was never told the arrow). Never what or where the item is."""
+    out = []
+    for r in records:
+        for w in r.passed:
+            if w.startswith(PASSED_ITEMFINDER):
+                n, way = w.removeprefix(PASSED_ITEMFINDER).split(":")
+                times = "once" if n == "1" else f"{n} times"
+                out.append(f"The Itemfinder dinged {times}, " + (
+                    "with a star over you each time and no arrow." if way == "star"
+                    else f"each time with an arrow pointing {way} ({_COMPASS[way]})."))
+    return out
+
+
 def _new_battle(before: Facts, after: Facts) -> bool:
     """Two battle readings with nothing of the field read between them belong to two battles (WP7.82): none of the foes
     of the one is in the other, and one of the battles is against wild Pokémon, which nobody sends out or calls back."""
@@ -7793,6 +7842,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
     travel = _travel_sentence(start, end)
     if travel:
         out.append(travel)
+    out += _itemfinder_sentences(records)
     bag0, bag1 = _bag_counts(s0), _bag_counts(s1)
     got = [f"{name} x{n - bag0.get(name, 0)}" for name, n in bag1.items() if n > bag0.get(name, 0)]
     lost = [f"{name} x{n - bag1.get(name, 0)}" for name, n in bag0.items() if bag1.get(name, 0) < n]

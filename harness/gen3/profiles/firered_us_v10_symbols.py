@@ -571,4 +571,7 @@ SYMBOLS = {
     "EventScript_BrailleCursorWaitButton":                        (0x081A926C, None),  # g
     "FourIsland_LoreleisHouse_EventScript_Doll":                  (0x08171C8D, None),  # g
     "SaffronCity_CopycatsHouse_2F_EventScript_Doll":              (0x0816EB70, None),  # g
+    "Task_ItemfinderResponseSoundsAndAnims":                      (0x0813ED3C, 0x72),  # l
+    "Task_ItemfinderUnderfootSoundsAndAnims":                     (0x0813EDB0, 0x64),  # l
+    "SpriteCallback_Arrow":                                       (0x0813F54C, 0x4C),  # l
 }

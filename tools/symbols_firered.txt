@@ -633,3 +633,6 @@ sEggHatchData
 EventScript_BrailleCursorWaitButton
 FourIsland_LoreleisHouse_EventScript_Doll
 SaffronCity_CopycatsHouse_2F_EventScript_Doll
+Task_ItemfinderResponseSoundsAndAnims   # itemfinder.c: task func: the Itemfinder's dings and arrow; data[5] tDingNum (WP7.82)
+Task_ItemfinderUnderfootSoundsAndAnims  # itemfinder.c: the same with an item underfoot: dings and stars (WP7.82)
+SpriteCallback_Arrow                    # itemfinder.c: the arrow's sprite; data[1], data[2] its way (WP7.82)
