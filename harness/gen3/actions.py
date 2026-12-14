@@ -969,7 +969,7 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, ICE, THIN_ICE, CRACKED_ICE, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
-                                  on_tile_words, strength_on, read_tilemap, _person_words,
+                                  on_tile_words, strength_on, read_tilemap, _person_words, no_surf_ahead, FieldGrid,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -2977,6 +2977,9 @@ class Executor:
                 # An A at the tile a block was just explained for keeps that explanation.
                 note = self._stepped_note(facing_note(self.bridge, self.profile, after.mode_state, names=self._names()),
                                           after, earlier, stood) or note
+                if note is not None and note.endswith(", is water.") and surf_usable(after) \
+                        and no_surf_ahead(self.bridge, self.profile):
+                    note += NO_SURF               # WP7.82: Cycling Road's water
                 note_tile, note_from_a = _facing_tile(after), True
             elif button == Button.A and note is not None and not _did_nothing_in_field(records[-1]):
                 # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
@@ -3461,7 +3464,8 @@ class Executor:
         note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names(),
                             entered=bool(dx or dy) and tile in (self._last_trail or ()))
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
-            note += SURF_PRESS
+            g = FieldGrid(self.bridge, self.profile, tile[0], tile[1], 1, 1)
+            note += SURF_PRESS if g.surf_starts(*tile) else NO_SURF       # WP7.82: Cycling Road's water
         if note is not None and note.startswith("A waterfall ") and button is Button.UP:
             # WP7.78: pushed back, the player faces down, so A (and the WATERFALL move) does nothing there until a
             # step UP brings them to it again (IsPlayerSurfingNorth; Terra T19773 to T19779, T21954)
@@ -7636,6 +7640,9 @@ def _field_move_usable(facts: Facts, move: str, badge: int) -> bool:
 
 
 SURF_PRESS = " You face it now: press A to Surf."
+NO_SURF = " Surf cannot be started on this water."
+"""Water whose metatiles are none to the game's Surf (``tilemap._surf_terrain``, WP7.82): A does nothing at it, and SURF
+from the Pokémon list answers "Let's enjoy cycling!"."""
 SURF_HINT = "To go on over the water, face it and press A to Surf."
 """Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
 

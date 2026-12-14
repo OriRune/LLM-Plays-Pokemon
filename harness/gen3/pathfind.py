@@ -1040,6 +1040,7 @@ def with_surf(terrain: Terrain) -> "GridTerrain | None":
     g.fast_water_closed = True              # the game's blocks: no Surf facing fast water (WP7.74)
     t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
     t.soft, t.seen = terrain.soft, terrain.seen
+    t.biking = terrain.biking               # Cycling Road's slopes stay slopes (WP7.82: they had read as plain ground)
     t.waterfalls = getattr(terrain, "waterfalls", frozenset())
     t.cracks = terrain.cracks
     return t

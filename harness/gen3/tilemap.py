@@ -166,6 +166,7 @@ METATILE_ID_MASK = 0x03FF
 COLLISION_SHIFT, COLLISION_MASK = 10, 0x3   # MAPGRID_COLLISION_MASK 0x0C00
 ELEVATION_SHIFT = 12                        # MAPGRID_ELEVATION_MASK 0xF000
 BEHAVIOR_MASK = 0x1FF            # src/fieldmap.c sMetatileAttrMasks[METATILE_ATTRIBUTE_BEHAVIOR]
+TERRAIN_SHIFT, TERRAIN_WATER = 9, 2     # METATILE_ATTRIBUTE_TERRAIN (0x3E00), TILE_TERRAIN_WATER (tested as a bit)
 
 # struct MapHeader (include/global.fieldmap.h)
 HEADER_LAYOUT = 0x00             # const struct MapLayout *mapLayout
@@ -571,6 +572,21 @@ def _behavior(attrs: tuple[bytes, bytes], metatile: int) -> int:
     return int.from_bytes(table[index * 4:index * 4 + 2], "little") & BEHAVIOR_MASK
 
 
+def _surf_terrain(attrs: tuple[bytes, bytes], metatile: int) -> bool:
+    """Surf can start facing this metatile: ``MetatileAtCoordsIsWaterTile``, the water bit of its terrain attribute
+    (``METATILE_ATTRIBUTE_TERRAIN``), which the game asks for beside the level and the collision
+    (``IsPlayerFacingSurfableFishableWater``). Every water tile of FireRed that can be swum on has it but those of
+    Cycling Road: 751 tiles of Route 17 and the 46 along Route 18's road (WP7.82; the bicycle does not matter, and
+    it cannot be got off there: ``FLAG_SYS_ON_CYCLING_ROAD``)."""
+    if metatile < NUM_METATILES_IN_PRIMARY:
+        table, index = attrs[0], metatile
+    elif metatile < NUM_METATILES_TOTAL:
+        table, index = attrs[1], metatile - NUM_METATILES_IN_PRIMARY
+    else:
+        return False
+    return bool(int.from_bytes(table[index * 4:index * 4 + 4], "little") >> TERRAIN_SHIFT & TERRAIN_WATER)
+
+
 def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
     """(x, y) -> elevation of each warp event of the current map (ROM data)."""
     events = bridge.read32(header + HEADER_EVENTS)
@@ -961,6 +977,11 @@ class FieldGrid:
         """``ICE``, ``THIN_ICE``, ``CRACKED_ICE`` or None for the tile's behaviour (WP7.78)."""
         return self.mb.ice.get(self.behavior(x, y))
 
+    def surf_starts(self, x: int, y: int) -> bool:
+        """The water at (x, y) is water to the game's Surf too (``_surf_terrain``, WP7.82)."""
+        block = self.block(x, y)
+        return block != MAPGRID_UNDEFINED and _surf_terrain(self.attrs, block & METATILE_ID_MASK)
+
     def elevation(self, x: int, y: int) -> int:
         """MapGridGetElevationAt (0 for an undefined cell)."""
         block = self.block(x, y)
@@ -1018,6 +1039,8 @@ class FieldGrid:
                 # too fast!"; Seafoam B4F's (12,13) was named as where to Surf, Qwen T15593 and T15621)
                 if elevation == 3 and behavior == mb.fast_water and self.fast_water_closed:
                     return WATER, None, False
+                if elevation == 3 and not self.surf_starts(x, y):
+                    return WATER, None, False            # WP7.82: Cycling Road's water
                 return (OPEN if elevation in (0, 1, 3) else WATER), None, False
             return (OPEN if surfing and elevation in (0, 1) else WATER), None, False
         if blocked or mismatch:
@@ -2909,6 +2932,16 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
         if tm.past_edge(x, y):     # a tile of the place connected there, in this place's numbers (WP8.59)
             words += " in the next place" + (f": press {press} to cross into it" if outcome == "move" else "")
     return f"Nothing to interact with: the tile in front of you, ({x},{y}), is {words}."
+
+
+def no_surf_ahead(bridge, profile) -> bool:
+    """The tile the player faces is water that Surf cannot be started on (``FieldGrid.surf_starts``, WP7.82). Read-only."""
+    px, py = struct.unpack("<hh", bridge.read_range(bridge.read32(profile.symbol("gSaveBlock1Ptr")) + SB1_POS, 4))
+    g = FieldGrid(bridge, profile, px - 1, py - 1, 3, 3)
+    if g.facing not in DIRECTIONS:
+        return False
+    x, y = g.player[0] + DIRECTIONS[g.facing][0], g.player[1] + DIRECTIONS[g.facing][1]
+    return g.behavior(x, y) in g.mb.surfable and not g.surf_starts(x, y)
 
 
 def underfoot_words(bridge, profile, mode_state=None) -> str | None:

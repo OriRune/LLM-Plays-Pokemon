@@ -212,6 +212,11 @@ class MapParts:
     south edge lands; Cerulean Cave 1F's ledge with the stairs (1,7) and (2,4). Only ground with a way out of its own:
     what the layout shuts in whole is opened by a script (the corridor of Lance's Room, the rooms of the League)."""
 
+    pieces: dict[tuple[int, int], tuple[int, ...]] = field(default_factory=dict)
+    """WP7.82: each standable tile -> the pieces of ground (tiles joined by a walk each way) it lies in, one per level."""
+    leads_in: dict[int, frozenset[int]] = field(default_factory=dict)
+    """WP7.82: piece -> the other pieces a walk leads into it from (a ledge, a shore landed on)."""
+
     def nook(self, kind: str | None, tile: tuple[int, int]) -> int | None:
         """The piece of ``nooks`` that ``tile`` lies in (a way out of ``kind``: that it is used from), else None. A wall
         or stairs tile beside both a nook and a part counts to the part, as ``near`` has it."""
@@ -384,7 +389,15 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
     iced = [r - reached(o, dry) if slid else frozenset() for o, r in zip(order, reach)]
     words = _words([frozenset(t) for t in tiles])
     parts = tuple(Part(i, frozenset(t), words[i], reach[i], iced[i]) for i, t in enumerate(tiles))
-    return MapParts(key, w, h, parts, tile_part, pockets=pockets, nooks=nooks)
+    pieces: dict[tuple[int, int], tuple[int, ...]] = {}
+    leads_in: dict[int, set[int]] = {}
+    for c in range(count):
+        for t in {(x, y) for x, y, _ in members[c]}:
+            pieces[t] = (*pieces.get(t, ()), c)
+        for n in outs[c]:
+            leads_in.setdefault(n, set()).add(c)
+    return MapParts(key, w, h, parts, tile_part, pockets=pockets, nooks=nooks, pieces=pieces,
+                    leads_in={n: frozenset(cs) for n, cs in leads_in.items()})
 
 
 def _components(graph: dict) -> dict:
@@ -1065,6 +1078,58 @@ def dynamic_warps(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
     return frozenset(tuple(tile) for tile, dest in _map_warps(bridge, profile, key) if dest is None)
 
 
+MAX_SEALED = 40
+"""Ground more pieces than this lead into is never taken for sealed (``_sealed``)."""
+
+
+def _sealed(source, key: str) -> frozenset[tuple[int, int]]:
+    """The tiles of map ``key`` that no way leads to (``PartsBook.sealed``), from ``source`` (a map's ``MapParts`` with
+    Surf and no objects). From each piece of ground (``MapParts.pieces``) the ways into it are followed back: the walks
+    that lead into it (``leads_in``) and the tiles across the map edges around it. It is sealed when they end after at most
+    ``MAX_SEALED`` pieces with no warp event on or beside any of them (a warp's arrival is a warp event of its own, so
+    none leads in). Conservative: one door beside any of them is enough for "not sealed"."""
+    pieces: dict[str, dict[int, list[tuple[int, int]]]] = {}
+
+    def tiles_of(k: str, c: int) -> list[tuple[int, int]]:
+        if k not in pieces:
+            found: dict[int, list[tuple[int, int]]] = {}
+            for t, cs in source(k).pieces.items():
+                for n in cs:
+                    found.setdefault(n, []).append(t)
+            pieces[k] = found
+        return pieces[k].get(c, [])
+
+    home = source(key)
+    if home is None or not home.connections:
+        return frozenset()
+    known: dict[tuple[str, int], bool] = {}
+    for start in sorted({(key, c) for cs in home.pieces.values() for c in cs}):
+        if start in known:
+            continue
+        seen, todo, shut = {start}, [start], True
+        while todo and shut:
+            k, c = todo.pop()
+            mp = source(k)
+            ways = {(k, n) for n in mp.leads_in.get(c, ())}
+            for x, y in tiles_of(k, c):
+                if any(t in mp.warps for t in ((x, y), *((x + dx, y + dy) for dx, dy in _NEIGHBOURS))):
+                    shut = False
+                    break
+                for side, at_rim in (("left", x == 0), ("right", x == mp.width - 1), ("up", y == 0),
+                                     ("down", y == mp.height - 1)):
+                    over = mp.across(side, (x, y), source) if at_rim and side in mp.connections else None
+                    if over is not None:
+                        ways |= {(over[0], n) for n in source(over[0]).pieces.get(tuple(over[1]), ())}
+            shut = shut and not any(known.get(w) is False for w in ways)
+            new = ways - seen
+            seen |= new
+            todo += new
+            shut = shut and len(seen) <= MAX_SEALED
+        known.update(dict.fromkeys(seen, True) if shut else {start: False})
+    open_ = {c for (k, c), shut in known.items() if k == key and not shut}
+    return frozenset(t for t, cs in home.pieces.items() if not open_.intersection(cs))
+
+
 # --- the book the exploration memory and go_to read -------------------------------------------
 
 class PartsBook:
@@ -1082,8 +1147,14 @@ class PartsBook:
                  without: Callable[[str, frozenset], MapParts | None] | None = None,
                  thing: Callable[[str, tuple[int, int]], str | None] | None = None,
                  moved: Callable[[str, frozenset], MapParts | None] | None = None,
-                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None):
+                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None,
+                 swum: Callable[[str], MapParts | None] | None = None):
         self._source = source
+        self._swum = swum
+        """Map key -> its ground with every shore open to Surf and no object closing a tile (WP7.82, ``sealed``), or
+        None (made-up parts)."""
+        self._seals: dict[str, tuple[dict[str, tuple], frozenset[tuple[int, int]]]] = {}
+        """Map key -> (the blocks of each map read for it, ``sealed_tiles``)."""
         self._warp_to = warp_to
         """(map key, warp tile) -> the map that warp leads to (``warp_dest``, WP7.78)."""
         self._moved = moved
@@ -1164,7 +1235,9 @@ class PartsBook:
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
                    lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
                    ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved,
-                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile))
+                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile),
+                   swum=lambda key: rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=True,
+                                              held=objects.held(key)))
         return book
 
     @classmethod
@@ -1216,6 +1289,47 @@ class PartsBook:
         """The map's parts when it has two or more (no walk joins all of it), else None."""
         mp = self._source(key)
         return mp if mp is not None and mp.many else None
+
+    # -- ground nothing leads to (WP7.82) ---------------------------------------------------------
+
+    def sealed(self, key: str, tile: tuple[int, int]) -> bool:
+        """``tile`` of map ``key`` is ground that no way from anywhere leads to, by walking or by Surf, with every object
+        gone (``_sealed``), or a tile beside only such ground. The sea past the rocks of Vermilion City, Routes 6, 11, 16, 17 and 18,
+        which the screen shows and the parts line had named as places to reach (Terra T24465 to T25150: "Route 17 has
+        another part, the east part, that no way you have used reaches" 25 times, and a goal to explore Vermilion City's
+        "west part"). False for made-up parts."""
+        found = self.sealed_tiles(key)
+        if not found or tuple(tile) in found:
+            return bool(found)
+        ground = self._swum(key).pieces
+        x, y = tile
+        beside = [t for dx, dy in _NEIGHBOURS if (t := (x + dx, y + dy)) in ground]
+        return (x, y) not in ground and bool(beside) and all(t in found for t in beside)
+
+    def sealed_tiles(self, key: str) -> frozenset[tuple[int, int]]:
+        """``_sealed`` of map ``key``, kept while the blocks of the maps it was found from stay the same."""
+        if self._swum is None:
+            return frozenset()
+
+        def state(k: str) -> tuple:
+            return (self.objects.live(k), self.objects.held(k)) if self.objects is not None else ()
+        kept = self._seals.get(key)
+        if kept is not None and all(state(k) == was for k, was in kept[0].items()):
+            return kept[1]
+        read: dict[str, tuple] = {}
+
+        def source(k: str) -> MapParts | None:
+            if k not in read:
+                read[k] = state(k)
+            return self._swum(k)
+        tiles = _sealed(source, key)
+        self._seals[key] = (read, tiles)
+        return tiles
+
+    def ground_of(self, key: str, part: int) -> frozenset[tuple[int, int]]:
+        """The tiles of ``part`` of map ``key`` (of the parts of the moment) but the sealed ones (WP7.82): the sea beside
+        Route 18's road, from which one could land on it, is counted to that part and nobody ever swims there."""
+        return self.raw(key).parts[part].tiles - self.sealed_tiles(key)
 
     # -- what the objects standing now close (WP7.71) -------------------------------------------
 
@@ -1394,11 +1508,12 @@ class PartsBook:
 
     def known(self, memory, key: str) -> list[int]:
         """The parts of map ``key`` with a tile the memory has seen (``MapMemory``), in order; [] when the
-        map is one place."""
+        map is one place. A part nothing leads to (``sealed``, WP7.82) is none unless the player stood in it."""
         mp = self.of(key)
         if mp is None or memory is None:
             return []
-        return [p.index for p in mp.parts if not p.tiles.isdisjoint(memory.seen)]
+        return [p.index for p in mp.parts if not p.tiles.isdisjoint(memory.seen)
+                and not (p.tiles <= self.sealed_tiles(key) and p.tiles.isdisjoint(memory.stood))]
 
     def shown(self, memory, key: str) -> MapParts | None:
         """The map's parts when two or more of them are known (the texts speak of parts), else None."""

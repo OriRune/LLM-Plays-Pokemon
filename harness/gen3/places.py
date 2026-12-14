@@ -580,6 +580,15 @@ class PlaceGuide:
             renamed = self._renamed(q, town, by_name, short)
             if renamed is not None:
                 found, note = [renamed[0]], renamed[1]
+        if not found:
+            node = self._unspoken(q, town, names)
+            if node is not None and not self._sealed_node(node):
+                found = [names[node[0]]]
+            elif node is not None:
+                goal, nodes = query.strip(), frozenset([node])
+                return Resolution(query, here, "no_route", goal=goal, goal_keys=frozenset([node[0]]), goal_nodes=nodes,
+                                  goal_tiles=self._ground(nodes),
+                                  why=f"{goal} can only be seen from elsewhere: nothing leads onto that ground")
         if len(found) == 1 and found[0] in split:
             chosen = self._choose_part(found[0], split[found[0]], nodes_by_name, short, here)
             if chosen is None:          # no part is reachable by the ways used: list them all
@@ -612,6 +621,28 @@ class PlaceGuide:
                               goal_tiles=tiles, note=note, why=self.why_no_route(here, nodes, short(goal), short))
         return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
                           options=options, note=note)
+
+    def _unspoken(self, q: str, town, names: dict[str, str]) -> tuple[str, int] | None:
+        """The node of a part the texts do not name (any more), sent as ``q`` (folded): its ground was on screen, but the
+        map is spoken of as one place, or the part is one nothing leads to (WP7.82: until then Route 17 was "Route 17
+        (west part)" and "(east part)", as goals and memory entries still have it). None for any other name."""
+        book = self._book()
+        if book is None:
+            return None
+        for key, name in names.items():
+            mp, m = book.of(key), self.explorer.maps.get(key)
+            known = self._known(key)
+            for p in mp.parts if mp is not None and m is not None else ():
+                full = f"{name} ({p.word})"
+                if p.index not in known and q in (fold(full), fold(town(full))) and not p.tiles.isdisjoint(m.seen):
+                    return (key, p.index)
+        return None
+
+    def _sealed_node(self, node: tuple[str, int]) -> bool:
+        """No way leads to the ground of ``node``, and the player never stood there (``PartsBook.sealed``)."""
+        book, m = self._book(), self.explorer.maps.get(node[0])
+        tiles = book.of(node[0]).parts[node[1]].tiles
+        return tiles <= book.sealed_tiles(node[0]) and tiles.isdisjoint(m.stood)
 
     def _renamed(self, q: str, town, by_name: dict, short) -> tuple[str, str] | None:
         """A part name the texts gave and give no more (``Explorer.retired``, within ``RETIRED_ACTS`` acts), sent as
@@ -678,6 +709,9 @@ class PlaceGuide:
                 if m not in seen:
                     seen.add(m)
                     todo.append(m)
+        if not seen & set(goals) and not self._been(goals):
+            # WP7.82: ground the screen showed and no visit reached (Terra T24531, T25064, T25077, T25150)
+            return f"you have only seen {goal} from elsewhere, and no way you have used reaches it"
         if not seen & set(goals):
             return (f"no exits you have used join this place to {goal}: you went between them some other way, such as "
                     "Fly or a boat, and go_to only follows exits and the ground between them")
@@ -690,6 +724,17 @@ class PlaceGuide:
         return ("the exits you have used lead from there toward here, not back (a ledge or a hole goes one way): go_to "
                 "only follows exits whose other end you know (ones you went through or came out of) and the ground "
                 "between them")
+
+    def _been(self, goals) -> bool:
+        """The player has stood on the ground of one of the nodes ``goals`` (WP7.82). A node with no part, or one not
+        known to be ground of its own, counts as stood on: its map is in the memory because the player was there."""
+        book = self._book()
+        for key, part in goals:
+            mp = book.of(key) if book is not None and part is not None and part >= 0 else None
+            m = self.explorer.maps.get(key)
+            if mp is None or m is None or part >= len(mp.parts) or not mp.parts[part].tiles.isdisjoint(m.stood):
+                return True
+        return False
 
     def _shut_in(self, here: str, goals, goal: str, short) -> str:
         """For ``why_no_route``: when the known way to ``goals`` leaves a map that the ways used reach from a piece of

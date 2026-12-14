@@ -657,6 +657,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable, Iterable
 
 from harness.gen3 import parts as _parts
@@ -1109,6 +1110,8 @@ class MapMemory:
     say "you cut it N turns ago, and it stands again" (``cleared_words``). Empty in a memory saved before."""
 
     switches: dict[tuple[int, int], SwitchSeen] = field(default_factory=dict)
+    sealed: Callable[[tuple[int, int]], bool] | None = field(default=None, repr=False, compare=False)
+    """Whether a tile lies on ground nothing leads to (``Explorer._sealed``, WP7.82); set by the explorer, not saved."""
     """Each floor switch the player saw go down: the last act it did, and the ground that opened in that act (WP7.79,
     ``lefthere.SwitchSeen``). Empty in a memory saved before."""
 
@@ -1732,6 +1735,7 @@ class Explorer:
             if tiles is None:
                 return set()      # nothing of this map on screen yet
             m = self.maps[key] = MapMemory(key, name, size[0], size[1])
+            m.sealed = partial(self._sealed, key)
         if moved or m.visit == 0:
             self.visits += 1
             m.visit = self.visits
@@ -2575,7 +2579,7 @@ class Explorer:
         for p in book.known(m, m.key):
             if p == mine:
                 continue
-            shows = [s for s in far if s in _sides_in_view(m, mp.parts[p].tiles)]
+            shows = [s for s in far if s in _sides_in_view(m, book.ground_of(m.key, p))]
             if shows:
                 n = found.get(p)
                 rank = (n is None, n or 0, -len(shows), p)
@@ -2590,6 +2594,10 @@ class Explorer:
                                                   if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
         return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
 
+    def _sealed(self, key: str, tile: tuple[int, int]) -> bool:
+        """``tile`` of map ``key`` lies on ground nothing leads to (``PartsBook.sealed``, WP7.82)."""
+        return self.parts is not None and hasattr(self.parts, "sealed") and self.parts.sealed(key, tile)
+
     def unseeable(self, m: MapMemory) -> set[str]:
         """The sides of ``m`` where no map connects whose end no ground of the place brings on screen, stood in or not
         (the ROM's ground, objects left out): nobody ever sees that row, and there is nothing to say of it (WP7.78, item
@@ -2601,7 +2609,7 @@ class Explorer:
         mp = self.parts.ground(m.key) or self.parts.raw(m.key)
         if mp is None or not mp.parts:
             return set()
-        seen = set().union(*(_sides_in_view(m, p.tiles) for p in mp.parts))
+        seen = set().union(*(_sides_in_view(m, p.tiles - self.parts.sealed_tiles(m.key)) for p in mp.parts))
         return {s for s in sides if s not in seen}
 
     # --- ground that changed, and part names given no more (WP7.71) -----------------------------
@@ -3020,7 +3028,7 @@ class Explorer:
                                     _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o),
                                     self._checked_kinds())
                 if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
-                    view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
+                    view = _sides_in_view(o, self.parts.ground_of(key, part)) - _sides_in_view(o, ways.tiles)
                     unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges and s in view]
                     if unseen:
                         left = left + [f"the {_and(unseen)} not seen"]
@@ -3512,6 +3520,7 @@ class Explorer:
             m = self.maps.get(key)
             if m is None:
                 self.maps[key] = saved
+                saved.sealed = partial(self._sealed, key)
                 continue
             m.seen |= saved.seen
             m.stood |= saved.stood
@@ -4690,7 +4699,7 @@ class _Finder:
                 # another part of the place the player is in (``reach`` holds only the walks from where the
                 # player stands), or of a place last left from another part. The part's own ground, all of it
                 # mutually walkable, stands for those walks.
-                reach = set(mp.parts[part].tiles) - behind
+                reach = set(self.ex.parts.ground_of(o.key, part)) - behind
         if not reach:
             return None
         groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach) and not self.done(o.key, 1, g.tiles[0])]
@@ -5172,6 +5181,9 @@ def _groups(m: MapMemory) -> list[_Group]:
             if len(tiles) > 1:
                 break
         members = [m.exits[p] for p in tiles]
+        if e.kind == K_EDGE and m.sealed is not None and not any(x.used or x.came_from for x in members) \
+                and m.sealed(t):
+            continue                # an edge of ground nobody can get to is no way out (WP7.82)
         groups.append(_Group(
             e.kind, e.direction, tiles,
             used=any(x.used for x in members),
