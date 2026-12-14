@@ -66,7 +66,8 @@ def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, sa
     if level == "full":
         helps["naming"] = start == "beginning"  # it types its own names; only the opening asks for any so early
         helps["character"] = bool(character)
-    run |= {"scenario": scenario, "rom_path": str(rom), "states_dir": str(states), "runs_dir": str(runs), "saves_dir": str(saves)}
+    run |= {"scenario": scenario, "rom_path": str(rom), "states_dir": str(states), "runs_dir": str(runs), "saves_dir": str(saves),
+            "stop_on_cut_prompts": True}
     if player.way == "online" and limit > 0:
         run |= {"spend_limit_usd": float(limit), "spend_limit_includes_earlier": True,
                 "price_in_per_m": float(player.price_in), "price_out_per_m": float(player.price_out)}

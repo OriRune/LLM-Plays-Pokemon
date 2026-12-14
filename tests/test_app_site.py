@@ -28,6 +28,7 @@ class Page(Http):
         return super().post("/api/" + path, body, header)
 
 
+HARNESS = Path(__file__).resolve().parent.parent / "harness"
 KEY = "sk-or-test-0123456789"
 ENV = {k: v for k, v in os.environ.items() if k != KEY_ENV}
 
@@ -215,6 +216,38 @@ def test_the_page_and_its_token(tmp_path):
     finally:
         ui.app.close()
         ui.stop()
+
+
+def test_the_watch_page_knows_who_serves_it(tmp_path):
+    """The app's watch page is the viewer's own page with one mark on it; what is new in it is hidden without the mark."""
+    import re
+
+    from harness.web.server import UiServer
+
+    def page(ui, at="/display"):
+        ui.start()
+        try:
+            status, body, _ = Page(ui).get(at)
+            assert status == 200
+            return body.decode().replace(ui.token, "TOKEN")
+        finally:
+            if ui.app is not None:
+                ui.app.close()
+            ui.stop()
+
+    ours = page(make_server(tmp_path / "data", places=(), fetch=nothing, roots=[tmp_path], environ=ENV, say=lambda text: None))
+    usual = page(UiServer(tmp_path))
+    mark = '<meta name="llmplays-app" content="%s">'
+    assert mark % "1" in ours and mark % "" in usual and ours.replace(mark % "1", mark % "") == usual
+    for part in ("myGames", "quitBtn", "nogameLinks", "endLink"):
+        assert re.search(rf'id="{part}"[^>]*hidden', usual), part
+    assert re.search(r'data-act="experts" hidden', usual)
+    js = (HARNESS / "web" / "static" / "display.js").read_text()
+    assert '"llmplays-app"' in js and "&& !OBS" in js   # a stream layout keeps its look
+    plain = " ".join(re.findall(r'W\([^()]*?"[^"]*", "([^"]*)"\)', js)).lower()
+    assert len(plain) > 400
+    for word in ("run", "model", "checkpoint", "prompt", "trial", "budget", "config", "viewer", "[story]"):
+        assert not re.search(rf"(?<!\w){re.escape(word)}(?!\w)", plain), word
 
 
 def test_the_usual_viewer_has_no_start_page(tmp_path):

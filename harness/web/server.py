@@ -1052,7 +1052,7 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _page(self, name: str = "display.html") -> None:
         html = (STATIC / name).read_text(encoding="utf-8")
-        html = html.replace("{{TOKEN}}", self.ui.token)
+        html = html.replace("{{TOKEN}}", self.ui.token).replace("{{APP}}", "1" if self.ui.app is not None else "")
         cookie = f"{COOKIE}={self.ui.token}; Path=/; HttpOnly; SameSite=Strict"
         self._send(HTTPStatus.OK, html.encode(), _TYPES[".html"], {"Set-Cookie": cookie})
 

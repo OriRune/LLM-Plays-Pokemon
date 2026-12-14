@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="llmplays-token" content="{{TOKEN}}">
+<meta name="llmplays-app" content="{{APP}}">
 <meta name="referrer" content="no-referrer">
 <title>LLM Plays</title>
 <link rel="stylesheet" href="/static/display.css">
@@ -12,6 +13,7 @@
 <div class="wrap">
   <header class="frame top">
     <div class="brand">LLM PLAYS</div>
+    <a id="myGames" class="back" href="/games" hidden>‹ My games</a>
     <div class="meta" id="meta">
       <span><b id="model">-</b> <span id="where"></span></span>
       <span>turn <b id="turnNo">-</b></span>
@@ -30,6 +32,7 @@
       <button id="hintBtn" type="button">Hint</button>
       <button id="goalsBtn" type="button">Goals</button>
       <button id="takeBtn" class="go" type="button">Take control</button>
+      <button id="quitBtn" type="button" hidden>Save and stop</button>
       <div class="menuwrap">
         <button id="menuBtn" type="button" aria-haspopup="true" aria-expanded="false" title="More">≡</button>
         <div id="menu" class="menu frame" hidden>
@@ -44,6 +47,7 @@
           <button type="button" data-act="keys">Keys</button>
           <button type="button" data-act="console">Console (opens a new tab)</button>
           <button type="button" data-act="settings">Settings and launcher (new tab)</button>
+          <button type="button" data-act="experts" hidden>For experts…</button>
         </div>
       </div>
     </div>
@@ -52,9 +56,9 @@
   <section class="stage">
     <div class="frame screen" id="screen">
       <img id="game" width="240" height="160" alt="The game picture" hidden>
-      <div class="nogame" id="nogame"><div><h2 id="nogameHead">LOOKING FOR A LIVE RUN</h2><p id="nogameText"></p></div></div>
+      <div class="nogame" id="nogame"><div><h2 id="nogameHead">LOOKING FOR A LIVE RUN</h2><p id="nogameText"></p><p id="nogameLinks" hidden><a class="btn go" href="/start">New game</a> <a class="btn" href="/games">My games</a></p></div></div>
       <div id="band" class="band" hidden></div>
-      <div id="endband" class="endband" hidden><b id="endHead"></b><span id="endText"></span></div>
+      <div id="endband" class="endband" hidden><b id="endHead"></b><span id="endText"></span><a id="endLink" href="/games" hidden>Go on with it under My games</a></div>
       <div class="caption" id="scaleCap"></div>
       <div class="pad" id="pad" aria-label="Buttons for playing by hand">
         <span></span><button type="button" data-btn="UP" aria-label="Up">▲</button><span></span>
@@ -90,7 +94,7 @@
       </div>
 
       <div class="frame miles" id="miles" tabindex="0" role="button" aria-label="Open the list of milestones">
-        <div class="head"><div class="label">Milestones</div><div class="count" id="milesCount"></div></div>
+        <div class="head"><div class="label" id="milesLabel">Milestones</div><div class="count" id="milesCount"></div></div>
         <ol class="chips" id="milesList"></ol>
       </div>
     </div>

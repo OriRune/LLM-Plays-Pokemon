@@ -377,6 +377,7 @@ from pathlib import Path
 from typing import Any, Callable, Protocol, Sequence
 
 from harness.core.config import Config, StoryConfig
+from harness.core.cut_prompts import PromptWatch
 from harness.core.interfaces import MAX_PRESSES_PER_TURN, Action, ActResult, Adapter, Button, Observation, Press, Scenario, WalkAround
 from harness.core.interfaces import Explore
 from harness.core.memory import (
@@ -685,7 +686,7 @@ class TrialResult:
     story_failures: int = 0
     """Story calls that failed; the turns they covered went into the next entry."""
     stopped_because: str | None = None
-    """With ``stopped``: why, when the harness itself stopped the trial (the run's spending limit, WP8.63)."""
+    """With ``stopped``: why, when the harness itself stopped the trial (the run's spending limit, WP8.63; cut prompts, WP8.64)."""
 
 
 @dataclass
@@ -1260,7 +1261,8 @@ Observer = Callable[[str, dict[str, Any]], None]
 - ``trial_end``: end_reason, turns, error; also ``last_turn`` (the last turn played), ``saved_turn`` and
   ``saved_file`` (the newest checkpoint on disk, read back from the trial folder: None when there is
   none) and ``quit`` (true when the operator's ``quit`` ended the trial); ``stopped_because`` (plain
-  words) only when the run's spending limit ended it (``harness.core.spending``)
+  words) and ``stopped_by`` (``spending`` or ``room``) only when the harness itself stopped it: the run's
+  spending limit (``harness.core.spending``), or a server that cut the prompts (``harness.core.cut_prompts``)
 
 An observer must not touch the adapter or the emulator. The data is what the
 harness knows, not what the model is shown, so it ignores the help switches.
@@ -1413,6 +1415,8 @@ class _Trial:
         self.last_result: str | None = None  # the adapter's result line of the last act (None after a skip)
         self.last_skipped = False
         self.model_errors_in_a_row = 0
+        self.prompt_watch = PromptWatch() if config.run.stop_on_cut_prompts else None
+        self._stopped_by: str | None = None
         self._skipped_invalid = False  # the last model turn was skipped for an invalid reply (thinking on demand)
         self.finished = False
 
@@ -1643,7 +1647,7 @@ class _Trial:
             if self.should_stop():
                 self.result.end_reason = "stopped"
                 return
-            if self._spending_stop(turn):
+            if self._own_stop(turn):
                 return
             gate = self._gate(turn)
             if gate == "stop":
@@ -1661,13 +1665,18 @@ class _Trial:
                 self._checkpoint(self.trial.checkpoint_path(turn=turn), turn, "interval")
         self.result.end_reason = "budget"
 
-    def _spending_stop(self, turn: int) -> bool:
+    def _own_stop(self, turn: int) -> bool:
         """Before ``turn``: when the run's spending limit (``harness.core.spending``) lets no further call be
-        made, save the game as the operator's ``quit`` does and end the trial as ``stopped``, saying why."""
+        made, or the server has cut the last prompts (``harness.core.cut_prompts``), save the game as the
+        operator's ``quit`` does and end the trial as ``stopped``, saying why."""
         meter = getattr(self.model, "spending", None)
-        why = meter.blocked() if meter is not None else None
-        if why is None:
+        for kind, watch in (("spending", meter), ("room", self.prompt_watch)):
+            why = watch.blocked() if watch is not None else None
+            if why is not None:
+                break
+        else:
             return False
+        self._stopped_by = kind
         self._manual_save(turn - 1, "", None)
         self.result.end_reason = "stopped"
         self.result.stopped_because = why
@@ -1723,7 +1732,8 @@ class _Trial:
             pass
         self.notify("trial_end", end_reason=self.result.end_reason, turns=self.result.turns, error=self.result.error,
                     last_turn=self.result.first_turn + self.result.turns - 1, saved_turn=saved_turn,
-                    saved_file=saved_file, quit=self._quit, **({"stopped_because": because} if because else {}))
+                    saved_file=saved_file, quit=self._quit,
+                    **({"stopped_because": because, "stopped_by": self._stopped_by} if because else {}))
 
     # ----------------------------------------------------------------- turn
 
@@ -2508,6 +2518,8 @@ class _Trial:
                 break
             self.model_errors_in_a_row = 0
             self.result.model_calls += 1
+            if attempt == 0 and self.prompt_watch is not None:
+                self.prompt_watch.answered(messages, response.prompt_tokens, response.cached_tokens)
             latency += response.latency_s
             prompt_tokens = _add(prompt_tokens, response.prompt_tokens)
             completion_tokens = _add(completion_tokens, response.completion_tokens)

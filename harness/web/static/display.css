@@ -63,6 +63,17 @@ body {
 /* the menu hangs out of the header: a frame's cut corners (clip-path) would cut it away */
 .frame.top { clip-path: none; position: relative; z-index: 15; }
 .brand { font-family: var(--display); font-size: 14px; color: var(--amber); letter-spacing: .06em; }
+.back { font-family: var(--display); font-size: 10px; color: var(--teal); text-decoration: none; padding: 12px 2px; }
+.back:hover { text-decoration: underline; }
+.nogame .btn, .endband a { display: inline-block; font-family: var(--display); font-size: 10px; line-height: 1.5; text-decoration: none; }
+.nogame .btn { margin: 14px 6px 0; padding: 10px 12px; border: 2px solid var(--ink); background: var(--panel-2); color: var(--cream); }
+.nogame .btn.go { background: var(--amber); color: var(--ink); }
+.endband a:not([hidden]) { display: block; }
+body.app #scaleCap, body.nothing .meta, body.nothing .controls, body.nothing .side, body.nothing .party, body.nothing section:not(.stage) { display: none; }
+body.nothing .stage { display: block; }
+body.app .menu button { line-height: 1.5; }
+.endband a { margin-top: 8px; color: inherit; text-decoration: underline; }
+.endband a[hidden], .back[hidden], body.stream .back { display: none; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--num); font-size: 21px; color: var(--dim); }
 .meta b { color: var(--cream); font-weight: 400; }
 .meta .live-dot { color: var(--hp-good); }

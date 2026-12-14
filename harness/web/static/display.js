@@ -19,6 +19,17 @@
   if (BG === "transparent") { document.documentElement.classList.add("clear"); document.body.classList.add("clear"); }
   else if (/^#?[0-9a-fA-F]{6}$/.test(BG)) { document.documentElement.style.background = document.body.style.background = "#" + BG.replace("#", ""); document.body.style.backgroundImage = "none"; }
 
+  // Served by the app (WP8.64, `python -m harness app`): the same page in plain words. `W(usual, plain)` is every text
+  // that differs; nothing else about the page does, and without the app nothing changes.
+  const APP = (document.querySelector('meta[name="llmplays-app"]') || {}).content === "1" && !OBS;
+  const W = (usual, plain) => (APP ? plain : usual);
+  // what the page says after a button, in the app; a button without an entry says nothing
+  const PLAIN_SAID = { pause: "It pauses after this turn.", resume: "The AI plays on.", step: "One turn, then it waits again.",
+    hint: "Your hint is on its way. The AI reads it on its next turn.", goals: "The goals change before the next turn.", pinned: "The goals change before the next turn.",
+    save: "It saves at the end of this turn.", quit: "It finishes this turn, saves and stops.", cards: "They come at the end of this turn.",
+    "control pause": "It pauses after this turn.", "control play": "You have the controls: arrows, Z (A), X (B), Enter (START), Backspace (SELECT).",
+    "control release": "The AI has the controls again.", "inspect start": "Look around as you like. “Done” puts the game back.", "inspect end": "The game is put back as it was." };
+
   const state = {};
   let viewed = false;        // the server's whole view has arrived at least once (cards and comments count from it)
   let lastToast = null;      // the newest toast seq already handled (null until the first view)
@@ -72,10 +83,14 @@
     try {
       const r = await fetch(`/api/${action}`, { method: "POST", headers: { "Content-Type": "application/json", "X-Token": TOKEN }, body: JSON.stringify(body || {}) });
       const data = await r.json().catch(() => ({}));
-      if (!r.ok || !data.ok) { notice(data.error || `could not ${action} (${r.status})`, true); return null; }
-      if (data.said) notice(data.said);
+      if (!r.ok || !data.ok) {
+        if (APP) console.warn(action, data.error || r.status);
+        notice(W(data.error || `could not ${action} (${r.status})`, "That did not work just now. Try it again in a moment."), true); return null;
+      }
+      const said = W(data.said, PLAIN_SAID[body && body.mode ? `${action} ${body.mode}` : action]);
+      if (said) notice(said);
       return data;
-    } catch (e) { notice(`could not reach the viewer: ${e}`, true); return null; }
+    } catch (e) { notice(W(`could not reach the viewer: ${e}`, "LLM Plays does not answer. Is it still open on your computer?"), true); return null; }
   }
 
   function connect() {
@@ -100,21 +115,39 @@
     const showPic = !g.hidden && link.state !== "waiting";
     $("#nogame").hidden = showPic;
     if (!showPic) {
-      $("#nogameHead").textContent = link.state === "waiting" ? "NO LIVE RUN" : link.state === "attached" ? "WAITING FOR THE GAME" : "RUN ENDED";
-      $("#nogameText").textContent = link.message || (link.state === "attached" ? `Attached to ${link.run}: the picture comes with the next frame.` : "");
+      $("#nogameHead").textContent = link.state === "waiting" ? W("NO LIVE RUN", "NO GAME IS GOING ON") : link.state === "attached" ? "WAITING FOR THE GAME" : W("RUN ENDED", "THE GAME HAS STOPPED");
+      $("#nogameText").textContent = W(link.message || (link.state === "attached" ? `Attached to ${link.run}: the picture comes with the next frame.` : ""),
+        link.state === "waiting" ? "Start a new one, or go on with one of yours." : link.state === "attached" ? "The picture comes in a moment." : "");
+      if (APP) { $("#nogameLinks").hidden = link.state === "attached"; if (link.state === "waiting") askWhy(); }
     }
     if (link.state === "waiting") g.hidden = true;
+    document.body.classList.toggle("nothing", APP && link.state === "waiting");   // nothing to show: no empty panels
+  }
+
+  // the app knows more than "no run yet": a game that is just starting, or why it could not start
+  let askT = null;
+  function askWhy() {
+    if (askT) return;
+    askT = setTimeout(() => { askT = null; if ((state.link || {}).state === "waiting") askWhy(); }, 2000);
+    fetch("/api/app/state", { headers: { "X-Token": TOKEN } }).then((r) => r.json()).then((s) => {
+      if ((state.link || {}).state !== "waiting" || !s.playing) return;
+      const p = s.playing;
+      $("#nogameHead").textContent = p.going ? "THE GAME IS STARTING" : p.title ? p.title.toUpperCase() : "NO GAME IS GOING ON";
+      $("#nogameText").textContent = p.going ? "This takes a few seconds." : p.text || "Start a new one, or go on with one of yours.";
+      $("#nogameLinks").hidden = !!p.going;
+    }).catch(() => {});
   }
 
   function renderTop() {
     const t = state.top || {};
-    $("#model").textContent = t.model || "-";
-    $("#where").textContent = t.where ? `· ${t.where}` : "";
+    $("#model").textContent = W(t.model, String(t.model || "").split("/").pop()) || "-";
+    $("#where").textContent = W(t.where ? `· ${t.where}` : "", t.where === "hosted" ? "· online" : "");
     $("#turnNo").textContent = t.turn ? fmt(t.turn) : "-";
-    $("#endsWrap").hidden = !(typeof t.budget === "number");
+    $("#endsWrap").hidden = APP || !(typeof t.budget === "number");
     $("#ends").textContent = fmt(t.budget);
+    if (APP) $("#costWrap").firstChild.textContent = "cost this time ";   // My games shows the whole game's
     $("#costWrap").hidden = !(typeof t.cost_usd === "number");
-    if (typeof t.cost_usd === "number") $("#cost").textContent = "$" + t.cost_usd.toFixed(t.cost_usd < 1 ? 4 : 2);
+    if (typeof t.cost_usd === "number") $("#cost").textContent = "$" + t.cost_usd.toFixed(t.cost_usd < 1 && !(APP && t.cost_usd >= 0.01) ? 4 : 2);
     const sel = $("#speed");
     if (typeof t.speed === "number" && document.activeElement !== sel) {
       const v = String(t.speed === 0 ? 0 : t.speed);
@@ -133,7 +166,7 @@
     if (now.thinking && typeof now.status_since === "number") {
       const secs = Math.max(0, Date.now() / 1000 - now.status_since).toFixed(1);
       const t2 = $("#ticker"); t2.textContent = "";
-      t2.appendChild(document.createTextNode(`${now.status || "thinking…"} ${secs} s `));
+      t2.appendChild(document.createTextNode(`${W(now.status, String(now.status || "").replace(/ the prompt/, "").replace(/^(thinking back): .*/, "$1")) || "thinking…"} ${secs} s `));
       if (now.ticker) t2.appendChild(el("i", null, `· ${now.ticker}`));
     }
   }
@@ -153,6 +186,7 @@
     $("#stepBtn").hidden = !(c.paused && !c.playing && c.can_send);
     $("#stepBtn").disabled = !!c.stepping;
     for (const id of ["#pauseBtn", "#hintBtn", "#goalsBtn", "#takeBtn"]) $(id).disabled = !c.can_send;
+    $("#quitBtn").disabled = !c.can_send;
     for (const b of document.querySelectorAll("#menu .needs-run")) b.disabled = !c.can_send;
   }
 
@@ -187,9 +221,9 @@
     };
     const grp = (text) => ul.appendChild(el("li", "group", text));
     if ((g.pinned || []).length) { grp("YOURS"); g.pinned.forEach((p) => add(ul, "yours", "★", p)); }
-    grp("THE MODEL'S");
+    grp(W("THE MODEL'S", "THE AI'S"));
     if ((g.goals || []).length) g.goals.forEach((p, i) => add(ul, "model", String(i + 1), p));
-    else ul.appendChild(el("li", "none", g.knowledge ? "none written" : "this run keeps no goals"));
+    else ul.appendChild(el("li", "none", g.knowledge ? W("none written", "none yet") : W("this run keeps no goals", "it keeps no goals with this much help")));
     if ((g.side_goals || []).length) {
       const li = el("li"); li.style.display = "block";
       const det = el("details"); det.appendChild(el("summary", null, `SIDE GOALS (${g.side_goals.length})`));
@@ -197,7 +231,7 @@
     }
     if (g.hint) {
       grp("HINT");
-      const sub = g.hint.queued ? "goes into the next prompt" : typeof g.hint.left === "number" ? (g.hint.left > 0 ? `shown for ${g.hint.left} more turn${g.hint.left === 1 ? "" : "s"}` : "shown for the last time") : "";
+      const sub = g.hint.queued ? W("goes into the next prompt", "the AI reads it on its next turn") : typeof g.hint.left === "number" ? (g.hint.left > 0 ? `shown for ${g.hint.left} more turn${g.hint.left === 1 ? "" : "s"}` : "shown for the last time") : "";
       add(ul, "hint", "!", g.hint.text, sub);
     }
     if ((g.tips || []).length) {
@@ -209,7 +243,7 @@
   function renderNow() {
     const n = state.now || {};
     $("#nowTurn").textContent = n.turn ? `turn ${fmt(n.turn)}` : "";
-    $("#thinks").textContent = n.reasoning || (n.invalid ? `(the reply could not be used: ${n.invalid})` : "");
+    $("#thinks").textContent = n.reasoning || (n.invalid ? W(`(the reply could not be used: ${n.invalid})`, "(it gave an answer we could not use)") : "");
     $("#does").textContent = n.actions || "";
     $("#result").textContent = n.result || "";
     if (!n.thinking) $("#ticker").textContent = n.status_kind === "pressing" ? "pressing buttons…" : "";
@@ -331,6 +365,7 @@
     const s = state.story || {}, box = $("#story"), line = $("#storyLine");
     const ch = storyData && storyData.latest_chapter;
     box.classList.toggle("nostory", !hasStory());
+    if (APP) box.hidden = $('#menu [data-act="story"]').hidden = !hasStory();
     line.textContent = "";
     const chLabel = ch ? `Ch. ${ch.number}${ch.title ? ` "${ch.title}"` : ""}` : "";
     if (!s.latest) {
@@ -396,8 +431,8 @@
   }
   function openMilestones() {
     sheet((s) => {
-      s.appendChild(el("h2", null, "Milestones"));
-      s.appendChild(el("p", null, "Read from the game's memory as they latch, never from what the model says. \"Earlier\": reached before this trial began, or before this page could see it."));
+      s.appendChild(el("h2", null, W("Milestones", "Steps so far")));
+      s.appendChild(el("p", null, APP ? "Read from the game itself, never from what the AI says. “Earlier” means before you last pressed Continue." : "Read from the game's memory as they latch, never from what the model says. \"Earlier\": reached before this trial began, or before this page could see it."));
       const list = state.milestones || [];
       if (!list.length) s.appendChild(el("p", null, "None yet in this game."));
       const ol = el("ol", "mlist");
@@ -416,7 +451,11 @@
   function renderEnd() {
     const e = state.end, band = $("#endband");
     band.hidden = !e;
-    if (e) { band.className = "endband" + (e.ok ? "" : " bad"); $("#endHead").textContent = e.head; $("#endText").textContent = e.text; }
+    if (e) {
+      band.className = "endband" + (e.ok ? "" : " bad");
+      $("#endHead").textContent = W(e.head, /^STOPPED: /.test(e.head) ? e.head : "THE GAME HAS STOPPED"); $("#endText").textContent = e.text;
+      $("#endLink").hidden = !APP;
+    }
     renderControl(); tickClock();
   }
 
@@ -439,17 +478,18 @@
     lookResultShown = key; box.hidden = false;
     const n = (r.presses || []).length;
     box.appendChild(el("div", r.restored ? "done" : "bad", r.restored
-      ? `Put back exactly after ${n} press${n === 1 ? "" : "es"}: memory, picture and the run's memories match. Not counted as help.`
-      : `The game could NOT be put back exactly (${Object.entries(r.checks || {}).filter(([, v]) => !v).map(([k]) => k).join(", ") || r.error || "unknown"}): this game now counts as assisted.`));
+      ? `Put back exactly after ${n} press${n === 1 ? "" : "es"}${W(": memory, picture and the run's memories match. Not counted as help.", ".")}`
+      : APP ? "The game could not be put back exactly. It goes on from where it is now." : `The game could NOT be put back exactly (${Object.entries(r.checks || {}).filter(([, v]) => !v).map(([k]) => k).join(", ") || r.error || "unknown"}): this game now counts as assisted.`));
     clearTimeout(lookT); lookT = setTimeout(() => { if (!(state.inspect || {}).active && !(state.inspect || {}).wanted) $("#look").hidden = true; }, r.restored ? 8000 : 30000);
   }
 
   let cardsOpen = false;
   function cardsBody(s) {
     const c = state.cards;
-    s.appendChild(el("h2", null, "Info cards"));
+    s.appendChild(el("h2", null, W("Info cards", "Team and bag")));
     const p = el("p");
-    p.textContent = !c ? "Asking the run for them: they come at the end of this turn, or at once while paused."
+    p.textContent = APP ? (c ? `As it was before turn ${fmt(c.turn)}. Looking here changes nothing in the game.` : "One moment: they come at the end of this turn.")
+      : !c ? "Asking the run for them: they come at the end of this turn, or at once while paused."
       : `As of the boundary before turn ${fmt(c.turn)}${c.sandbox ? ", in the copy of the game you are looking around in" : ""}. Looking at cards changes nothing in the game.${c.error ? " " + c.error : ""}`;
     s.appendChild(p);
     const wrap = el("div", "cards");
@@ -531,21 +571,22 @@
   $("#stepBtn").addEventListener("click", () => post("step"));
   function quitSheet() {
     sheet((s) => {
-      s.appendChild(el("h2", null, "Save and stop the run?"));
-      s.appendChild(el("p", null, "A kept checkpoint is written at the next turn boundary (at once while paused), then the trial ends as stopped and the run with it. The run prints the command to continue it. This does not count as help."));
+      s.appendChild(el("h2", null, W("Save and stop the run?", "Save and stop?")));
+      s.appendChild(el("p", null, APP ? "The AI finishes this turn, then the game is saved and stops. You can go on with it under My games whenever you like." : "A kept checkpoint is written at the next turn boundary (at once while paused), then the trial ends as stopped and the run with it. The run prints the command to continue it. This does not count as help."));
       const row = el("div", "row");
       row.append(button("Save and stop", "go", async () => { if (await post("quit", { confirm: true })) close(); }), button("Cancel"));
       s.appendChild(row);
     });
   }
+  $("#quitBtn").addEventListener("click", quitSheet);
   $("#speed").addEventListener("change", (e) => post("speed", { speed: parseFloat(e.target.value) }));
 
   $("#hintBtn").addEventListener("click", () => sheet((s) => {
-    s.appendChild(el("h2", null, "A hint for the model"));
-    s.appendChild(el("p", "warn", "Hints count as help: this game's results will say it was assisted."));
+    s.appendChild(el("h2", null, W("A hint for the model", "A hint for the AI")));
+    s.appendChild(APP ? el("p", null, "Write what you would tell it, like “Go back and heal first”. It reads your hint, but decides for itself.") : el("p", "warn", "Hints count as help: this game's results will say it was assisted."));
     const ta = el("textarea"); ta.setAttribute("aria-label", "Hint text"); s.appendChild(ta);
     const row = el("div", "row"); const lab = el("label", null, "SHOW FOR"); lab.htmlFor = "hintTurns";
-    const n = el("input"); n.type = "number"; n.id = "hintTurns"; n.min = "1"; n.max = "500"; n.value = "3"; n.style.width = "90px";
+    const n = el("input"); n.type = "number"; n.id = "hintTurns"; n.min = "1"; n.max = "500"; n.value = W("3", "10"); n.style.width = "90px";
     row.append(lab, n, el("span", "muted", "turns")); s.appendChild(row);
     const row2 = el("div", "row");
     row2.append(button("Send hint", "go", async () => {
@@ -561,11 +602,11 @@
     const g = state.goals || {};
     s.appendChild(el("h2", null, "Goals"));
     const p1 = el("p"); p1.appendChild(el("b", null, "Yours")); p1.firstChild.style.color = "var(--rose)";
-    p1.appendChild(document.createTextNode(" stay until you take them off; the model cannot change them. One per line, at most 5. Changing them counts as help.")); s.appendChild(p1);
+    p1.appendChild(document.createTextNode(W(" stay until you take them off; the model cannot change them. One per line, at most 5. Changing them counts as help.", " stay until you take them off; the AI cannot change them. One per line, at most 5."))); s.appendChild(p1);
     const pinned = el("textarea"); pinned.setAttribute("aria-label", "Your goals, one per line"); pinned.value = (g.pinned || []).join("\n"); s.appendChild(pinned);
-    const p2 = el("p"); p2.appendChild(el("b", null, "The model's")); p2.firstChild.style.color = "var(--teal)";
-    p2.appendChild(document.createTextNode(" are its own; edit them only to steer it. This also counts as help.")); s.appendChild(p2);
-    const model = el("textarea"); model.setAttribute("aria-label", "The model's goals, one per line"); model.value = (g.goals || []).join("\n"); s.appendChild(model);
+    const p2 = el("p"); p2.appendChild(el("b", null, W("The model's", "The AI's"))); p2.firstChild.style.color = "var(--teal)";
+    p2.appendChild(document.createTextNode(W(" are its own; edit them only to steer it. This also counts as help.", " are its own. You can change them too; it may change them back."))); s.appendChild(p2);
+    const model = el("textarea"); model.setAttribute("aria-label", W("The model's goals, one per line", "The AI's goals, one per line")); model.value = (g.goals || []).join("\n"); s.appendChild(model);
     const row = el("div", "row");
     row.append(button("Save goals", "go", async () => {
       let ok = true;
@@ -583,12 +624,12 @@
       const ch = el("div", "choices");
       const choice = (title, text, tag, help, act, disabled) => {
         const b = el("button", "choice"); b.type = "button"; b.disabled = !!disabled;
-        b.append(el("b", null, title), el("span", null, text), el("span", "tag" + (help ? " help" : ""), tag));
+        b.append(el("b", null, title), el("span", null, text)); if (!APP) b.append(el("span", "tag" + (help ? " help" : ""), tag));
         if (act) b.addEventListener("click", act); ch.appendChild(b);
       };
-      choice("Just pause", "The model stops after this turn. Nothing in the game changes.", "Not counted as help", false, async () => { if (await post("control", { mode: "pause" })) close(); });
-      choice("Look around", "Open the bag, the party or a summary page in a copy of the game: same keys as playing by hand. Done puts the game back exactly (checked), and the model never sees it. The info cards (≡ menu) need no presses at all.", "Not counted as help if put back exactly", false, async () => { if (await post("inspect", { mode: "start" })) close(); });
-      choice("Play by hand", "Your presses go into the game and are logged as yours, until you give the controls back. Keys: arrows, Z (A), X (B), Enter (START), Backspace (SELECT); Esc gives them back.", "Counts as help", true, async () => { if (await post("control", { mode: "play" })) close(); });
+      choice("Just pause", W("The model stops after this turn. Nothing in the game changes.", "The AI waits after this turn until you press Resume."), "Not counted as help", false, async () => { if (await post("control", { mode: "pause" })) close(); });
+      choice("Look around", APP ? "Open the bag, the team or a menu yourself. When you press Done, the game is exactly as before and the AI never knows." : "Open the bag, the party or a summary page in a copy of the game: same keys as playing by hand. Done puts the game back exactly (checked), and the model never sees it. The info cards (≡ menu) need no presses at all.", "Not counted as help if put back exactly", false, async () => { if (await post("inspect", { mode: "start" })) close(); });
+      choice("Play by hand", APP ? "You play until you give the controls back. Keys: arrows, Z (A), X (B), Enter (START), Backspace (SELECT); Esc gives them back." : "Your presses go into the game and are logged as yours, until you give the controls back. Keys: arrows, Z (A), X (B), Enter (START), Backspace (SELECT); Esc gives them back.", "Counts as help", true, async () => { if (await post("control", { mode: "play" })) close(); });
       s.appendChild(ch); const row = el("div", "row"); row.append(button("Cancel")); s.appendChild(row);
     });
   });
@@ -661,8 +702,8 @@
   /* ------------------------------------------------------------- the viewer's settings sheet */
   function viewerSheet() {
     sheet((s) => {
-      s.appendChild(el("h2", null, "Viewer settings"));
-      s.appendChild(el("p", null, "For this browser only: they change how the page shows the run, never the run. A setting given in the address (for an OBS source) wins over these."));
+      s.appendChild(el("h2", null, W("Viewer settings", "How this page looks")));
+      s.appendChild(el("p", null, APP ? "These change only this page, never the game." : "For this browser only: they change how the page shows the run, never the run. A setting given in the address (for an OBS source) wins over these."));
       const form = el("div", "settings"), inputs = {};
       for (const [k, d] of Object.entries(SETTINGS)) {
         const lab = el("label"); lab.htmlFor = `vs_${k}`;
@@ -682,7 +723,7 @@
         const v = gather();
         if (!saveSettings(v)) notice("This browser would not keep the settings (private window or storage off): they hold until the page is reloaded.", true);
         S = loadSettings(); for (const k of Object.keys(v)) if (!params.has(SETTINGS[k].url)) S[k] = v[k];
-        close(); notice("Viewer settings saved");
+        close(); notice(W("Viewer settings saved", "Saved"));
       }), button("Defaults", null, () => { for (const [k, d] of Object.entries(SETTINGS)) { if (typeof d.def === "boolean") inputs[k].checked = d.def; else inputs[k].value = String(d.def); } say(); }), button("Cancel"));
       s.appendChild(row);
     });
@@ -710,9 +751,34 @@
     sheet((s) => {
       s.appendChild(el("h2", null, "Keys"));
       const k = el("div", "keys");
-      for (const [a, b] of [["Space", "pause or resume"], ["N", "while paused: play one turn, then hold again"], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand or look around"], ["Esc", "give the controls back, end a look-around (the game is put back), or close a sheet"], ["S", "in the stream layout: bring the controls back"]]) { k.append(el("b", null, a), el("span", null, b)); }
+      for (const [a, b] of [["Space", "pause or resume"], ["N", W("while paused: play one turn, then hold again", "while paused: play one turn, then wait again")], ["Arrows, Z, X, Enter, Backspace", "the game's buttons, while you play by hand or look around"], ["Esc", "give the controls back, end a look-around (the game is put back), or close a sheet"], ["S", W("in the stream layout: bring the controls back", "bring the buttons back when they are hidden")]]) { k.append(el("b", null, a), el("span", null, b)); }
       s.appendChild(k); const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
     });
+  }
+
+  function expertsSheet() {
+    sheet((s) => {
+      s.appendChild(el("h2", null, "For experts"));
+      s.appendChild(el("p", null, "You never need these to play. The first two open in a new tab."));
+      const ch = el("div", "choices");
+      for (const [title, text, go] of [["Console", "Everything the AI was sent and what it answered, turn by turn.", () => window.open("/console", "_blank", "noopener")],
+        ["Settings", "Every single switch of the help, and starting a game with your own mix.", () => window.open("/settings", "_blank", "noopener")],
+        ["Pictures for a stream", "This game as a source for OBS, in four layouts.", obsSheet]]) {
+        const b = el("button", "choice"); b.type = "button"; b.append(el("b", null, title), el("span", null, text)); b.addEventListener("click", go); ch.appendChild(b);
+      }
+      s.appendChild(ch); const row = el("div", "row"); row.append(button("Close")); s.appendChild(row);
+    });
+  }
+  if (APP) {
+    document.body.classList.add("app");
+    for (const id of ["#myGames", "#quitBtn"]) $(id).hidden = false;
+    const item = (act) => $(`#menu [data-act="${act}"]`);
+    for (const act of ["quit", "obs", "console", "settings"]) item(act).remove();
+    item("experts").hidden = false;
+    for (const [act, text] of [["milestones", "Steps so far"], ["cards", "Team and bag"], ["stream", "Hide the buttons"], ["viewer", "How this page looks…"]]) item(act).textContent = text;
+    $("#milesLabel").textContent = "Steps so far"; $("#miles").setAttribute("aria-label", "Open the list of steps so far");
+    $("#speed").title = "How fast the game runs"; $("#speed").options[5].textContent = "fastest";
+    $("#liveDot").title = "Connected";
   }
 
   $("#menuBtn").addEventListener("click", (e) => { const m = $("#menu"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
@@ -726,9 +792,10 @@
     if (a === "keys") keysSheet();
     if (a === "save") post("save");
     if (a === "quit") quitSheet();
+    if (a === "experts") expertsSheet();
     if (a === "console") window.open("/console", "_blank", "noopener");
     if (a === "settings") window.open("/settings", "_blank", "noopener");
-    if (a === "stream") { document.body.classList.toggle("stream"); notice(document.body.classList.contains("stream") ? "Stream layout: press S to bring the controls back" : "Controls shown"); }
+    if (a === "stream") { document.body.classList.toggle("stream"); notice(document.body.classList.contains("stream") ? W("Stream layout: press S to bring the controls back", "Press S to bring the buttons back") : "Controls shown"); }
   });
 
   const GAME_KEYS = { ArrowUp: "UP", ArrowDown: "DOWN", ArrowLeft: "LEFT", ArrowRight: "RIGHT", z: "A", Z: "A", x: "B", X: "B", Enter: "START", Backspace: "SELECT" };
@@ -741,7 +808,7 @@
     }
     if (c.looking && e.key === "Escape") { post("inspect", { mode: "end" }); return; }
     if (c.playing && e.key === "Escape") { post("control", { mode: "release" }); return; }
-    if (document.body.classList.contains("stream")) { if (!OBS && (e.key === "s" || e.key === "S")) { document.body.classList.remove("stream"); notice("Controls shown"); } return; }
+    if (document.body.classList.contains("stream")) { if (!OBS && (e.key === "s" || e.key === "S")) { document.body.classList.remove("stream"); notice(W("Controls shown", "Here they are again")); } return; }
     if (e.key === " " && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); if (c.can_send) togglePause(); }
     if ((e.key === "n" || e.key === "N") && c.can_send && c.paused && !c.playing && !c.stepping) post("step");
   });

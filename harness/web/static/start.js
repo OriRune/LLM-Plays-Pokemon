@@ -304,7 +304,7 @@ function stepPlay() {
   const set = (k, v) => { U[k] = v; draw(); };
   const tags = { full: tag("Recommended"), own: tag("Experiment", "quiet") };
   const starting = U.starting || U.busy === "play";
-  return [title("How much help should it get?", "The more help, the further it gets."),
+  return [title("How much help should it get?", "The more help, the further it gets. You can change it later under My games."),
     h("div", { class: "two" }, h("section", { class: "stack" },
         choices("How much help", S.levels.map(l => ({ value: l.key, name: l.name, tags: tags[l.key], about: l.key === "own" && !S.ai.pictures ? "Not for this AI: it cannot see the picture, so nothing would be left." : l.about,
           off: l.key === "own" && !S.ai.pictures })), level, v => set("level", v)),

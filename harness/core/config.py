@@ -1475,6 +1475,9 @@ class RunConfig:
     """Dollars per million prompt tokens, for a provider that reports no cost (only read under a limit)."""
     price_out_per_m: float = 0.0
     """The same for the tokens the model writes."""
+    stop_on_cut_prompts: bool = False
+    """Save and stop when the model server reads clearly less than it was sent, several turns in a row (WP8.64,
+    ``harness.core.cut_prompts``): some programs drop what does not fit without an error."""
     states_dir: str = ""
     """Folder the scenarios' start states are taken from, in place of the adapter's own (the app makes them from
     the person's game file, WP8.63). Empty: the adapter's own. Resolved like ``rom_path``."""
@@ -1485,6 +1488,7 @@ class RunConfig:
             _set(self, key, _float(f"run.{key}", getattr(self, key), 0.0))
         _set(self, "spend_limit_includes_earlier",
              _bool("run.spend_limit_includes_earlier", self.spend_limit_includes_earlier))
+        _set(self, "stop_on_cut_prompts", _bool("run.stop_on_cut_prompts", self.stop_on_cut_prompts))
         _set(self, "trials", _int("run.trials", self.trials, 1))
         _set(self, "extra_trials_on_split", _int("run.extra_trials_on_split", self.extra_trials_on_split, 0))
         _set(self, "max_idle_frames", _int("run.max_idle_frames", self.max_idle_frames, 0))
@@ -1697,7 +1701,7 @@ def _toml_value(v: Any) -> str:
 
 #: ``[run]`` keys written only when they are set: a config without a spending limit reads as it always did.
 _WRITTEN_WHEN_SET = ("spend_limit_usd", "spend_limit_includes_earlier", "price_in_per_m", "price_out_per_m",
-                     "states_dir")
+                     "stop_on_cut_prompts", "states_dir")
 
 
 def to_toml(config: Config, provenance: Mapping[str, str] | None = None) -> str:

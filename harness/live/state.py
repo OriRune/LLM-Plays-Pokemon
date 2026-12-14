@@ -766,8 +766,9 @@ class LiveState(PanelState):
         }.get(str(reason), ("FINISHED", "Finished"))
         text = f"{what} at turn {last}." if last is not None else f"{what}."
         because = d.get("stopped_because")
-        if because:  # the spending limit (WP8.63): why comes first, and the game is safe
-            head, text = "STOPPED: SPENDING LIMIT", f"{because} {text}"
+        if because:  # the spending limit (WP8.63), a cut prompt (WP8.64): why comes first, and the game is safe
+            head = {"room": "STOPPED: TOO LITTLE ROOM"}.get(str(d.get("stopped_by")), "STOPPED: SPENDING LIMIT")
+            text = f"{because} {text}"
         saved = d.get("saved_turn")
         ok = reason != "error"
         if "saved_turn" in d:
