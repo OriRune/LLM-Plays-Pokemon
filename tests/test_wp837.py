@@ -401,6 +401,7 @@ def test_t8063_rebuilt_with_the_step_the_model_would_have_had(tmp_path):
                     'status done, blocked or drop.')
     goals = dict(_knowledge_sections(kb, "", 600, (), "What you know that matches now", side_goals=True,
                                      show_place=True, now=8063))["goals"]
+    logged = logged.replace("If it is a door or stairs, you go", "If it is a door, stairs or an exit mat, you go", 1)   # WP7.79
     # the rules as the switch words them: the field after "next", and the learning example with a step
     field = '\n- "remember": optional.'
     assert logged.count(field) == 1 and logged.count(_EXAMPLE_GOALS) == 1

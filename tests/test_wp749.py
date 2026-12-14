@@ -262,7 +262,7 @@ def test_rom_mt_moon_1f_names_the_part_of_b1f_each_stair_leads_into(adapter):
         "- stairs or entrance (5,6): leads to Mt. Moon - B1F (north-west part), used 10 times",
         "- stairs or entrance (19,14): leads to Mt. Moon - B1F (north part), used 8 times",
         "- stairs or entrance (31,16): leads to Mt. Moon - B1F (south-east part), used 20 times",
-        "- exit mat (18,37), press DOWN: leads to Route 4, used 34 times",
+        "- exit mat (18,37), press DOWN (walk_to goes through): leads to Route 4, used 34 times",
     ]
     other = next(line for line in text if line.startswith("Other places you have been"))
     assert "Route 4 - Pokémon Center 1F" in other and ", Pokémon Center 1F" not in other     # 4. full labels

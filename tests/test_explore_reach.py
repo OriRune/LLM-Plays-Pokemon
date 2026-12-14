@@ -168,7 +168,7 @@ def test_every_exit_says_its_walk_edges_from_their_nearest_tile():
     assert "- north edge at x=1..3: not used yet; 3 steps from here to (1,0), then UP crosses it" in \
         ex.text("1.1", 2, 2, ways)
     ways = Distances(t, (1, 2), 3)                                       # standing on it, or beside the mat
-    assert "- exit mat (1,3), press DOWN: leads to Hut; 1 step from here to (1,3)" in ex.text("1.1", 1, 2, ways)
+    assert "- exit mat (1,3), press DOWN (walk_to goes through): leads to Hut; 1 step from here to (1,3)" in ex.text("1.1", 1, 2, ways)
     ways = Distances(t, (1, 3), 3)
     assert "- exit mat (1,3), press DOWN: leads to Hut; you stand on it" in ex.text("1.1", 1, 3, ways)
     assert "step" not in ex.text("1.1", 1, 3)                            # without the planner: as before

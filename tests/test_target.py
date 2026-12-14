@@ -344,7 +344,7 @@ def test_rom_after_the_starter_the_walker_leaves_the_lab_for_route_1(bridge):
     # 2F); since WP7.24 nothing lies past an edge where no map connects, so rooms give no such sides;
     # 24 since WP7.36 (only ground a walk reaches is a side to see)
     assert fresh.observe().location == "Route 1" and len(lines) == 24
-    assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN; 5 steps from here "
+    assert lines[0] == ("A way out of here you have not used: the exit mat (6,12), press DOWN (walk_to goes through); 5 steps from here "
                         "to (6,12) (south of you).")
     assert lines[-1] == ("A way out of here you have not used: the north edge at x=12..13, 6 steps from here to "
                          "(12,0) (north of you), then UP crosses it.")
