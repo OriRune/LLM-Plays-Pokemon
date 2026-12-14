@@ -704,6 +704,17 @@ def _sea_list(old: str, new: str) -> bool:
         and any(re.match(_SEA_PLACES, n) for n in gone) and all(re.match(_SEA_PLACES, n) for n in gone[:-2])
 
 
+def _sea_edges(old: str, new: str) -> bool:
+    """The lines of a place's exits without the edges only such ground holds, without the parts' names, and with as many
+    later ones moved up into the room."""
+    plain = [[re.sub(r" \(walk_to goes through\)", "", _sea(x)) for x in text.splitlines()] for text in (old, new)]
+    more = re.compile(r"- and \d+ more further away")
+    gone = [x for x in plain[0] if x not in plain[1] and not more.fullmatch(x)]
+    come = [x for x in plain[1] if x not in plain[0] and not more.fullmatch(x)]
+    return bool(gone) and len(come) <= len(gone) and all(
+        re.fullmatch(r"- \w+ edge at [^:]*: not used yet; no way found from here", x) for x in gone)
+
+
 def _ride_steps(old: str, new: str) -> bool:
     """The same line but for how far something on the slope is, counted in presses of a ride, or that no ride stops there."""
     def plain(text: str) -> str:
@@ -716,6 +727,17 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
      "WP7.82 item 95: ground that nothing leads to is no part of a place, and a place with one part left has no part name"),
     ("sealed_list", "explored", _sea_list,
      "WP7.82 item 95, as sealed_parts: such a part is not listed among the other places, and later ones move up"),
+    ("sealed_edges", "explored", _sea_edges, "WP7.82 item 95: a map edge only such ground holds is no way out"),
+    ("sealed_tile", "history|feedback",
+     (r"\(\d+,\d+\) is in the [a-z-]+ part of this place: no way you have used reaches the [a-z-]+ part\.", r""),
+     "WP7.82 item 95, as sealed_parts"),
+    ("sealed_count", "nudge|notice", lambda old, new: (not new and re.fullmatch(
+        r"\d+ exits? not tried yet here cannot be reached from where you are\.", old) is not None)
+     or (re.fullmatch(r"and \d+ more places?\.", old) is not None and re.sub(r"\d+", "", old) == re.sub(r"\d+", "", new)),
+     "WP7.82 item 95: such edges and parts are not counted among what is left to try"),
+    ("sealed_walk_line", "explored", (r"You can walk by yourself with \{\"go_to\".* to any tile of this place a walk reaches\.",
+                                      r"You can walk by yourself to any place named here with .*"),
+     "WP7.82 item 95: with no ground left that no walk reaches, the line is the plain one"),
     ("ride_steps", "explored|place_notes|goals|side_goals", _ride_steps,
      "WP7.82 item 94: with Surf usable too, the steps on Cycling Road's slope count the presses of a ride (WP7.63)"),
     ("no_surf_there", "history|feedback", (r".*(?:face it and press A to Surf|went between them some other way).*",
@@ -725,7 +747,7 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
      "WP7.82 item 94: the water of Cycling Road is told as it is"),
     ("ride_target", "explored", (r"The \w+ side of this place has not been seen: .*", r"Nothing left here\. In .*"),
      "WP7.82 item 94, as ride_steps: a side no ride stops in view of is not named on Cycling Road"),
-    ("sea_target", "explored", (r"(?:Nothing left here\. )?In (?:Route 1[78]|Vermilion City)[^.]*: the \w+ side has not "
+    ("sea_target", "explored", (r"(?:Nothing left here\. )?In (?:Route 1[78]|Vermilion City).*: the \w+ side has not "
                                 r"been seen\.", r"(?:Nothing left here\. )?In .*"),
      "WP7.82 items 94 and 95: a side only ground nothing leads to would show is not named from elsewhere"),
     ("same_sign_again", "history|feedback", (r".*and the text is still going\..*", r".*the same text is open again: .*"),

@@ -218,6 +218,10 @@ def test_the_new_words_are_explained_in_the_continuation_replays():
          "from here to (13,0)"),
         ("ride_steps", "place_notes", 'it is a sign that says "Watch out for...".)',
          'it is a sign that says "Watch out for..."; no way found from here.)'),
+        ("sealed_edges", "explored", "- north edge at x=12..14, in the west part: not used yet; no way found from here\n"
+         "- door (9,6), in the middle part: leads to Vermilion City - House 1; 6 steps from here to (9,7)",
+         "- door (9,6): leads to Vermilion City - House 1; 6 steps from here to (9,7)"),
+        ("sealed_count", "nudge", "and 57 more places.", "and 49 more places."),
         ("no_surf_there", "history", "To go on over the water, face it and press A to Surf.", "No way to (14,35) was found."),
         ("no_surf_said", "feedback", "", "Surf cannot be started on this water."),
         ("led_here", "feedback", "", "In Victory Road - 1F, (3,2) is stairs or an entrance that leads here."),
@@ -231,3 +235,29 @@ def test_the_new_words_are_explained_in_the_continuation_replays():
             ("feedback", "Result: Walked 14 steps and entered Route 17 (west part).", "Result: Walked 2 steps.")):
         assert explain([Difference(section, old, new)])[0].cause not in (
             "sealed_parts", "sealed_list", "ride_steps", "no_surf_there"), (section, old)
+
+
+# ---- the turn item through the loop ----------------------------------------------------------------------------------
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_loop_passes_the_turn_item_only_with_its_switch(tmp_path, on):
+    from harness.core.runlog import read_trial
+    from tests.test_loop import CorridorGame, run
+    seen = []
+    act = CorridorGame.act
+
+    def spy(self, presses, **kwargs):
+        seen.append(tuple(presses))
+        return act(self, [p for p in presses if not isinstance(p, Turn)], **kwargs)
+    CorridorGame.act = spy
+    try:
+        _, _, model, trial = run(tmp_path, [_reply({"turn": "DOWN"}, {"button": "A"})], budget=1, pass_milestone=None,
+                                 overrides={"help": {"turn_action": on}})
+    finally:
+        CorridorGame.act = act
+    record = read_trial(trial.turns_path.parent).records[0]
+    prompt = json.dumps(model.calls[0]["messages"])
+    assert ('turn\\\\\\": \\\\\\"DOWN' in prompt or '{\\"turn\\": \\"DOWN\\"}' in prompt) is on
+    assert record.skipped is not on and bool(seen) is on
+    if on:
+        assert seen[0][0] == Turn(Button.DOWN) and record.actions[0] == Turn(Button.DOWN)
