@@ -1864,6 +1864,10 @@ def changed_words(ex, key: str, mp: MapParts, here: int | None, p: int) -> str |
     (``Explorer.walked_joined``), else None."""
     if here is None or not hasattr(ex, "walked_joined"):
         return None
+    if any(q.iced for q in mp.parts):
+        # readings from before WP7.78 took sliding ice for ground to walk over: Icefall Cave B1F never changed, and
+        # "until 12606 turns ago a walk joined it to this part" was false (item 148, Terra T31700 to T31704)
+        return None
     act = ex.walked_joined(key, mp.parts[here].tiles, mp.parts[p].tiles)
     if act is None:
         return None

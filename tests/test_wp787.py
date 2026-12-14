@@ -151,6 +151,25 @@ def test_the_boulders_that_went_back_are_those_of_this_place(play):
 
 
 @pytest.mark.rom
+def test_ice_once_taken_for_ground_is_no_changed_ground(play):
+    """Item 148: Icefall Cave B1F's parts were one ground in readings from before the ice was read; the Pokémon Mansion's
+    switches did change its ground."""
+    from harness.gen3.parts import changed_words
+    adapter, _ = play("wp785/icefall_29250")
+    ex = adapter.explorer
+
+    def said(name):
+        key = key_of(adapter, name)
+        mp = ex.parts.of(key)
+        return [w for h in mp.parts for p in mp.parts if h.index != p.index
+                for w in [changed_words(ex, key, mp, h.index, p.index)] if w]
+
+    assert said("Icefall Cave - B1F") == []
+    assert all("a walk joined it to this part: the ground here has changed since" in w for w in said("Pokémon Mansion - 2F"))
+    assert said("Pokémon Mansion - 2F")
+
+
+@pytest.mark.rom
 def test_thin_ice_not_fallen_through_is_listed(play):
     """Icefall Cave 1F: the exits named only the five tiles already fallen through, which all drop into one part."""
     adapter, obs = play("wp785/icefall_29250")
