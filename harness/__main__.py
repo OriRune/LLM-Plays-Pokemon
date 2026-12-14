@@ -68,6 +68,9 @@ newest live one) opens the watch window on such a run: it shows the last 200 tur
 game; closing it leaves the run going, and it can be opened again. Its keys write the trial's operator
 queue as the ``--watch`` window's do. ``--watch --serve`` gives both: the window as before, and the bus.
 
+``app`` (WP8.63, ``harness.app``) is the same server for a person who has never used a terminal: a start page
+(``/start``) for the game file, the AI, the help level and Play, with everything it keeps in ``--data DIR``.
+
 ``ui [RUN_OR_RUNS_DIR]`` (default ``runs``) serves the web viewer (``harness.web``) on 127.0.0.1: it prints
 an address with a token to open in a browser on this computer, attaches to the live run (a run started with
 ``--serve``; in a folder of runs, the newest live one), shows the end when the run ends and attaches to a run
@@ -238,6 +241,13 @@ def _parser() -> argparse.ArgumentParser:
                     help="a folder of story books (tools/story_book.py chapters --out) for the story sheet; "
                          "<runs>/.books is always looked in (may be given more than once)")
 
+    app = sub.add_parser("app", help="the start page for everyone: your game file, your AI, how much help, Play (opens "
+                                     "the browser; 127.0.0.1 only)")
+    app.add_argument("--data", type=Path, default=None,
+                     help="folder for everything the app keeps (default: ~/.local/share/llm-plays)")
+    app.add_argument("--port", type=int, default=0, help="the port to listen on (default: a free one)")
+    app.add_argument("--no-browser", action="store_true", help="only print the address")
+
     view = sub.add_parser("view", help="open a window on a finished trial, one turn at a time")
     view.add_argument("trial_dir", type=Path, help="a trial folder (runs/<run>/trial_1), or a run folder with one trial")
 
@@ -339,6 +349,13 @@ def main(
                 _err("error: --port must be from 0 to 65535")
                 return EXIT_CONFIG
             return serve(args.run_dir, port=args.port, say=_err, out=_out, books=args.books)
+        if args.command == "app":
+            from harness.app.serve import serve as serve_app
+
+            if not 0 <= args.port <= 65535:
+                _err("error: --port must be from 0 to 65535")
+                return EXIT_CONFIG
+            return serve_app(args.data, port=args.port, browser=not args.no_browser, say=_err, out=_out)
         if args.command == "save":
             return _cmd_save(args, adapter_factory)
         if args.command == "saves":

@@ -207,8 +207,9 @@ class UiServer:
                  poll_s: float = POLL_S, say: Callable[[str], None] | None = None,
                  client_factory: Callable[[Path], Any] = BusClient, configs_dir: Path | str | None = None,
                  launcher: Launcher | None = None, environ: dict[str, str] | None = None,
-                 fetch: Callable[[str, Any], Any] | None = None, books: Sequence[Path | str] = ()):
+                 fetch: Callable[[str, Any], Any] | None = None, books: Sequence[Path | str] = (), app: Any = None):
         self.path = Path(path)
+        self.app = app  # the start page's site (``harness.app.site.AppSite``, WP8.63), or None: no start page
         self.prefer: Path | None = None  # a run the launcher started: watched in place of the newest live one
         self.token = token or secrets.token_urlsafe(18)
         self.frame_rate = max(1.0, min(float(frame_rate), FRAME_RATE))
@@ -259,6 +260,10 @@ class UiServer:
     @property
     def console_url(self) -> str:
         return f"http://127.0.0.1:{self.port}/console?token={self.token}"
+
+    @property
+    def start_url(self) -> str:
+        return f"http://127.0.0.1:{self.port}/start?token={self.token}"
 
     @property
     def settings_url(self) -> str:
@@ -936,7 +941,8 @@ class _Handler(BaseHTTPRequestHandler):
         url = urlsplit(self.path)
         route = url.path
         if route in ("/", ""):
-            return self._send(HTTPStatus.FOUND, b"", "text/plain", {"Location": f"/display?token={self.ui.token}"})
+            first = "/start" if self.ui.app is not None else "/display"
+            return self._send(HTTPStatus.FOUND, b"", "text/plain", {"Location": f"{first}?token={self.ui.token}"})
         if route == "/display":
             return self._page()
         if route.startswith("/static/"):
@@ -964,11 +970,30 @@ class _Handler(BaseHTTPRequestHandler):
             return self._console(route[len("/api/console/"):], parse_qs(url.query))
         if route == "/settings":
             return self._page("settings.html")
+        if route == "/start" and self.ui.app is not None:
+            return self._page("start.html")
+        if route.startswith("/api/app/") and self.ui.app is not None:
+            return self._app(lambda: self.ui.app.get(route[len("/api/app/"):]))
         for prefix in ("/api/settings/", "/api/models/", "/api/launch/"):
             if route.startswith(prefix):
                 q = {k: v[-1] for k, v in parse_qs(url.query).items() if v}
                 return self._settings(lambda: self.ui.settings_get(route[len("/api/"):], q))
         return self._refuse(HTTPStatus.NOT_FOUND, "not found")
+
+    def _app(self, call: Callable[[], Any]) -> None:
+        """Answer a request of the start page. Its errors say what to do (``public()``); anything unexpected goes to
+        the terminal and is told in one plain sentence."""
+        try:
+            return self._json(HTTPStatus.OK, call())
+        except KeyError:
+            return self._json(HTTPStatus.NOT_FOUND, {"ok": False, "title": "Not found", "text": ""})
+        except Exception as exc:  # noqa: BLE001
+            public = getattr(exc, "public", None)
+            if callable(public):
+                return self._json(HTTPStatus(getattr(exc, "status", 409)), public())
+            self.ui.say(f"app: {type(exc).__name__}: {exc}")
+            return self._json(HTTPStatus.INTERNAL_SERVER_ERROR, {
+                "ok": False, "title": "Something went wrong on our side", "text": "Try it once more."})
 
     def _settings(self, call: Callable[[], Any]) -> None:
         """Answer a settings, models or launcher request: its data, or its error with the status it carries."""
@@ -1080,6 +1105,8 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             return self._json(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "the body must be a JSON object"})
         action = url.path[len("/api/"):]
+        if action.startswith("app/") and self.ui.app is not None:
+            return self._app(lambda: self.ui.app.post(action[len("app/"):], body))
         if action.startswith(("settings/", "models/", "launch/")):
             return self._settings(lambda: self.ui.settings_post(action, body))
         try:

@@ -1,0 +1,255 @@
+"""WP8.63: the start page's server side: lists of models, the key, the steps in order, Play. Only stand-ins on free
+ports of 127.0.0.1; everything is kept in temp folders."""
+from __future__ import annotations
+
+import json
+import os
+import stat
+import time
+from pathlib import Path
+
+import pytest
+
+from harness.app import finder
+from harness.app.serve import make_server, serve
+from harness.app.site import AppError, AppSite
+from harness.web.models import KEY_ENV
+from tests.fake_models import FakeModels
+from tests.test_web import Http, _wait
+
+
+class Page(Http):
+    def json(self, path):
+        status, body, _ = self.get(path)
+        assert status == 200
+        return json.loads(body)
+
+    def post(self, path, body, header=True):
+        return super().post("/api/" + path, body, header)
+
+
+KEY = "sk-or-test-0123456789"
+ENV = {k: v for k, v in os.environ.items() if k != KEY_ENV}
+
+
+def nothing(url, headers):
+    raise AssertionError(f"asked {url}")
+
+
+def site(tmp_path, **kw):
+    kw = {"places": (), "openrouter": "http://127.0.0.1:9/api/v1", "fetch": nothing, "roots": [tmp_path], "environ": ENV,
+          "say": lambda text: None, **kw}
+    return AppSite(tmp_path / "data", **kw)
+
+
+# --------------------------------------------------------------------------------------------- the model lists
+
+
+def test_the_lists_are_only_read_and_sorted_out():
+    with FakeModels("ollama", [{"name": "gemma4:latest"}, {"name": "big:cloud", "cloud": True, "vision": False},
+                               {"name": "nomic-embed-text", "chat": False}]) as ol, \
+            FakeModels("lmstudio", [{"name": "qwen"}, {"name": "bge", "chat": False}]) as lm, \
+            FakeModels("llamacpp", [{"name": "strange"}]) as lc:
+        found = finder.look(((lm.port, "LM Studio"), (1, "llama.cpp"), (lc.port, "llama.cpp"), (ol.port, "Ollama")))
+        assert [(f.name, f.program, f.pictures, f.cloud) for f in found] == [
+            ("qwen", "LM Studio", True, False), ("strange", "llama.cpp", None, False), ("gemma4", "Ollama", True, False),
+            ("big:cloud", "Ollama", False, True)]
+        assert {m for fake in (ol, lm, lc) for m, _, _ in fake.requests} == {"GET"}
+
+
+def test_the_usual_places():
+    assert [p for p, _ in finder.USUAL] == [1234, 8080, 8081, 11434]
+
+
+def test_more_room_makes_a_second_entry_with_a_larger_context():
+    with FakeModels("ollama", [{"name": "gemma4:12b", "room": 4096}]) as fake:
+        made = finder.more_room(f"{fake.root}/v1", "gemma4:12b")
+        posts = [(path, body) for method, path, body in fake.requests if method == "POST"]
+        assert len(posts) == 1 and posts[0][0] == "/api/create"
+        assert posts[0][1]["from"] == "gemma4:12b" and posts[0][1]["parameters"] == {"num_ctx": 32768}
+        assert posts[0][1]["model"] == made != "gemma4:12b"
+        with pytest.raises(finder.RoomError) as err:
+            finder.more_room(f"{fake.root}/v1", "nope")
+        assert "HTTP" not in str(err.value) and "num_ctx" not in str(err.value)
+
+
+# --------------------------------------------------------------------------------------------- the key
+
+
+def test_the_key_is_kept_for_its_owner_and_never_shown(tmp_path):
+    with FakeModels("openrouter", [{"name": "anthropic/claude-haiku-5.5", "title": "Claude Haiku 5.5"}, {"name": "a/small", "room": 8192},
+                                   {"name": "a/free", "prompt": "0", "completion": "0"}, {"name": "a/odd", "prompt": "-1"}], key=KEY) as fake:
+        from harness.web.models import http_json
+
+        s = site(tmp_path, openrouter=f"{fake.root}/api/v1", fetch=http_json)
+        for bad in ("", "short", "two words that are long enough", "sk-or-wrong-000000000", "é" * 30):
+            with pytest.raises(AppError) as err:
+                s.post("key/save", {"key": bad})
+            assert not bad or bad not in json.dumps(err.value.public())
+        assert s.keys.read() is None
+        assert s.post("key/save", {"key": f"  {KEY}\n"}) == {"ok": True, "credit": 4.0}
+        assert stat.S_IMODE(s.keys.path.stat().st_mode) == 0o600 and stat.S_IMODE(s.data.stat().st_mode) == 0o700
+        assert s.launcher.environ[KEY_ENV] == KEY and KEY_ENV not in s.base_environ
+        models = s.post("online/models", {})["models"]
+        assert [m["id"] for m in models] == ["anthropic/claude-haiku-5.5", "a/free"]  # no small room, no unknown price
+        assert models[0]["pick"] == 0 and models[0]["per_100"] == pytest.approx(0.06) and models[1]["per_100"] == 0
+        asked = len(fake.requests)
+        s.post("online/models", {})
+        assert len(fake.requests) == asked  # once a day
+        assert KEY not in json.dumps(s.state()) and s.state()["key"] is True
+        assert [p for p in s.data.rglob("*") if p.is_file() and KEY.encode() in p.read_bytes()] == [s.keys.path]
+        s.post("key/forget", {})
+        assert s.keys.read() is None and KEY_ENV not in s.launcher.environ and s.state()["credit"] is None
+
+
+def test_a_key_of_the_environment_is_not_taken_as_the_persons(tmp_path):
+    s = site(tmp_path, environ={**ENV, KEY_ENV: "sk-or-someone-elses-key"})
+    assert s.state()["key"] is False
+    with pytest.raises(AppError):
+        s.try_out({"way": "online", "id": "x"})
+
+
+# --------------------------------------------------------------------------------------------- the steps
+
+
+def test_nothing_is_open_before_the_game_file(tmp_path):
+    s = site(tmp_path)
+    state = s.state()
+    assert state["game"] is None and state["points"] == {"state": "none"} and state["ai"] is None
+    assert state["chosen"] == {"level": "full", "start": "beginning", "character": False, "limit": 1.0}
+    assert [lv["key"] for lv in state["levels"]] == ["own", "some", "full"]
+    for what, body in (("points/make", {}), ("ai/try", {"way": "here", "id": "x"}), ("play", {}), ("ai/more-room", {})):
+        with pytest.raises(AppError) as err:
+            s.post(what, body)
+        assert err.value.title
+    with pytest.raises(KeyError):
+        s.post("nothing", {})
+    (tmp_path / "x.gba").write_bytes(b"no")
+    assert s.post("game/check", {"path": str(tmp_path / "x.gba")})["game"]["ok"] is False
+    assert s.state()["game"] is None and s.points is None  # a wrong file is not remembered
+
+
+def test_the_page_and_its_token(tmp_path):
+    ui = make_server(tmp_path / "data", places=(), fetch=nothing, roots=[tmp_path], environ=ENV, say=lambda text: None)
+    ui.start()
+    try:
+        http = Page(ui)
+        status, page, _ = http.get("/start")
+        assert status == 200 and b"start.js" in page
+        assert http.get("/static/start.js")[0] == 200 and http.get("/static/start.css")[0] == 200
+        assert http.json("/api/app/state")["ok"]
+        assert http.get("/api/app/state", token=False)[0] == 403
+        assert http.get("/api/app/nope")[0] == 404
+        assert http.post("app/game/check", {"path": "/nope.gba"}, header=False)[0] == 403
+        status, body = http.post("app/ai/try", {"way": "here", "id": "x"})
+        assert status == 409 and body["title"] == "First choose your game file"
+        status, body = http.post("app/game/browse", {"folder": "/etc"})
+        assert status == 403 and body["ok"] is False
+        ui.app.look = lambda: 1 / 0
+        status, body = http.post("app/ai/look", {})
+        assert status == 500 and "division" not in json.dumps(body)
+    finally:
+        ui.app.close()
+        ui.stop()
+
+
+def test_the_usual_viewer_has_no_start_page(tmp_path):
+    from harness.web.server import UiServer
+
+    ui = UiServer(tmp_path)
+    ui.start()
+    try:
+        http = Page(ui)
+        assert http.get("/start")[0] == 404 and http.get("/api/app/state")[0] == 404
+        assert http.post("app/play", {})[0] in (400, 404)
+    finally:
+        ui.stop()
+
+
+def test_the_command_opens_the_browser_unless_told_not_to(tmp_path, monkeypatch):
+    def stop(seconds):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr("harness.app.serve.time.sleep", stop)
+    opened, said = [], []
+    assert serve(tmp_path / "a", opener=lambda url: opened.append(url) or True, out=said.append, say=said.append) == 0
+    assert len(opened) == 1 and "/start?token=" in opened[0]
+    assert serve(tmp_path / "b", browser=False, opener=lambda url: 1 / 0, out=said.append, say=said.append) == 0
+    from harness.__main__ import main
+
+    assert main(["app", "--data", str(tmp_path / "c"), "--no-browser"]) == 0
+    assert (tmp_path / "c" / "runs").is_dir()
+
+
+def test_no_jargon_on_the_page():
+    """What the page can show: its texts, the levels' and the failures' words."""
+    import ast
+    import re
+
+    from harness.app import gamefile, keys, levels, practice
+    from harness.app import site as site_module
+
+    static = Path(__file__).resolve().parents[1] / "harness" / "web" / "static"
+    shown = re.findall(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', (static / "start.js").read_text(encoding="utf-8"))
+    texts = [a or b for a, b in shown if " " in (a or b) and re.match(r"[A-Z]", a or b)]
+    assert len(texts) > 60
+    for module in (levels, practice, gamefile, site_module, keys):
+        tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
+        about = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}  # docstrings
+        texts += [n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str)
+                  and id(n) not in about and re.match(r"[A-Z][^ ]* ", n.value)]
+    for text in texts:
+        assert not re.search(r"\b(harness|config|preset|tokens?|ROM|SHA|JSON|HTTP|endpoint|num_ctx|context window|toml|"
+                             r"milestones?|emulator core|API|localhost)\b", text), text
+
+
+# --------------------------------------------------------------------------------------------- a whole game
+
+
+@pytest.mark.rom
+def test_from_the_game_file_to_a_game_that_is_going_on(tmp_path, rom_path):
+    """The whole way, with the real game and a stand-in for Ollama: the file, an AI with too little room, more room,
+    Play, the display, save and stop."""
+    before = os.stat(rom_path)
+    said = []
+    with FakeModels("ollama", [{"name": "gemma4:12b", "room": 4096, "thinks": "reasoning_effort"}]) as fake:
+        ui = make_server(tmp_path / "data", places=((fake.port, "Ollama"),), fetch=nothing, roots=[tmp_path], environ=ENV,
+                         say=said.append)
+        ui.start()
+        try:
+            http = Page(ui)
+
+            def state():
+                return http.json("/api/app/state")
+
+            assert http.post("app/game/check", {"path": str(rom_path)})[1]["game"]["ok"]
+            _wait(lambda: state()["points"]["state"] == "ready", 90)
+            found = http.post("app/ai/look", {})[1]["found"]
+            assert [f["name"] for f in found] == ["gemma4:12b"]
+            assert http.post("app/ai/try", {"way": "here", "id": found[0]["id"]})[0] == 200
+            assert http.post("app/ai/try", {"way": "here", "id": found[0]["id"]})[0] == 409
+            _wait(lambda: state()["practice"] is None, 60)
+            assert state()["ai"]["result"]["problems"][0]["kind"] == "room" and state()["ai"]["result"]["more_room"]
+            assert http.post("app/play", {})[0] == 409  # it cannot play yet
+            assert http.post("app/ai/more-room", {})[0] == 200
+            _wait(lambda: state()["practice"] is None, 90)
+            assert state()["ai"]["result"]["ok"], state()["ai"]
+            assert http.post("app/play", {"level": "nonsense"})[0] == 400
+            assert http.post("app/play", {"level": "full", "start": "bedroom", "character": False, "limit": 1.0})[0] == 200
+            _wait(lambda: state()["playing"].get("state") == "running", 60)
+            assert http.post("app/play", {})[1]["title"] == "A game is going on already"
+            run = next(p for p in (tmp_path / "data" / "runs").iterdir() if p.is_dir() and not p.name.startswith("."))
+            _wait(lambda: (run / "trial_1" / "turns.jsonl").is_file(), 60)
+            _wait(lambda: http.post("quit", {"confirm": True})[0] == 200, 60)
+            _wait(lambda: not state()["playing"]["going"], 60)
+            assert json.loads((run / "trial_1" / "trial.json").read_text())["end_reason"] == "stopped"
+            written = list((tmp_path / "data" / "configs").glob("*.toml"))
+            assert len(written) == 1 and "thinking_on_demand = true" in written[0].read_text()
+        finally:
+            ui.app.close()
+            ui.stop()
+            for launch in ui.launcher.launches.values():
+                if launch.proc is not None and launch.proc.poll() is None:
+                    launch.proc.terminate()
+    assert os.stat(rom_path).st_mtime_ns == before.st_mtime_ns
+    assert not [p for p in (tmp_path / "data").rglob("*") if p.is_file() and p.stat().st_size == before.st_size]  # no copy of it
