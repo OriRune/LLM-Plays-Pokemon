@@ -208,7 +208,7 @@ def _parser() -> argparse.ArgumentParser:
                                                   "(quit: save and stop the run after this turn); the tip's text for tip; a tip's number "
                                                   "then its new text for tip_edit; a tip's number for tip_on, tip_off and tip_remove (or all)")
     operator.add_argument("--places", default=None,
-                          help="tip, tip_edit: show the tip only in these places, comma-separated (\"Mt. Moon,Route 4\")")
+                          help="tip, tip_edit, hint: show it only in these places, comma-separated (\"Mt. Moon,Route 4\")")
     operator.add_argument("--turns", type=int, default=None,
                           help="tip, tip_edit: the tip ends after it was shown on this many model turns; "
                                "hint: show it in this many prompts (default prompt.hint_turns, 10)")
@@ -1129,6 +1129,8 @@ def _cmd_operator(args: argparse.Namespace) -> int:
             if args.turns < 1:
                 raise ConfigError("operator hint: --turns must be at least 1")
             text = f"{text}\nturns: {args.turns}"
+        if kind == "hint" and args.places is not None and args.places.strip(" ,"):
+            text = f"{text}\nplaces: {args.places}"
         write_command(folder, kind, text)
         if kind == "pinned":    # the operator's words: say now what will be shown cut (WP8.57)
             from harness.core.operator import pinned_notes

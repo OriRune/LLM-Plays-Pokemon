@@ -503,6 +503,8 @@ class ParsedReply:
     """The note on the current place (``place_notes`` switch), flattened, or None."""
     place_note_problem: str | None = None
     """Why a ``place_note`` that was sent could not be used (it was dropped), or None."""
+    no_reasoning: bool = False
+    """True when the reply sent actions and no ``reasoning`` (``reasoning`` is then empty; WP8.62)."""
     rescued: bool = False
     """True when the object was taken out of a text that was not JSON alone (``rescue=True``)."""
     writes_cut: tuple[int, int] | None = None
@@ -1430,6 +1432,11 @@ def parse_reply(
         optional = ("side_goals", *optional)
     if commentary:
         optional = ("comment", *optional)
+    # WP8.62: a reply whose only fault is that it gives no reasoning is played (Mistral Small 4 left it out of
+    # 9 of its first 12 replies, each a usable action, and each cost a second call).
+    no_reasoning = "reasoning" not in data and isinstance(data.get("actions"), list) and bool(data["actions"])
+    if no_reasoning:
+        data = {"reasoning": "", **data}
     _check_keys(data, required=("reasoning", "actions"), optional=optional, where="the reply")
 
     reasoning = _parse_reasoning(data)
@@ -1501,7 +1508,7 @@ def parse_reply(
 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
                        rescued=rescued, presses_cut=presses_cut, split_items=split_items,
-                       character_problem=character_problem)
+                       character_problem=character_problem, no_reasoning=no_reasoning)
 
 
 def parse_reflection(

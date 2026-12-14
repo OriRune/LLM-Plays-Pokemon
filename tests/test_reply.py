@@ -196,7 +196,13 @@ def test_top_level_not_object(text):
 
 
 def test_missing_reasoning():
-    assert _reason(_text({"actions": [{"button": "A"}]})) == "missing_field"
+    # Since WP8.62 a reply whose only fault is the missing reasoning is played; without usable actions it is not.
+    parsed = parse_reply(_text({"actions": [{"button": "A"}]}))
+    assert parsed.no_reasoning and parsed.reasoning == "" and len(parsed.presses) == 1
+    assert not parse_reply(_text({"reasoning": "x", "actions": [{"button": "A"}]})).no_reasoning
+    assert _reason(_text({"actions": []})) == "missing_field"
+    assert _reason(_text({"note": "x"})) == "missing_field"
+    assert _reason(_text({"actions": [{"button": "Q"}]})) == "bad_button"
 
 
 def test_missing_actions():

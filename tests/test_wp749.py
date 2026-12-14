@@ -167,7 +167,8 @@ def test_a_skipped_turn_names_the_missing_field_and_the_empty_actions():
         'Your last reply could not be used: the "actions" list is empty: send at least one action, so nothing '
         "was pressed.")
     assert skip_reason("no_actions", empty) == 'no_actions:the "actions" list is empty: send at least one action'
-    assert reply_problem('{"actions": [{"button": "A"}]}', "missing_field") == "the reply has no 'reasoning'"
+    assert reply_problem('{"reasoning": "x"}', "missing_field") == "the reply has no 'actions'"
+    assert reply_problem('{"actions": [{"button": "A"}]}', "missing_field") is None   # played since WP8.62
     assert skipped_turn_text("missing_field") == "Your last reply could not be used (missing_field), so nothing was pressed."
 
 

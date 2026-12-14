@@ -62,7 +62,10 @@ and then. You cannot press anything. You may do at most these two things, throug
 
 1. A hint: one short paragraph shown in the player's prompt for N turns (5 to 30), labelled as from the person \
 running the game. Make it concrete and actionable in the game's own words: places, coordinates as the player's \
-prompt gives them (x across, y down, per map), items, people, which menu entry. One idea, not a walkthrough.
+prompt gives them (x across, y down, per map), items, people, which menu entry. One idea, not a walkthrough. \
+Coordinates start again on every map and floor, and the hint stays up when the player walks on: name the map or \
+floor with every coordinate ("the stairs at (3,2) on 1F"), and when the hint only makes sense in some places, \
+list them in "places", named as the player's Location line names them; it is then shown only there.
 2. Pinned goals: 0 to 3 goals shown above the player's own goals. The player cannot change them, and they \
 PERSIST until you replace or clear them: nothing ends a pin but you (send "pinned" with an empty list to clear \
 them). So a pin must be a goal that stays right until it is done: a destination, an item to get, a person to \
@@ -101,7 +104,7 @@ building the harness, not to the player. Report only what you can point to.
 Reply with one JSON object and nothing else:
 {"assessment": "2 to 4 sentences: what the player is doing, whether it is progressing, what is in the way",
  "action": "none" | "hint" | "pinned" | "both",
- "hint": {"text": "...", "turns": 15, "kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "hint": {"text": "...", "turns": 15, "places": ["Victory Road - 1F"] (or leave it out), "kind": "game_knowledge" | "from_logs", "basis": "..."},
  "pinned": {"goals": ["..."], "done_when": ["..."], "checks": [{"badge": "Marsh"} | {"place": "Fuchsia City"} | null], \
 "kind": "game_knowledge" | "from_logs", "basis": "..."},
  "pin_review": [{"pin": 1, "verdict": "keep" | "replace" | "clear", "why": "..."}],
@@ -512,7 +515,10 @@ class Coach:
         pinned = decision.get("pinned") or {}
         if action in ("hint", "both") and str(hint.get("text", "")).strip():
             turns = max(5, min(30, int(hint.get("turns") or 15)))
-            out.append(self.operator("hint", str(hint["text"]).strip(), "--turns", str(turns)))
+            places = hint.get("places") if isinstance(hint.get("places"), list) else []
+            places = [p for p in (" ".join(str(p).replace(",", " ").split()) for p in places) if p]
+            out.append(self.operator("hint", str(hint["text"]).strip(), "--turns", str(turns),
+                                     *(("--places", ",".join(places)) if places else ())))
         if action in ("pinned", "both") and isinstance(pinned.get("goals"), list):
             goals = [g for g in pinned["goals"] if g][:MAX_PINS]    # one-line and within the limit (clean_pins)
             out.append(self.operator("pinned", *goals) if goals else self.operator("pinned", ""))

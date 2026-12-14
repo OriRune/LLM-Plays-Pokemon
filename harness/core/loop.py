@@ -444,7 +444,7 @@ from harness.core.prompt import (LadderQuestion, ladder_origin_lines, ladder_pro
                                  ladder_repeats_lines, ladder_retry_text)
 from harness.core.reply import parse_ladder_answer
 # Goal menu (WP8.28), likewise.
-from harness.core.tips import TipBook, TipEntry, operator_tip, split_ref, tip_ref
+from harness.core.tips import TipBook, TipEntry, operator_tip, place_matches, split_ref, tip_ref
 from harness.core.clues import ClueIndex, match as clue_match
 from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
                                     held_goals, logged_novelty, menu_letters, menu_option, menu_prompt, parse_pick,
@@ -699,12 +699,20 @@ class _ActiveHint:
     """Carried in from a checkpoint a trial was resumed from, and not yet shown in this trial."""
     turns: int | None = None
     """How many prompts show it, when the operator set it (a ``turns: N`` line); None: ``prompt.hint_turns``."""
+    places: tuple[str, ...] = ()
+    """Where it is shown (a ``places:`` line, matched as a tip's places are); empty: everywhere. A prompt in
+    another place does not show it and still counts toward its turns, so it ends at the same time (WP8.62)."""
 
     def to_json(self) -> dict[str, Any]:
         out: dict[str, Any] = {"turn": self.turn, "text": self.text, "shown": self.shown}
         if self.turns is not None:
             out["turns"] = self.turns
+        if self.places:
+            out["places"] = list(self.places)
         return out
+
+    def here(self, location: str | None) -> bool:
+        return not self.places or any(place_matches(p, location) for p in self.places)
 
     def limit(self, default: int) -> int:
         return default if self.turns is None else self.turns
@@ -724,6 +732,21 @@ def hint_text_and_turns(text: str) -> tuple[str, int | None]:
         elif line.strip():
             words.append(line.strip())
     return " ".join(" ".join(words).split()), turns
+
+
+def hint_places(text: str) -> tuple[str, tuple[str, ...]]:
+    """An operator's hint without its ``places: A, B`` lines, and the places they name (WP8.62): the hint is
+    shown only there. Coordinates start again in every place: on Dec 13, 2026 a coach's "walk_to [3,2]", meant
+    for the stairs of Victory Road 1F, was followed on 2F, where (3,2) is another tile."""
+    words: list[str] = []
+    places: list[str] = []
+    for line in (text or "").splitlines():
+        key, sep, rest = line.partition(":")
+        if sep and key.strip().lower() == "places" and rest.strip(" ,"):
+            places += [" ".join(p.split()) for p in rest.split(",") if p.strip()]
+        else:
+            words.append(line)
+    return "\n".join(words), tuple(dict.fromkeys(places))
 
 
 @dataclass(frozen=True)
@@ -1457,6 +1480,9 @@ class _Trial:
         self._carry_changes: list[dict[str, Any]] = []
         # and for the next model prompt
         self._hints: list[str] = []
+        self._hint_places: tuple[str, ...] = ()           # where the hints above are shown (WP8.62)
+        self._carried_hint_places: tuple[str, ...] = ()
+        self._hints_elsewhere: list[_ActiveHint] = []     # not shown this turn: the player is in another place
         self._carried_hint_turns: int | None = None  # ``_hint_turns`` of the hints the last carry took
         self._hint_turns: int | None = None  # the largest ``turns: N`` of the queued hints (``hint_text_and_turns``)
         self._operator_notes: list[str] = []
@@ -1731,9 +1757,10 @@ class _Trial:
         # The hints the model is shown this turn: the one just given and any earlier one still in its
         # ``prompt.hint_turns`` (a hint carried from a checkpoint a trial resumed from is logged as given now).
         if hint:
-            self._active_hints.append(_ActiveHint(turn, hint, turns=self._carried_hint_turns))
-            self._carried_hint_turns = None
-        hint, hints_shown, inherited = self._hints_for_prompt(turn)
+            self._active_hints.append(_ActiveHint(turn, hint, turns=self._carried_hint_turns,
+                                                  places=self._carried_hint_places))
+            self._carried_hint_turns, self._carried_hint_places = None, ()
+        hint, hints_shown, inherited = self._hints_for_prompt(turn, observation.location)
         for text in inherited:
             self.trial.log_intervention(turn, "hint", text)
             if intervention is None:
@@ -2507,6 +2534,8 @@ class _Trial:
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
+                if parsed.no_reasoning:
+                    record.extra["no_reasoning"] = True  # played all the same (WP8.62)
                 if commentary:
                     parsed = self._tidy_comment(parsed, record)
                 record.invalid_reason = None
@@ -4038,6 +4067,8 @@ class _Trial:
         if queued and self._hint_turns is not None:
             for q in queued:
                 q["turns"] = self._hint_turns
+        for q in queued if self._hint_places else ():
+            q["places"] = list(self._hint_places)
         return kept + queued
 
     def _inherit_hints(self, checkpoint: Path) -> None:
@@ -4058,15 +4089,17 @@ class _Trial:
             limit = self.config.prompt.hint_turns if turns is None else turns
             if (isinstance(turn, int) and not isinstance(turn, bool) and isinstance(text, str) and text.strip()
                     and isinstance(shown, int) and not isinstance(shown, bool) and 0 <= shown < limit):
-                self._active_hints.append(_ActiveHint(turn, text.strip(), shown, inherited=True, turns=turns))
+                self._active_hints.append(_ActiveHint(turn, text.strip(), shown, inherited=True, turns=turns,
+                                                      places=tuple(p for p in item.get("places") or () if isinstance(p, str))))
 
-    def _hints_for_prompt(self, turn: int) -> tuple[str | None, list[dict[str, Any]], list[str]]:
+    def _hints_for_prompt(self, turn: int, location: str | None = None) -> tuple[str | None, list[dict[str, Any]], list[str]]:
         """The hint text for this turn's prompt, the list for ``extra["hints_shown"]`` and the texts of
         inherited hints shown for the first time in this trial. A hint is shown in ``prompt.hint_turns``
         prompts (turns the model answered); one given on an earlier turn carries its turn as a label,
-        newest last, and the hints are joined with spaces."""
+        newest last, and the hints are joined with spaces. A hint with places is left out elsewhere."""
         limit = self.config.prompt.hint_turns
-        active = [h for h in self._active_hints if h.shown < h.limit(limit)]
+        active = [h for h in self._active_hints if h.shown < h.limit(limit) and h.here(location)]
+        self._hints_elsewhere = [h for h in self._active_hints if h.shown < h.limit(limit) and not h.here(location)]
         parts = [h.text if h.turn == turn else f"(hint given on turn {h.turn}) {h.text}" for h in active]
         shown = [{"turn": h.turn, "text": h.text, "nth": h.shown + 1} for h in active]
         inherited = [h.text for h in active if h.inherited]
@@ -4084,15 +4117,18 @@ class _Trial:
     def _count_hint_shows(self, record: TurnRecord, shown: list[dict[str, Any]]) -> None:
         """After the model call: the hints shown in that prompt each count one more show, unless the server
         never answered (then the model has not seen them: ``extra["hints_uncounted"]``), and those shown
-        ``prompt.hint_turns`` times are done."""
-        if not shown:
+        ``prompt.hint_turns`` times are done. A hint kept back because the player is in another place counts too."""
+        elsewhere, self._hints_elsewhere = self._hints_elsewhere, []
+        if elsewhere:
+            record.extra["hints_elsewhere"] = [{"turn": h.turn, "text": h.text, "places": list(h.places)} for h in elsewhere]
+        if not shown and not elsewhere:
             return
         if (record.invalid_reason or "").startswith("model_error") and not record.reply_raw:
             record.extra["hints_uncounted"] = True
             return
         keys = {(h["turn"], h["text"]) for h in shown}
         for h in self._active_hints:
-            if (h.turn, h.text) in keys:
+            if (h.turn, h.text) in keys or any(h is e for e in elsewhere):
                 h.shown += 1
         self._active_hints = [h for h in self._active_hints if h.shown < h.limit(self.config.prompt.hint_turns)]
 
@@ -4682,6 +4718,7 @@ class _Trial:
                 intervention = Intervention("hint", hint)
         out = (intervention, hint, note, self._carry_ops, self._carry_changes)
         self._carried_hint_turns, self._hint_turns = self._hint_turns, None
+        self._carried_hint_places, self._hint_places = self._hint_places, ()
         self._hints, self._operator_notes = [], []
         self._carry_ops, self._carry_changes, self._carry_intervention = [], [], None
         return out
@@ -4708,7 +4745,11 @@ class _Trial:
         result: list[str] = []
         extra: dict[str, Any] = {}
         if kind == "hint":
-            hint_text, hint_turns = hint_text_and_turns(text)
+            scoped, places = hint_places(text)
+            hint_text, hint_turns = hint_text_and_turns(scoped)
+            # Hints given before the same turn are shown as one: only where all of them may be, else everywhere.
+            self._hint_places = (tuple(dict.fromkeys((*self._hint_places, *places)))
+                                 if places and (self._hint_places or not self._hints) else ())
             self._hints.append(hint_text)
             if hint_turns is not None:
                 self._hint_turns = max(self._hint_turns or 0, hint_turns)
