@@ -103,6 +103,7 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                          "worth one.", needs=("commentary", "knowledge_base")),
     "naming": SwitchInfo("acts", "Reply item type types a name on the naming screen and confirms it.",
                          needs=("dialog_text",)),
+    "turn_action": SwitchInfo("acts", "Reply item turn makes the player face a direction without taking a step."),
     "goal_menu": SwitchInfo("memory", "A closed choice for a stalled goal: keep it, take one made from texts the "
                                       "prompt showed, or write one.",
                             needs=("knowledge_base", "reflection", "ram_facts", "loop_detection"),

@@ -205,6 +205,11 @@ the game's naming screen and confirm it, driving the keyboard itself, and the ru
 that a name the game asks for is the model's to choose. The naming screen and what was typed are read in
 the text on screen, which a type needs; asked for without ``dialog_text`` it is an error.
 
+``turn_action`` (opt-in, in no preset; WP7.82) is help that acts: a reply item ``{"turn": "DOWN"}`` makes the adapter
+turn the player to face that way without a step, which the normal press cannot do on open ground: something hidden on
+grass whose only open neighbour faces it along the way could never be picked up (Terra, Dec 13, 2026, some 250 turns).
+The rules say it in one sentence; where the player cannot turn in place (on a bicycle) the feedback says so.
+
 ``tips`` (opt-in, in no preset; WP5.5, the user's decision of Dec 3, 2026: game knowledge is allowed only as
 its own measured help level, never in the defaults) shows the sentences of ``prompt.tips``, as written, in a
 section of every prompt and reflection ("Tips from the person running this game"). They belong to the
@@ -354,6 +359,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "person_check",     # WP7.74
     "progress_record",  # WP8.60
     "local_ledger",     # WP7.81
+    "turn_action",      # WP7.82
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -380,7 +386,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "matchup_record",                                     # WP8.52
      "person_check",                                       # WP7.74
      "progress_record",                                    # WP8.60
-     "local_ledger"}                                       # WP7.81
+     "local_ledger",                                       # WP7.81
+     "turn_action"}                                        # WP7.82
 )
 
 _BASELINE_ON = frozenset(
@@ -780,6 +787,7 @@ class HelpConfig:
     tips: bool | None = None
     character: bool | None = None
     naming: bool | None = None
+    turn_action: bool | None = None
     goal_menu: bool | None = None
     recap: bool | None = None
     game_knowledge: bool | None = None

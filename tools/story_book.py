@@ -211,6 +211,8 @@ def actions_text(actions: Any) -> str:
             out.append(f'choose "{a["choose"]}"')
         elif "explore" in a:
             out.append("explore")
+        elif "turn" in a:
+            out.append(f"turn {a['turn']}")
         else:
             n = a.get("count", 1)
             out.append(f"{str(a.get('button', '?')).upper()}" + (f" x{n}" if n and n != 1 else ""))

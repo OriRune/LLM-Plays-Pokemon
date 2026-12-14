@@ -2447,6 +2447,7 @@ class _Trial:
             "explore": bool(self.config.help.explore_action),    # parsed whenever the switch is on; offered in the window
             "character": bool(getattr(self.config.help, "character", False)),
             "naming": bool(self.config.help.naming),              # help that acts: a type is parsed only with it on
+            "turn_action": bool(getattr(self.config.help, "turn_action", False)),   # help that acts: as naming (WP7.82)
             "intent": self.steps is not None,                     # help.intent: a step is parsed only with it on
             "claim_test": bool(getattr(self.config.help, "claim_test", False)),   # parsed whenever the switch is on
         }
@@ -2458,12 +2459,12 @@ class _Trial:
         knowledge, commentary, side_goals = switches["knowledge"], switches["commentary"], switches["side_goals"]
         pathfinder, place_notes, menu_choice = switches["pathfinder"], switches["place_notes"], switches["menu_choice"]
         explore, character, naming = switches["explore"], switches["character"], switches["naming"]
-        intent, claim_test = switches["intent"], switches["claim_test"]
+        intent, claim_test, turn_action = switches["intent"], switches["claim_test"], switches["turn_action"]
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
                          explore=explore and self._explore_offered,   # the schema names it only when offered
-                         character=character, naming=naming, intent=intent,
+                         character=character, naming=naming, intent=intent, turn_action=turn_action,
                          claim_test=claim_test and self._claim_test_target is not None)
             if self.config.model.json_schema else None
         )
@@ -2531,6 +2532,7 @@ class _Trial:
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                     rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
                     character=character, naming=naming, intent=intent, claim_test=claim_test,
+                    turn_action=turn_action,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -2567,7 +2569,7 @@ class _Trial:
                         )
                     )
                     retry = retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming,
+                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming, turn_action=turn_action,
                                           reply=response.text, thinking=response.thinking)
                     if invalid.reason == "recall_only" and self.knowledge is not None:
                         retry = self._recall_answer(invalid.names, record)   # WP8.56: the entries, then the ask

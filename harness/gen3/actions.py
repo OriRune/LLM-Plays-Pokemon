@@ -621,6 +621,20 @@ no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..
 and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
 from the POKé BALLS pocket: an item submenu opened.", "Chose CANCEL: went back to the start menu.").
 
+Turning in place (WP7.82, the ``turn_action`` switch)
+====================================================
+
+A ``Turn`` item (``{"turn": "DOWN"}``; the core passes one only with the switch on) counts as one press. The
+normal press of a direction is held 12 frames, which turns the player and walks a tile when the way is open, so
+something on open ground (a hidden item on grass) could never be faced: Terra lost some 250 turns to the PP Up of
+Route 13 at (23,14), whose only open neighbour is (23,13). On foot ``_turn`` holds the direction
+``TURN_HOLD_FRAMES`` frames, which only turns the player: "turned down, without a step". Facing that way already,
+nothing is pressed (the same tap would take a step) and the items after it run. On the bicycle, while surfing and off
+the field nothing is pressed, the feedback says so ("did not turn down: a turn is only made on foot, so get off
+the bicycle first (nothing was pressed)") and the act ends with ``turn_failed``, also when it was the last item. A wild battle or a sign a turn opens is told and
+stops the act as after any press. ``executed`` lists the ``Turn`` once; ``details['turns']`` how each ended. The
+exploration memory is not told of the press (a turn toward a door does not try it).
+
 Typing a name (WP7.40, the ``naming`` switch)
 ============================================
 
@@ -675,6 +689,8 @@ over 180 turns, told each time only that the tile could not be stood on). When t
 on, the memory holds nothing named there in this place (an exit, a sign, a person, a tile looked at), and
 exactly one other place holds something named at the same coordinates, that place's tile is named as for
 a tile off the map (``Explorer.where_else``): "In B2F, (31,11) is stairs or an entrance that leads here."
+Since WP7.82 it is also said, whatever this place holds at the tile, of the place just left (``Explorer.led_here``): Luna
+sent walk_to (3,2) on Victory Road 2F (T50240, T50246) meaning 1F's stairs, which had just brought it up.
 (walk_to (31,11), B2F's stairs, sent three times from B1F). Two or more such places: nothing is added.
 ``details['walks']`` has ``part`` and ``elsewhere``.
 
@@ -960,7 +976,7 @@ from typing import Any, Callable, Sequence
 from PIL import Image
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, ClaimTest, Explore, GoTo,
-                                     Press, TypeName, WalkAround, WalkTo)
+                                     Press, Turn, TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
@@ -1008,6 +1024,10 @@ TEST_UNAVAILABLE = "test_unavailable"         # a claim's test with no offer ope
 MAX_TEST_EXITS = 6                            # exits one test goes through at most (harness.gen3.claimtest)
 TEST_LEG_STEPS = 160                           # steps one leg of a test walks at most (a walk_to: 64)
 NAME_FAILED = "name_failed"     # a type that confirmed no name (see "Typing a name")
+TURN_FAILED = "turn_failed"     # a turn that pressed nothing (see "Turning in place")
+TURN_HOLD_FRAMES = {"foot": 4, "bicycle": 0, "surfing": 0}
+"""Frames a turn holds its direction, by the way the player moves; 0: refused, as the brief of WP7.82 asks. Verified: on
+foot and while surfing 1 to 8 frames only turn the player, on the bicycle only 1 does (2 take a step; not on a slope)."""
 CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
 YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
@@ -1940,6 +1960,19 @@ class ChooseRun:
 
 
 @dataclass
+class TurnRun:
+    """One ``turn`` of an act (see "Turning in place")."""
+
+    run: int                     # index of the requested item
+    direction: Button
+    ended: str = ""              # turned, already, not_free, bicycle, cycling_road, surfing, moved or stopped
+    record: PressRecord | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        return {"turn": self.direction.value, "ended": self.ended, "event": self.record.stop if self.record else None}
+
+
+@dataclass
 class TypeRun:
     """One ``type`` of an act (see "Typing a name"): what was typed and the name the game then held."""
 
@@ -2126,6 +2159,7 @@ class Executor:
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
+        self._hold_for: int | None = None        # frames the next press is held, when not the profile's (a turn)
         self.last_text_modes: dict[str, str] = {}
         """The last act's seen texts -> the coarse mode each was collected on (``TextLog.modes``; WP8.39)."""
         self.last_final_box: tuple[str, str] | None = None
@@ -2459,6 +2493,12 @@ class Executor:
         press of the bicycle on a Cycling Road slope may leave the button held for the next press of the run (see
         "Riding the slope")."""
         keep, self._keep_next = self._keep_next, False
+        try:
+            self._press(button, log, keep)
+        finally:
+            self._hold_for = None
+
+    def _press(self, button: Button, log: TextLog | None, keep: bool) -> None:
         self.settled = False
         self._box_on_screen = None
         self._passed = set()
@@ -2477,7 +2517,7 @@ class Executor:
             self._trail_at = self.profile.symbol("gObjectEvents") + avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
             self._trail = []
             self._probe_trail()
-            hold = self._direction_hold(button, avatar[AVATAR_FLAGS])
+            hold = self._hold_for or self._direction_hold(button, avatar[AVATAR_FLAGS])
             self._biking = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)
             self._push = self._boulder_ahead(button, avatar[AVATAR_OBJECT_ID])
             if self._biking and (kept is not None or self._on_slope(button)):
@@ -2492,6 +2532,44 @@ class Executor:
         for _ in range(self.profile.press_release_frames):
             self._step([], log)
         self.bridge.set_keys([])
+
+    def _turn(self, t: TurnRun, index: int, before: Facts, cleared: bool, log: TextLog, settles: list[Settle],
+              records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Run one ``Turn`` (see "Turning in place"): the facts after it, whether they were readable, its stop event."""
+        button = t.direction
+        ms = before.mode_state
+        if kind(ms) != FIELD or not ms.idle:
+            t.ended = "not_free"
+            return before, cleared, TURN_FAILED
+        flags = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_FLAGS)
+        way = "bicycle" if flags & AVATAR_FLAG_BIKE else "surfing" if flags & AVATAR_FLAG_SURFING else "foot"
+        if not TURN_HOLD_FRAMES[way]:
+            from harness.gen3.reader import Reader
+            held = way == "bicycle" and Reader(self.bridge, self.profile).flag("FLAG_SYS_ON_CYCLING_ROAD")
+            t.ended = "cycling_road" if held else way        # nobody gets off it there (FieldUseFunc_Bike)
+            return before, cleared, TURN_FAILED
+        if before.snapshot.facing == _DIR_WORD[button]:
+            t.ended = "already"          # a tap the way the player faces takes a step
+            return before, cleared, None
+        boxes, structure = log.boxes, self._sig.structure()
+        self._before_press(ms, button, auto=False)
+        self._hold_for = TURN_HOLD_FRAMES[way]
+        Executor.press(self, button, log)     # not the adapter's listening press: a turn tries no door or exit
+        st = self.settle(log)
+        settles.append(st)
+        after, cleared = self.facts()
+        event, row = decide(View.of(before), View.of(after), button, printed=log.boxes > boxes,
+                            changed=self._sig.structure() != structure)
+        turned = kind(after.mode_state) == FIELD and after.snapshot.facing == _DIR_WORD[button] \
+            and View.of(after).pos == View.of(before).pos and View.of(after).map == View.of(before).map
+        if turned:
+            event = None                 # ``decide`` reads a direction press that did not move as blocked
+        t.ended = "turned" if turned else "moved" if event is None else "stopped"
+        t.record = PressRecord(index, button, t.run, before, after, st, log.boxes > boxes, False, "changed", event, row,
+                               passed=self._take_passed())
+        self._mark(t.record)
+        records.append(t.record)
+        return after, cleared, event
 
     def _on_slope(self, button: Button) -> bool:
         """The player's tile, or the tile ``button`` leads to, is a Cycling Road slope (WP7.63): read from the
@@ -2778,6 +2856,7 @@ class Executor:
         sent: list[tuple[WalkRun, WalkTo | GoTo, str]] = []   # each walk_to and go_to, as sent, and the map it was sent on
         chooses: list[ChooseRun] = []
         types: list[TypeRun] = []
+        turns: list[TurnRun] = []
         explores: list[ExploreRun] = []
         explore_ok = explore is True     # one explore that walked uses the offer up
         tests: list[ClaimTestRun] = []
@@ -2831,6 +2910,17 @@ class Executor:
                     stop, cut_from = MAP_CHANGED, index
                     break
             item_start = before
+            if isinstance(button, Turn):
+                turn = TurnRun(run, Button(button.direction))
+                turns.append(turn)
+                timeline.append(turn)
+                ran.append(button)
+                before, cleared, event = self._turn(turn, index, before, cleared, log, settles, records)
+                unreadable += 0 if cleared else 1
+                if event is not None and (index < len(buttons) - 1 or event == TURN_FAILED):
+                    stop = event
+                    break
+                continue
             if isinstance(button, TypeName):
                 t = TypeRun(len(types), run, button.text)
                 types.append(t)
@@ -3150,6 +3240,7 @@ class Executor:
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
             **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
             **({"types": [t.to_json() for t in types]} if types else {}),
+            **({"turns": [t.to_json() for t in turns]} if turns else {}),
             **({"tests": [t.to_json() for t in tests]} if tests else {}),
             **({"not_used": [{"press": r.index, "auto": r.auto, "why": not_used_cause(r)}
                              for r in all_records if not_used_cause(r)]}
@@ -3831,7 +3922,8 @@ class Executor:
     def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
         """What the memory adds to a walk_to that found no way from the start (see "Why no way was
         found"): the target's part of this place, and the one other place that holds something named at
-        those coordinates when this place holds nothing there and the tile cannot be stood on."""
+        those coordinates when this place holds nothing there and the tile cannot be stood on; else the place
+        just left, when those coordinates are a way there that leads here (WP7.82)."""
         memory = self.memory
         if memory is None or type(walk) is not WalkRun:
             return
@@ -3841,6 +3933,8 @@ class Executor:
             found = memory.elsewhere_list(key, walk.target, limit=2)
             if len(found) == 1:
                 walk.elsewhere = found[0][0].upper() + found[0][1:] + "."
+        if walk.elsewhere is None:
+            walk.elsewhere = memory.led_here(key, walk.target)
 
     def _pad_lead(self, facts: Facts, tile) -> tuple[int, int] | None:
         """Where the warp pad at ``tile`` of the map ``facts`` are on puts the player, when its destination is this
@@ -7342,6 +7436,26 @@ def _keyboard_words(keys) -> str:
     return ", ".join(words + [" ".join(glyphs)] if glyphs else words)
 
 
+_TURN_REFUSED = {
+    "bicycle": "a turn is only made on foot, so get off the bicycle first",
+    "cycling_road": "a turn is only made on foot, and you are on the bicycle",
+    "surfing": "a turn is only made on foot, and you are surfing",
+    "not_free": "you are not free to move",
+}
+
+
+def _turn_events(t: TurnRun) -> list[_Seg]:
+    """What one ``turn`` did (see "Turning in place")."""
+    way = _DIR_WORD[t.direction]
+    if t.ended == "turned":
+        return [_Seg("turned", f"turned {way}, without a step")]
+    if t.ended == "already":
+        return [_Seg("turned", f"you face {way} already, so nothing was pressed")]
+    if t.record is not None:
+        return _events(t.record)
+    return [_Seg("turned", f"did not turn {way}: {_TURN_REFUSED[t.ended]} (nothing was pressed)")]
+
+
 def _type_phrase(t: TypeRun) -> str:
     """What one type did (see "Typing a name"): the name the game holds after it, or why nothing was
     confirmed and what the screen takes."""
@@ -7419,6 +7533,8 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
         label = "the walk_to"
     elif isinstance(item, TypeRun):
         label = "the name you typed"
+    elif isinstance(item, TurnRun):
+        label = "the turn"
     else:
         label = "it"
     cap = label[0].upper() + label[1:]
@@ -7426,7 +7542,7 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     kb, ka = kind(b), kind(a)
     tail = ""
     what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
-    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, EXPLORE_UNAVAILABLE, TEST_UNAVAILABLE):
+    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, TURN_FAILED, EXPLORE_UNAVAILABLE, TEST_UNAVAILABLE):
         # the item's own phrase has just said it could not be done
         return f"{what[0].upper()}{what[1:]} not run either."
     if event == BLOCKED:
@@ -7634,7 +7750,8 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
                              else [_Seg("walk", _test_phrase(t))] if isinstance(t, ClaimTestRun)
                              else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
                              else [_Seg("paged", _paged_phrase(t))] if isinstance(t, PagedRun)
-                             else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun) else _events(t))])
+                             else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun)
+                             else _turn_events(t) if isinstance(t, TurnRun) else _events(t))])
     # text paged before an item (WP7.49) is told where it happened; its readings count for the changes
     records = _in_order(records, [t for t in timeline if isinstance(t, PagedRun)])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
@@ -7653,7 +7770,7 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push"):
+        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push", "turned"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."

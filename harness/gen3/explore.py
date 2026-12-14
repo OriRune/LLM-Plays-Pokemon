@@ -3347,6 +3347,19 @@ class Explorer:
         return (t in o.exits or t in o.signs or t in o.sign_tiles or t in o.looks
                 or any(not p.gone and (p.x, p.y) == t for p in o.people.values()))
 
+    def led_here(self, key: str, tile: tuple[int, int]) -> str | None:
+        """For a walk_to with no way on map ``key``: "In Victory Road - 1F, (3,2) is stairs or an entrance that leads
+        here.", when ``tile`` is a way on the place the player came from at the last map change and it leads to
+        ``key`` (WP7.82); else None."""
+        if not self.crossings or self.crossings[-1][1] != key:
+            return None
+        left = self.maps.get(self.crossings[-1][0])
+        e = left.exits.get(tuple(tile)) if left is not None and left.key != key else None
+        if e is None or not (e.leads_key == key if e.used else e.came_key == key):
+            return None
+        return next((f"{c[0].upper()}{c[1:]}." for c in self.elsewhere_list(key, tile, len(self.maps))
+                     if c.startswith(f"in {_shortener(self.maps[key].name)(left.name)}, ")), None)
+
     def elsewhere_list(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,
                        named: str | None = None) -> list[str]:
         """``where_else``'s clauses, one per place ("in Pallet Town, (16,13) is a door that leads here"),

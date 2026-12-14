@@ -543,6 +543,10 @@ _FIELD_CHOOSE = """
 _FIELD_TYPE = """
   An item can also be {"type": "NAME"}: on a screen where a name is typed, NAME is typed for you and confirmed, and you are told the name that was given. {"type": ""} confirms with nothing typed, which keeps the name the game gives then. If the screen cannot take NAME (a letter its keyboard does not have, or more letters than it allows), nothing is pressed and you are told what it allows. It counts as one press."""
 
+# The turn item (turn_action, WP7.82): one sentence. Generic: it says what the press does, not what it is good for here.
+_FIELD_TURN = """
+  An item can also be {"turn": "DOWN"} (or UP, LEFT, RIGHT): you turn to face that way without taking a step, so that an A after it acts on the next tile that way even when you could walk onto it."""
+
 _RULES_CHOOSE_EXAMPLE = """
 
 Example of an answer that picks from a menu:
@@ -779,6 +783,7 @@ def rules_text(
     character: bool = False,
     naming: bool = False,
     intent: bool = False,
+    turn_action: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -792,7 +797,8 @@ def rules_text(
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
 
     With ``naming`` (WP7.40) the actions field explains the ``type`` item and one generic rule says that
-    a name the game asks for is the model's to choose.
+    a name the game asks for is the model's to choose. With ``turn_action`` (WP7.82) the actions field
+    explains the ``turn`` item in one sentence.
 
     ``comments_shown`` (``prompt.comments_in_history``) keeps the sentence of the ``comment`` field that
     says recent comments are listed with the recent turns. ``next_field`` (``loop_detection``, with
@@ -830,6 +836,8 @@ def rules_text(
         parts.append(_FIELD_CHOOSE)
     if naming:
         parts.append(_FIELD_TYPE)
+    if turn_action:
+        parts.append(_FIELD_TURN)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -2055,6 +2063,7 @@ def build_prompt(
         menu_choice=bool(switches.menu_choice),
         character=bool(getattr(switches, "character", False)),
         naming=bool(switches.naming),
+        turn_action=bool(getattr(switches, "turn_action", False)),
         intent=bool(getattr(switches, "intent", False)),
     )
 
