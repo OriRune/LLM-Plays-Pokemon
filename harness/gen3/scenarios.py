@@ -56,6 +56,10 @@ _SCENARIOS = (
     Scenario("s0_new_game", "S0 New game: start at the first page of the new-game intro; pass when "
              "the player stands in the bedroom, the intro done",
              STATES / "s0_new_game.state", "entered:MAP_PALLET_TOWN_PLAYERS_HOUSE_2F", 120),
+    # A whole game from that same page (WP8.63): the open run, the intro included.
+    Scenario("new_game_run", "New game run: start at the first page of the new-game intro and play until "
+             "the budget ends; there is no pass milestone",
+             STATES / "s0_new_game.state", None, OPEN_RUN_DEFAULT_BUDGET),
 )
 
 
@@ -356,15 +360,16 @@ def bench_table() -> dict[str, BenchTest]:
     return {t.id: t for t in BENCH}
 
 
-def scenario_table(states_name: str = "firered") -> dict[str, Scenario]:
+def scenario_table(states_name: str = "firered", states_dir: str | Path = "") -> dict[str, Scenario]:
     """Name -> scenario, in the spec's order, then the bench's scenarios.
 
     ``states_name`` is the profile's folder under ``states/`` (``Profile.states_name``). Another ROM
     than FireRed (LeafGreen, WP9.1) gets the spec's scenarios with their states taken from its own
-    folder, only those whose state file is there, and no bench: the bench's saves are FireRed's."""
-    if states_name == "firered":
+    folder, only those whose state file is there, and no bench: the bench's saves are FireRed's. The same
+    with ``states_dir`` (``run.states_dir``), a folder of states a person made from their own file."""
+    if states_name == "firered" and not states_dir:
         return {s.name: s for s in (*_SCENARIOS, *(t.scenario for t in BENCH))}
-    folder = ROOT / "states" / states_name
+    folder = Path(states_dir) if states_dir else ROOT / "states" / states_name
     out = {}
     for s in _SCENARIOS:
         path = folder / Path(s.state_path).name

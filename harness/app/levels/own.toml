@@ -1,0 +1,17 @@
+# On its own (WP8.63): the picture and nothing else. It is the preset "pixels_only", the arm
+# configs/openrouter_haiku55_pixels.toml played (it never left the bedroom in 200 turns).
+
+[model]
+temperature = 0.2
+max_tokens = 500
+thinking = "off"
+outage_wait_s = 1800
+request_timeout_s = 300.0
+
+[help]
+preset = "pixels_only"
+
+[run]
+scenario = "open_run"
+trials = 1
+checkpoint_interval = 50

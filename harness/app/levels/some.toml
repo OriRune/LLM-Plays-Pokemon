@@ -1,0 +1,18 @@
+# Some help (WP8.63): the words on screen, the facts of the game, what the last action did, loop notices and a notepad,
+# and no map, no walking by name, no goals. It is the preset "baseline", the arm configs/openrouter_haiku55_baseline.toml
+# played, so the page's comparison is about this level.
+
+[model]
+temperature = 0.2
+max_tokens = 500
+thinking = "off"
+outage_wait_s = 1800
+request_timeout_s = 300.0
+
+[help]
+preset = "baseline"
+
+[run]
+scenario = "open_run"
+trials = 1
+checkpoint_interval = 50

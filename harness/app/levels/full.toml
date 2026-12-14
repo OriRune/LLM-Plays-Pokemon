@@ -1,0 +1,41 @@
+# Full help, the default of the app (WP8.63): what the long games play with (configs/long_strata_qwen4_moon_menu.toml,
+# configs/codex_luna_mem500.toml), without their tips and with no pinned goals: nobody tells this player about the game.
+# The app replaces [model] with the person's own and fills in [run].
+
+[model]
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 1800
+request_timeout_s = 300.0
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+checkpoint_interval = 50
+
+[prompt]
+map_style = "rays"
+reasoning_turns = 3
+choice_types = false
+knowledge_max_entries = 500

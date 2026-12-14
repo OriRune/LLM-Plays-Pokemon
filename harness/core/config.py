@@ -1475,6 +1475,9 @@ class RunConfig:
     """Dollars per million prompt tokens, for a provider that reports no cost (only read under a limit)."""
     price_out_per_m: float = 0.0
     """The same for the tokens the model writes."""
+    states_dir: str = ""
+    """Folder the scenarios' start states are taken from, in place of the adapter's own (the app makes them from
+    the person's game file, WP8.63). Empty: the adapter's own. Resolved like ``rom_path``."""
 
     def __post_init__(self) -> None:
         _set(self, "scenario", _str("run.scenario", self.scenario))
@@ -1494,6 +1497,8 @@ class RunConfig:
         _set(self, "runs_dir", _path("run.runs_dir", self.runs_dir))
         _set(self, "saves_dir", _path("run.saves_dir", self.saves_dir))
         _set(self, "base_seed", _int("run.base_seed", self.base_seed, 0, 2**32 - 1))
+        if not isinstance(self.states_dir, str):
+            raise ConfigError(f"run.states_dir: expected a folder's path, got {self.states_dir!r}")
 
 
 @dataclass(frozen=True)
@@ -1595,6 +1600,8 @@ def parse_config(data: Mapping[str, Any], base_dir: Path | str | None = None) ->
     run_table = data.get("run", {})
     if "saves_dir" not in run_table:  # unset: next to the runs folder
         resolved["saves_dir"] = resolved["runs_dir"].parent / "saves"
+    if config.run.states_dir:
+        resolved["states_dir"] = os.path.abspath(base / Path(config.run.states_dir).expanduser())
     return replace(config, run=replace(config.run, **resolved))
 
 
@@ -1689,7 +1696,8 @@ def _toml_value(v: Any) -> str:
 
 
 #: ``[run]`` keys written only when they are set: a config without a spending limit reads as it always did.
-_WRITTEN_WHEN_SET = ("spend_limit_usd", "spend_limit_includes_earlier", "price_in_per_m", "price_out_per_m")
+_WRITTEN_WHEN_SET = ("spend_limit_usd", "spend_limit_includes_earlier", "price_in_per_m", "price_out_per_m",
+                     "states_dir")
 
 
 def to_toml(config: Config, provenance: Mapping[str, str] | None = None) -> str:

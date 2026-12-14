@@ -382,10 +382,12 @@ class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
     def __init__(self, bridge, map_style: str = "grid", menu_choice: bool = False,
-                 choice_types: bool = True):
+                 choice_types: bool = True, states_dir: str = ""):
         if map_style not in MAP_STYLES:
             raise ValueError(f"prompt.map_style: unknown map style {map_style!r}; this adapter knows {MAP_STYLES}")
         self.map_style = map_style
+        self.states_dir = states_dir
+        """Folder the scenarios' start states are taken from (``run.states_dir``), or "" for ``states/``."""
         self.choice_types = bool(choice_types)
         self.menu_choice = bool(menu_choice)
         """Show a menu as a list of entries to choose from (the ``menu_choice`` switch; WP7.29)."""
@@ -1594,7 +1596,7 @@ class Gen3Adapter:
     # --- run control ----------------------------------------------------------------
 
     def scenarios(self) -> dict[str, Scenario]:
-        return scenario_table(self.profile.states_name)
+        return scenario_table(self.profile.states_name, self.states_dir)
 
     def start(self, scenario: Scenario, idle_frames: int) -> None:
         if not isinstance(idle_frames, int) or idle_frames < 0:
