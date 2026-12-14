@@ -294,6 +294,8 @@ class GroundWatch:
         self._last: Ground | None = None
         """The first and the last readings of the field in the current act (WP7.76): an act that ends in a battle
         ends where the blocks cannot be read, and the change is told from its last field reading."""
+        self._latest: Ground | None = None
+        """The latest reading, None where the blocks could not be read (WP8.60)."""
         self.book = None
         """The exploration memory (``Explorer``, its ``leaves``), set by the adapter (WP7.77); None: no record."""
         self.label = None
@@ -316,7 +318,7 @@ class GroundWatch:
 
     def note(self, mode_state=None) -> Ground | None:
         """Read the current map's blocks and keep them as its record; the reading, or None."""
-        g = read_ground(self.bridge, self.profile, mode_state)
+        g = self._latest = read_ground(self.bridge, self.profile, mode_state)
         if g is None:
             return None
         if self._first is None:
@@ -381,8 +383,14 @@ class GroundWatch:
             return self._layout(key) if self.memory is not None else None
         return record
 
+    def last(self, key: str):
+        """The blocks of map ``key`` at the latest reading of the act (``note``), None when that was another map or
+        the blocks could not be read then (WP8.60)."""
+        return self._latest.rows if self._latest is not None and self._latest.key == key else None
+
     def forget(self) -> None:
         """A state was loaded: no map was just entered."""
+        self._latest = None
         self._pending = None
         self._on = self._undone = None
 

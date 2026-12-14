@@ -452,6 +452,7 @@ from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, c
 # Goal tie (WP8.46), likewise.
 from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
 from harness.core.prompt import shown_catch_facts   # WP8.53
+from harness.core.prompt import progress_sections   # WP8.60
 from harness.core.said_pressed import SaidVsPressed   # WP8.54
 
 # A trial ends with an error after this many turns in a row where the model
@@ -1753,6 +1754,7 @@ class _Trial:
         battle_record = self._battle_record(turn)  # asked every turn, shown under help.battle_record (WP8.45)
         catch_facts = self._catch_facts(turn)      # asked every turn, shown under help.catch_facts (WP8.53)
         remedy = self._remedy_record(turn)         # asked every turn, shown under help.remedy_record (WP8.55)
+        progress = self._progress_record(turn)     # asked every turn, shown under help.progress_record (WP8.60)
         said = self._said_before_prompt(turn)      # computed every turn, shown under help.said_vs_pressed (WP8.54)
         said_line = said.get("line") if said else None
         said_shown = bool(said_line and getattr(self.config.help, "said_vs_pressed", False)
@@ -1817,6 +1819,7 @@ class _Trial:
             journey=journey_line,
             catch_facts=catch_facts,
             remedy=remedy.get("line") if remedy else None,
+            progress=progress,
             matchup=matchup,
         )
         self._matchup_line = matchup["line"] if matchup_shown and matchup is not None else None   # WP8.52
@@ -1920,6 +1923,8 @@ class _Trial:
         if remedy is not None:
             record.extra["remedy_record"] = {**remedy, "shown": bool(
                 remedy.get("line") and getattr(self.config.help, "remedy_record", False) and self.config.help.ram_facts)}
+        if progress is not None:                    # WP8.60: logged whatever the switch says
+            record.extra["progress_record"] = {**progress, "shown": bool(progress_sections(self.config, progress))}
         if said is not None:
             record.extra["said_vs_pressed"] = {"prompt": {**said, "shown": said_shown}}
         # --- end WP8.53 to WP8.55 ---
@@ -2888,6 +2893,11 @@ class _Trial:
         out = self._ask_adapter("remedy_record", self._goal_words(), turn=turn)
         return out if isinstance(out, dict) else None
 
+    def _progress_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``progress_record`` for the last observation (WP8.60), else None."""
+        out = self._ask_adapter("progress_record", turn=turn)
+        return out if isinstance(out, dict) else None
+
     def _said_before_prompt(self, turn: int) -> dict[str, Any] | None:
         """What the said-against-pressed keeper decided for this prompt (WP8.54), from the adapter's optional
         ``menu_now``; None when nothing waits."""
@@ -3437,6 +3447,7 @@ class _Trial:
             game_knowledge=self._game_knowledge() if self.config.help.game_knowledge else None,
             step_text=None if self.steps is None else self.steps.reflection_text(turn),
             claims=claims,
+            progress=self._progress_record(turn),
         )
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))

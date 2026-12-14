@@ -52,7 +52,7 @@ SMALL_EXTRA_KEYS = ("dialog_text", "seen_text", "location", "comment", "hints_sh
 """Keys of ``extra`` whose presence or small value the turn list needs (the rest is read again on demand)."""
 MEMORY_EXTRA_KEYS = ("recap", "recaps", "game_knowledge", "said_here", "stale_goals", "goal_notes", "waiting_woken",
                      "story_mark", "moment", "moment_asked", "character_sheet", "battle_record", "goal_tie",
-                     "catch_facts", "remedy_record", "said_vs_pressed")
+                     "catch_facts", "remedy_record", "said_vs_pressed", "progress_record")
 """Further memory-like fields a record may carry; the Memory tab shows whichever are present."""
 
 

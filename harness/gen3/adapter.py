@@ -210,6 +210,12 @@ something blocks the way (a tree checked, a scripted stop, a blocking thing name
 sentence such as "the road's closed"); the core finds the earlier texts sharing a rare word in capitals with
 it (``harness.core.clues``). Saved in the sidecar as ``clues``; a checkpoint load merges, ``resume`` with
 ``keep_memory`` false starts with none.
+
+WP8.60. A ``ProgressRecord`` (``progress.py``) sees every settled reading and every boulder push as it happens
+(``Executor.on_push``) and keeps the ground the player opened by pushing a boulder onto a floor switch, the pushes that
+did it and how it was closed again; ``progress_record()`` gives its two texts for the last ``observe``. Saved in the
+sidecar as ``progress``; a checkpoint load merges, ``resume`` with ``keep_memory`` false starts with none. The act's
+pushes, openings and losses are in ``act_details`` as ``progress``.
 """
 from __future__ import annotations
 
@@ -252,12 +258,13 @@ from harness.gen3.milestones import MilestoneTracker, is_trial_only
 from harness.gen3.owned import owned_species
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
+from harness.gen3.progress import ProgressRecord                  # WP8.60
 from harness.gen3.reader import Reader
 from harness.gen3.savepoints import MAX_KEPT as MAX_SAVE_MOMENTS, SavePoints, is_free as _free_start
 from harness.gen3.savepoints import BATTLE_TYPE_TRAINER, BOSS_CLASSES, party_wiped, whited_out_text
 from harness.gen3.trainers import TRAINER_CLASS, TRAINER_SIZE, TRAINERS_COUNT, trainer_name
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.stopwatch import Values as StopValues, stop_speaker, stop_watch
+from harness.gen3.stopwatch import Values as StopValues, coord_events_at, header_of, stop_speaker, stop_watch
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
@@ -455,6 +462,9 @@ class Gen3Adapter:
         self.remedies = RemedyRecord()
         """The healing the player saw work and the attempts that did nothing (``remedies.py``)."""
         # --- end WP8.53 to WP8.55 ---
+        self.progress = ProgressRecord()
+        """The ground the player opened with a boulder, and how it was lost (WP8.60; ``progress.py``)."""
+        self.executor.on_push = self._on_push
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -542,6 +552,36 @@ class Gen3Adapter:
         self.learned.see(self._learned_reading(facts), self.events.acts)
         self.wild_record.see(facts.data, self.events.acts)
         self.transcript.see(facts.data, self.events.acts)      # WP8.52: battles open and close on readings
+        self._progress_reading(facts, key)                     # WP8.60
+
+    def _progress_reading(self, facts: Facts, key: str) -> None:
+        """One settled reading for the progress record (WP8.60). Never fails the act."""
+        if facts.mode_state.detail == "quest_log":
+            return
+        s = facts.snapshot
+        ground = self.executor.ground.last(key) if facts.mode != "battle" else None
+        try:
+            self.progress.see(key, facts.location, (s.x, s.y), ground, self.events.acts, self._flags.var,
+                              party_wiped(facts.data))
+        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            pass
+
+    def _on_push(self, push, boulder: int) -> None:
+        """A boulder the last press pushed (``Executor.on_push``), for the progress record (WP8.60)."""
+        if self._reading is None:
+            return
+        s = self._reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        try:
+            objects = getattr(self.explorer.parts, "objects", None)
+            home = objects.home_of(key, boulder) if objects is not None else None
+
+            def switch_var(tile):
+                events = coord_events_at(self.bridge, header_of(self.bridge, self.profile, key), tile)
+                return events[0][0] if events else None
+            self.progress.pushed(boulder, push.start, push.to, home, self.events.acts, switch_var, push.fell)
+        except Exception:  # noqa: BLE001
+            pass
 
     @staticmethod
     def _learned_reading(facts: Facts):
@@ -961,6 +1001,33 @@ class Gen3Adapter:
 
     # --- end WP8.53 to WP8.55 ---
 
+    def progress_record(self) -> dict[str, Any] | None:
+        """What the player opened with a boulder before, where that bears on the last ``observe`` (WP8.60;
+        ``ProgressRecord.text``): ``{"here", "standing", "why_not"}``, or None in battle and where the record has
+        nothing. Reads RAM (the blocks of the last reading, the boulders' tiles) and memory only; no frame
+        passes."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro") or reading[0].mode == "battle" \
+                or reading[0].mode_state.detail == "quest_log":
+            return None
+        facts, tm = reading
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        last = getattr(self, "_last_ways", None)
+        ways = last[3] if last is not None and last[:3] == (key, s.x, s.y) else None
+        objects = getattr(self.explorer.parts, "objects", None)
+        standing = objects.boulders(key) if objects is not None else {}
+        screen = {t.local_id for t in tm.things} if tm is not None else set()
+        ground = self.executor.ground
+        rows = ground.last(key)
+        if rows is None:                               # nothing read yet since a state was loaded
+            read = read_ground(self.bridge, self.profile, facts.mode_state)
+            rows = read.rows if read is not None and read.key == key else None
+        return self.progress.text(
+            key, rows, self.events.acts,
+            reach=lambda t: ways is not None and tuple(t) in ways.tiles,
+            boulder=lambda i: (standing[i][0], i in screen) if i in standing else None)
+
     def battle_record(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
         """The record of the player's own wild battles for this prompt (WP8.45; ``BattleRecord.text``):
         ``{"lines", "goal", "facts_text"}`` while the last ``observe`` was in a wild battle the record keeps and
@@ -1115,6 +1182,12 @@ class Gen3Adapter:
         self.learned.take_events(self.events.events)
         for record in records:      # the model's presses, then any auto-advance presses
             self.tracker.update(record.after.milestones_now)
+        if whited_out_text(result.seen_text):
+            self.progress.wiped()
+        pushed = self.progress.take_log()
+        if pushed is not None:                         # WP8.60: the log keeps each push and what it opened
+            details = {**details, "progress": pushed}
+            result = dataclasses.replace(result, details=details)
         self.last_details = details
         note = result.blocked_note
         for same in (self._same_text_note(), self.explorer.same_sign_note()):
@@ -1505,6 +1578,7 @@ class Gen3Adapter:
         self.clues.reset()
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
+        self.progress.reset()       # WP8.60
         self.transcript.reset()             # WP8.52
         self.save_points.reset()            # WP5.9
         self._save_moments = []
@@ -1558,6 +1632,7 @@ class Gen3Adapter:
             "clues": self.clues.to_json(),
             "battle_record": self.wild_record.to_json(),
             "remedies": self.remedies.to_json(),       # WP8.55
+            "progress": self.progress.to_json(),       # WP8.60
             "transcript": self.transcript.to_json(),            # WP8.52
             "save_points": self.save_points.to_json(),          # WP5.9
         }
@@ -1580,6 +1655,7 @@ class Gen3Adapter:
         self.clues.load_json(data.get("clues"))              # absent in sidecars from before WP8.39
         self.wild_record.load_json(data.get("battle_record"))  # absent in sidecars from before WP8.45
         self.remedies.load_json(data.get("remedies"))          # absent in sidecars from before WP8.55
+        self.progress.load_json(data.get("progress"))          # absent in sidecars from before WP8.60
         self.save_points.load_json(data.get("save_points"))    # absent in sidecars from before WP5.9
         self._save_moments = []
         self._observe_data = None
@@ -1628,6 +1704,7 @@ class Gen3Adapter:
         self.clues.reset()
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
+        self.progress.reset()       # WP8.60
         self.save_points.reset()    # WP5.9
         self._arrivals = {}
         self._owned_before = None
@@ -1641,6 +1718,7 @@ class Gen3Adapter:
             self.clues.reset()
             self.wild_record.reset()
             self.remedies.reset()       # WP8.55
+            self.progress.reset()       # WP8.60
             self.transcript.load_json(None)    # WP8.52: emptied, a new branch
             self.save_points.reset()           # WP5.9
             self._arrivals = {}
@@ -1704,6 +1782,7 @@ class Gen3Adapter:
             "status_ages": self.status_clock.to_json(),
             "battle_record": self.wild_record.to_json(),
             "transcript": self.transcript.to_json(),
+            "progress": self.progress.to_json(),
             "battle_count": self._battles,
         }
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()

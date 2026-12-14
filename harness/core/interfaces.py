@@ -791,6 +791,12 @@ class Adapter(Protocol):
     #   ``menu_now()`` (the move decision on screen) back the switches ``catch_facts``, ``remedy_record`` and
     #   ``said_vs_pressed``; an adapter without them gives no such lines.
     #
+    #   def progress_record(self) -> dict[str, Any] | None:
+    #       """What the player opened before by its own doing and what still stands of it, where that bears on the
+    #       last observation (``progress_record``, WP8.60): ``{"here": str | None, "standing": str | None,
+    #       "why_not": [...]}`` or None. The core shows ``here`` and ``standing`` as two sections after the goals
+    #       under the switch, and logs the answer always. Reads RAM and memory only."""
+    #
     #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
     #       """The player's own record of wild battles fought while trying to catch (``battle_record``,
     #       WP8.45): ``{"lines": [str, ...], "goal": str | None, "facts_text": str}`` while the last

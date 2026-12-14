@@ -2145,6 +2145,9 @@ class Executor:
         self._left: dict[tuple[tuple[int, int], str | None], tuple[int, tuple[int, int]]] = {}
         """(map (group, number), part word) -> (the act that left it last, the tile left from)."""
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
+        self.on_push: Callable[[BoulderPush, int], None] | None = None
+        """Called with each push of a boulder and the boulder's local id, after the reading that follows the press
+        (WP8.60; set by the adapter)."""
         self.ground = GroundWatch(bridge, profile)
         """The current map's blocks around each act, for "The ground changed here" and "Since you were last
         here" (WP7.65); the adapter gives it the exploration memory's record of each map (``memory``)."""
@@ -2609,13 +2612,18 @@ class Executor:
         if raw[OBJ_FLAGS0] & 1 and raw[OBJ_LOCAL_ID] == local and raw[OBJ_GRAPHICS_ID] == GFX_BOULDER:
             x, y = struct.unpack_from("<hh", raw, OBJ_CURRENT)
             if (x - MAP_OFFSET, y - MAP_OFFSET) == to:
-                return BoulderPush(at, to, fell=False)
+                return self._told_push(BoulderPush(at, to, fell=False), local)
             return None
         from harness.gen3.tilemap import FieldGrid
         grid = FieldGrid(self.bridge, self.profile, to[0], to[1], 1, 1)
         if grid.behavior(*to) == grid.mb.fall_warp:
-            return BoulderPush(at, to, fell=True)
+            return self._told_push(BoulderPush(at, to, fell=True), local)
         return None
+
+    def _told_push(self, push: "BoulderPush", local: int) -> "BoulderPush":
+        if self.on_push is not None:
+            self.on_push(push, local)
+        return push
 
     def _direction_hold(self, button: Button, flags: int) -> int:
         """Frames to hold a direction in the field so that one press is one tile (WP7.61): the profile's

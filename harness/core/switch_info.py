@@ -146,6 +146,9 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                           "nothing, a status under half HP): the last healing the player saw work "
                                           "and the last attempt that did nothing.", needs=("ram_facts",)),
     # --- end WP8.53 to WP8.55 ---
+    "progress_record": SwitchInfo("memory", "Ground the player itself opened by pushing a boulder: the pushes that did "
+                                            "it, where it is blocked again, and what is still open, with how earlier "
+                                            "ones were lost.", needs=("ram_facts",)),   # WP8.60
     "matchup_record": SwitchInfo("memory", "At the battle's action menu and move list: for each move the active "
                                            "Pokémon may choose, in menu order, the effect messages the game showed "
                                            "after its earlier uses on this foe species, with the counts.",

@@ -159,6 +159,12 @@ newly written, the first attempt that did nothing in a stretch of need, or a par
 under half HP), the facts end with the last healing the player saw work (an item and what it did, a person or
 place that healed the party; never a white-out) and the last attempt that did nothing (the adapter's optional
 ``remedy_record``; ``extra["remedy_record"]``).
+``progress_record`` (opt-in, in no preset, needs ``ram_facts``; WP8.60; memory, not strong help) adds up to two short
+sections after the goals, in a turn's prompt and a reflection's: "What you did here before" (ground of this map the player
+opened before by pushing a boulder, blocked again now: the shortest whole run of pushes it made, as history) and
+"Standing now because of what you did" (what it opened that is still open in this place, and where it had gone when
+earlier ones were found undone). From the adapter's optional ``progress_record``; logged as ``extra["progress_record"]``
+in every run.
 ``matchup_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP8.52, stage 1 of the battle
 evidence feed; memory, not strong help) adds one line to the facts at the battle's action menu and move list, in a
 single battle the player fights: for each move the active Pokémon may choose now, in menu order, the explicit
@@ -338,6 +344,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "remedy_record",
     "matchup_record",   # WP8.52
     "person_check",     # WP7.74
+    "progress_record",  # WP8.60
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -362,7 +369,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "goal_tie", "journey",
      "catch_facts", "said_vs_pressed", "remedy_record",   # WP8.53 to WP8.55
      "matchup_record",                                     # WP8.52
-     "person_check"}                                       # WP7.74
+     "person_check",                                       # WP7.74
+     "progress_record"}                                    # WP8.60
 )
 
 _BASELINE_ON = frozenset(
@@ -777,6 +785,7 @@ class HelpConfig:
     remedy_record: bool | None = None    # WP8.55
     matchup_record: bool | None = None   # WP8.52
     person_check: bool | None = None     # WP7.74
+    progress_record: bool | None = None  # WP8.60
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -934,6 +943,11 @@ class HelpConfig:
                 "the party is read from the game's memory"
             )
         # --- end WP8.53 to WP8.55 ---
+        if self.progress_record and not self.ram_facts:
+            raise ConfigError(
+                "help: help.progress_record needs help.ram_facts on: what the player opened and whether it is still "
+                "open is read from the game's memory"
+            )
         if self.naming and not self.dialog_text:
             raise ConfigError(
                 "help: help.naming needs help.dialog_text on: the naming screen, and the name typed so far, "

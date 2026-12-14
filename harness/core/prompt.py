@@ -33,6 +33,9 @@ reuse its prompt cache)::
          ## Side goals: things to look at when ...   (it replaces notes); each "(none)" if empty;
          ## What you did earlier                     only with recap on and a recap built (WP8.34): after the
                                                      goals and their lists, before the entries
+         ## What you did here before                 only with progress_record on (WP8.60) and the adapter's
+         ## Standing now because of what you did     text for it: after the goals and their lists, before
+                                                     the recaps
          ## What you know that matches now           the side goals section only with side_goals on
          ## Things you guessed, not yet checked      only while a shown entry has basis "guess"
          ## Other things you know (names only)       with prompt.memory_names false: "## Other things you
@@ -1598,6 +1601,29 @@ def _expired_claims(knowledge: KnowledgeBase, claims: ClaimChecker | None, now: 
 _GOAL_KEYS = ("pinned", "goals", "step", "side_goals", "waiting", "set_aside")
 
 
+HERE_BEFORE_TITLE = "What you did here before"
+"""The section of the adapter's ``progress_record`` text ``here`` (``help.progress_record``, WP8.60)."""
+
+STANDING_TITLE = "Standing now because of what you did"
+"""The section of its text ``standing``."""
+
+
+def progress_sections(config: Config, progress: Mapping[str, Any] | None) -> list[tuple[str, str]]:
+    """The sections of the adapter's ``progress_record`` answer that has text, only under ``progress_record`` with
+    ``ram_facts``; nothing otherwise."""
+    switches = config.help
+    if not (progress and getattr(switches, "progress_record", False) and switches.ram_facts):
+        return []
+    parts = (("here_before", HERE_BEFORE_TITLE, progress.get("here")), ("standing", STANDING_TITLE, progress.get("standing")))
+    return [(name, _section(title, text.strip("\n"))) for name, title, text in parts if (text or "").strip()]
+
+
+def _insert_progress(sections: list[tuple[str, str]], config: Config, progress: Mapping[str, Any] | None) -> None:
+    """Put ``progress_sections`` right after the goal sections (at the end without any)."""
+    at = max((i for i, (key, _) in enumerate(sections) if key in _GOAL_KEYS), default=len(sections) - 1) + 1
+    sections[at:at] = progress_sections(config, progress)
+
+
 def _insert_after(head: list[tuple[str, str]], key: str, section: tuple[str, str]) -> None:
     """Put ``section`` right after the section ``key`` in ``head`` (after the goal sections without one)."""
     at = next((i for i, (name, _) in enumerate(head) if name == key), None)
@@ -1755,7 +1781,7 @@ SECTION_SWITCHES: dict[str, str | None] = {
     "notes": "notes", "events": "event_log", "asked": "asked_line", "game_knowledge": "game_knowledge",
     "recap": "recap", "journey": "journey", "pinned": "knowledge_base",
     "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
-    "waiting": "goal_ladder",
+    "waiting": "goal_ladder", "here_before": "progress_record", "standing": "progress_record",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
     "place_notes": "place_notes", "history": None, "facts": "ram_facts", "map": "tile_grid",
     "explored": "exploration_map", "seen_text": "dialog_text", "dialog": "dialog_text", "screenshot": "screenshot",
@@ -1898,6 +1924,7 @@ def build_prompt(
     remedy: str | None = None,
     matchup: dict[str, Any] | None = None,
     memory_feedback: str | None = None,
+    progress: Mapping[str, Any] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1918,6 +1945,9 @@ def build_prompt(
     ``matchup`` (WP8.52) is the adapter's ``matchup_line`` answer for this decision reading (``{"line", "anchor"}``,
     plus ``after``: the rows of ``battle_record`` shown after the anchor), its line put into the facts only under
     ``matchup_record`` (``with_matchup``); None or the switch off: nothing.
+
+    ``progress`` (WP8.60) is the adapter's ``progress_record`` answer: up to two sections after the goals and their
+    lists, before the recaps, only under ``progress_record`` (``progress_sections``). None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -2062,6 +2092,7 @@ def build_prompt(
         if switches.place_notes:
             head.append(_place_notes_section(kb, observation.location, claims,
                                              place_spots if switches.goal_check and switches.ram_facts else None))
+    _insert_progress(head, config, progress)       # WP8.60
 
     turns = _history_lines(shown, switches, config.prompt.history_text_tokens, comments=comments_shown,
                            reasoning_turns=config.prompt.reasoning_turns,
@@ -2667,6 +2698,7 @@ def build_reflection_prompt(
     game_knowledge: str | None = None,
     step_text: str | None = None,
     claims: ClaimChecker | None = None,
+    progress: Mapping[str, Any] | None = None,
 ) -> Prompt:
     """The reflection call's prompt. ``claims`` (WP8.38, WP8.41): the loop's checker, as in ``build_prompt``:
     the claims of the goals (also in the review), side goals, entries and place notes shown are found and
@@ -2745,6 +2777,7 @@ def build_reflection_prompt(
                                 memory_names=config.prompt.memory_names)
     if getattr(switches, "intent", False) and switches.knowledge_base and step_text and step_text.strip():
         _insert_after(body, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
+    _insert_progress(body, config, progress)       # WP8.60, as in build_prompt
     if switches.place_notes:
         body.append(_place_notes_section(knowledge, observation.location, claims,
                                          place_spots if switches.goal_check and switches.ram_facts else None))

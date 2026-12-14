@@ -446,6 +446,19 @@ def continuation_config(config: Any, rom: str, runs_dir: Path):
                                     "story.enabled": False})
 
 
+def give_progress(adapter: Any, trial: Path, start: "Start") -> None:
+    """A checkpoint saved before WP8.60 has no record of what the player opened with boulders: put in the one rebuilt
+    from the log up to that turn (``tools/progress_from_log.py build``), if there is one for it. What is played from
+    there to T is recorded as it happens."""
+    from progress_from_log import record_for
+    side = Path(str(start.checkpoint) + ".adapter.json")
+    if not hasattr(adapter, "progress") or (side.is_file() and "progress" in json.loads(side.read_text(encoding="utf-8"))):
+        return
+    record = record_for(trial, start.turn)
+    if record is not None:
+        adapter.progress.load_json(record)
+
+
 def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = None,
               live_seed: Callable[[int, int], int] | None = None, factory: Callable[[Any], Any] | None = None,
               tags: Mapping[str, Any] | None = None, lead: int | None = None,
@@ -477,6 +490,7 @@ def play_from(trial: Path, turn: int, config: Any, *, window: int, live: Any = N
         loops.append(loop)
         if put_back is not None:
             put_back(loop)
+        give_progress(loop.adapter, trial, start)
         prints.attach_detector(loop.detector)
 
     tap = cs.RamTap()

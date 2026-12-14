@@ -924,6 +924,12 @@ class ObjectState:
             self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
         return {t.local_id: (now[t.local_id], (t.x, t.y)) for t in self._rom[key] if t.local_id in now}
 
+    def home_of(self, key: str, local_id: int) -> tuple[int, int] | None:
+        """The tile the ROM's template starts object ``local_id`` of map ``key`` on (WP8.60)."""
+        if key not in self._rom:
+            self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
+        return next(((t.x, t.y) for t in self._rom[key] if t.local_id == local_id), None)
+
     def reset_json(self) -> dict[str, list[list[int]]]:
         """The maps of ``reset`` with the blocks of their latest arrival, as ``remembered_json`` gives blocks (WP7.76:
         the exploration sidecar's ``scene_reset``)."""
