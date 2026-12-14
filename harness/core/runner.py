@@ -108,6 +108,7 @@ from harness.core.model_client import ModelError
 from harness.core.recap import RECAP_SUFFIX
 from harness.core.story import STORY_SUFFIX
 from harness.core.runlog import ASSISTING_KINDS, RunLog, TrialData, TrialLog, TurnRecord, read_trial, scrub_home
+from harness.core.spending import SPENDING_FILE, dollars, earlier_spent, metered
 from harness.core.saves import (
     KNOWLEDGE_SUFFIX,
     NOTES_SUFFIX,
@@ -331,6 +332,7 @@ class TrialOutcome:
     turns: int
     error: str | None = None
     milestones: dict[str, int] = field(default_factory=dict)
+    stopped_because: str | None = None
 
     @property
     def counted(self) -> bool:
@@ -429,6 +431,7 @@ def run_scenario(
     }
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info))
     say(f"Run folder: {scrub_home(str(run.path))}")
+    model = metered(model, config, path=run.path / SPENDING_FILE)  # the spending limit, if the run has one (WP8.63)
 
     stop = should_stop or (lambda: False)
     outcomes: list[TrialOutcome] = []
@@ -552,6 +555,14 @@ def resume_run(
             f"(reached by turn {source.turn}); resume without --scenario, or name a later scenario"
         )
     config = apply_overrides(config, {"run.scenario": scenario.name, "run.trials": 1})
+    origin = source_info(source)
+    limit, spent = config.run.spend_limit_usd, 0.0
+    if limit > 0 and config.run.spend_limit_includes_earlier:
+        runs = source.run_dir.parent if source.run_dir is not None else Path(config.run.runs_dir)
+        spent = earlier_spent(origin, runs)
+        if spent >= limit:
+            raise ConfigError(f"run.spend_limit_usd: this game has already spent {dollars(spent)}, and its limit is "
+                              f"{dollars(limit)}; raise the limit to go on")
 
     if check_model:
         listed = preflight_model(model)
@@ -559,7 +570,6 @@ def resume_run(
             say(f"warning: the server lists {', '.join(listed) or 'no models'}, not {config.model.name!r}; "
                 "continuing (some servers answer to any name)")
 
-    origin = source_info(source)
     git = harness_git_info()
     provenance = {**identity, **git}
     run = RunLog(config, {k: "" if v is None else v for k, v in {
@@ -611,6 +621,9 @@ def resume_run(
         }
 
     _atomic_write_text(run.path / RUN_FILE, _json_text(run_info()))
+    model = metered(model, config, earlier=spent, path=run.path / SPENDING_FILE)
+    if spent:
+        say(f"This game has spent {dollars(spent)} of its limit of {dollars(limit)} so far")
     stop = should_stop or (lambda: False)
     outcomes: list[TrialOutcome] = []
     interrupted = False
@@ -773,6 +786,7 @@ def _run_one_trial(
             turns=result.turns,
             error=result.error,
             milestones=dict(result.milestones),
+            stopped_because=result.stopped_because,
         )
     return _outcome_from_disk(trial, "error", error)
 
@@ -807,7 +821,7 @@ def _trial_line(o: TrialOutcome, planned: int, scenario: Scenario) -> str:
     elif o.end_reason == "error":
         what = f"ERROR after {o.turns} turns: {o.error}"
     else:
-        what = f"stopped after {o.turns} turns"
+        what = f"stopped after {o.turns} turns" + (f" ({o.stopped_because})" if o.stopped_because else "")
     extras = []
     if o.assisted:
         extras.append("assisted, not counted")

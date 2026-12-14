@@ -747,12 +747,14 @@ class TrialLog:
         error: str | None = None,
         ended_at: str | None = None,
         turns_played: int | None = None,
+        stopped_because: str | None = None,
     ) -> dict[str, Any]:
         """Write trial.json atomically and return its data. May be called again;
         the file is replaced whole each time.
 
         ``passed`` is true exactly when ``end_reason`` is ``"passed"``.
-        ``turns_played`` defaults to the number of turns logged.
+        ``turns_played`` defaults to the number of turns logged. ``stopped_because`` (the
+        spending limit, in plain words) is a key of the file only when given.
         """
         if end_reason not in END_REASONS:
             raise ValueError(f"end_reason must be one of {END_REASONS}, got {end_reason!r}")
@@ -771,6 +773,7 @@ class TrialLog:
             "assisted": self.intervention_count > 0,
             "intervention_count": self.intervention_count,
             "resumed_from": self.resumed_from,
+            **({"stopped_because": stopped_because} if stopped_because else {}),
         }
         _atomic_write(self.trial_json_path, (_dumps(data, indent=2) + "\n").encode("utf-8"))
         return data

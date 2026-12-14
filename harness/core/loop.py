@@ -684,6 +684,8 @@ class TrialResult:
     """Story entries written (``story`` switch in the config's ``[story]`` section). Not part of the turns' numbers."""
     story_failures: int = 0
     """Story calls that failed; the turns they covered went into the next entry."""
+    stopped_because: str | None = None
+    """With ``stopped``: why, when the harness itself stopped the trial (the run's spending limit, WP8.63)."""
 
 
 @dataclass
@@ -1257,7 +1259,8 @@ Observer = Callable[[str, dict[str, Any]], None]
   instead of ``turn_start`` and ``turn_end`` for a turn the operator played)
 - ``trial_end``: end_reason, turns, error; also ``last_turn`` (the last turn played), ``saved_turn`` and
   ``saved_file`` (the newest checkpoint on disk, read back from the trial folder: None when there is
-  none) and ``quit`` (true when the operator's ``quit`` ended the trial)
+  none) and ``quit`` (true when the operator's ``quit`` ended the trial); ``stopped_because`` (plain
+  words) only when the run's spending limit ended it (``harness.core.spending``)
 
 An observer must not touch the adapter or the emulator. The data is what the
 harness knows, not what the model is shown, so it ignores the help switches.
@@ -1640,6 +1643,8 @@ class _Trial:
             if self.should_stop():
                 self.result.end_reason = "stopped"
                 return
+            if self._spending_stop(turn):
+                return
             gate = self._gate(turn)
             if gate == "stop":
                 self.result.end_reason = "stopped"
@@ -1655,6 +1660,19 @@ class _Trial:
             if turn % self.config.run.checkpoint_interval == 0:
                 self._checkpoint(self.trial.checkpoint_path(turn=turn), turn, "interval")
         self.result.end_reason = "budget"
+
+    def _spending_stop(self, turn: int) -> bool:
+        """Before ``turn``: when the run's spending limit (``harness.core.spending``) lets no further call be
+        made, save the game as the operator's ``quit`` does and end the trial as ``stopped``, saying why."""
+        meter = getattr(self.model, "spending", None)
+        why = meter.blocked() if meter is not None else None
+        if why is None:
+            return False
+        self._manual_save(turn - 1, "", None)
+        self.result.end_reason = "stopped"
+        self.result.stopped_because = why
+        print(f"[harness] {why} Saved after turn {turn - 1}, stopping.", file=sys.stderr)
+        return True
 
     def finish(self) -> None:
         if self.finished:
@@ -1694,7 +1712,9 @@ class _Trial:
             self.result.stuck["claim_test_offers"] = self.claim_tests.offers
         if getattr(self.config.help, "journey", False):
             self.result.stuck["journey_held"] = self._journey_held
-        self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
+        because = self.result.stopped_because
+        self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns,
+                            **({"stopped_because": because} if because else {}))
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
             cp = newest_checkpoint(self.trial.path)
@@ -1703,7 +1723,7 @@ class _Trial:
             pass
         self.notify("trial_end", end_reason=self.result.end_reason, turns=self.result.turns, error=self.result.error,
                     last_turn=self.result.first_turn + self.result.turns - 1, saved_turn=saved_turn,
-                    saved_file=saved_file, quit=self._quit)
+                    saved_file=saved_file, quit=self._quit, **({"stopped_because": because} if because else {}))
 
     # ----------------------------------------------------------------- turn
 

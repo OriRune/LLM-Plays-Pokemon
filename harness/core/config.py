@@ -1466,9 +1466,22 @@ class RunConfig:
     config file does not set it, it is ``saves`` beside ``runs_dir``."""
     base_seed: int = 0
     """Trial n samples with seed ``base_seed + n``. There is no other seed."""
+    spend_limit_usd: float = 0.0
+    """Most money the model calls of this run may cost, in US dollars (0: no limit; WP8.63,
+    ``harness.core.spending``). When the next call could pass it the trial saves and stops."""
+    spend_limit_includes_earlier: bool = False
+    """Count what the runs this one was resumed from spent too, so the limit is the whole game's."""
+    price_in_per_m: float = 0.0
+    """Dollars per million prompt tokens, for a provider that reports no cost (only read under a limit)."""
+    price_out_per_m: float = 0.0
+    """The same for the tokens the model writes."""
 
     def __post_init__(self) -> None:
         _set(self, "scenario", _str("run.scenario", self.scenario))
+        for key in ("spend_limit_usd", "price_in_per_m", "price_out_per_m"):
+            _set(self, key, _float(f"run.{key}", getattr(self, key), 0.0))
+        _set(self, "spend_limit_includes_earlier",
+             _bool("run.spend_limit_includes_earlier", self.spend_limit_includes_earlier))
         _set(self, "trials", _int("run.trials", self.trials, 1))
         _set(self, "extra_trials_on_split", _int("run.extra_trials_on_split", self.extra_trials_on_split, 0))
         _set(self, "max_idle_frames", _int("run.max_idle_frames", self.max_idle_frames, 0))
@@ -1675,6 +1688,10 @@ def _toml_value(v: Any) -> str:
     raise TypeError(f"cannot write {v!r} as TOML")
 
 
+#: ``[run]`` keys written only when they are set: a config without a spending limit reads as it always did.
+_WRITTEN_WHEN_SET = ("spend_limit_usd", "spend_limit_includes_earlier", "price_in_per_m", "price_out_per_m")
+
+
 def to_toml(config: Config, provenance: Mapping[str, str] | None = None) -> str:
     """Render ``config`` as TOML that ``load_config`` reads back equal.
 
@@ -1689,6 +1706,8 @@ def to_toml(config: Config, provenance: Mapping[str, str] | None = None) -> str:
         lines += ["", f"[{name}]"]
         overridden = set(section.overridden) if isinstance(section, HelpConfig) else set()
         for f in fields(section):
+            if name == "run" and f.name in _WRITTEN_WHEN_SET and getattr(section, f.name) == f.default:
+                continue
             line = f"{f.name} = {_toml_value(getattr(section, f.name))}"
             if f.name in overridden:
                 line += f"  # differs from preset {section.preset!r}"

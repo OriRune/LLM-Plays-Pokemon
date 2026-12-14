@@ -37,7 +37,7 @@ import tomllib
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 LOOP_SUFFIX = ".loop.json"
 KNOWLEDGE_SUFFIX = ".knowledge.json"
@@ -509,6 +509,14 @@ def closing_lines(trial_dir: Path, command: str | None) -> list[str]:
     trial_dir = Path(trial_dir)
     shown = lambda p: p.relative_to(trial_dir.parent).as_posix() if p.is_relative_to(trial_dir.parent) else str(p)  # noqa: E731
     last = last_logged_turn(trial_dir)
+    trial = _read_json(trial_dir / "trial.json")
+    because = trial.get("stopped_because") if isinstance(trial, dict) else None
+    if because:  # the spending limit: said first
+        return [f"Stopped: {because}"] + _saved_lines(trial_dir, command, shown, last)
+    return _saved_lines(trial_dir, command, shown, last)
+
+
+def _saved_lines(trial_dir: Path, command: str | None, shown: Callable[[Path], str], last: int | None) -> list[str]:
     try:
         cp = newest_checkpoint(trial_dir)
     except SaveError:
