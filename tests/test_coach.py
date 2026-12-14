@@ -270,3 +270,10 @@ def test_the_coach_reads_the_games_own_text_of_a_turn(coach_mod):
     r.setdefault("extra", {})["seen_text"] = ["Can't use\nthat here."]
     assert 'text on screen: "Can\'t use that here."' in coach_mod.digest_line(coach_mod.compact(r))
     assert "text on screen" not in coach_mod.digest_line(coach_mod.compact(record(8)))
+
+
+def test_the_coach_reads_what_stood_in_the_way(coach_mod):
+    r = record(9, feedback="Could not move right from (18,17) into (19,17).")
+    r.setdefault("extra", {})["blocked_note"] = "A boulder is in the way at (19,17): (20,17) past it is not free."
+    assert coach_mod.compact(r)["result"].endswith("into (19,17). A boulder is in the way at (19,17): (20,17) past it is not free.")
+    assert coach_mod.compact(record(8))["result"] == "ok"

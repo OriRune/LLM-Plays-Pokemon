@@ -225,7 +225,9 @@ def compact(record: dict) -> dict:
         "mode": facts.get("mode_detail") or facts.get("mode"),
         "actions": json.dumps(actions, ensure_ascii=False)[:200],
         "thought": reasoning_of(record)[:220],
-        "result": (record.get("feedback") or "")[:300],
+        # with what stood in the way ("A boulder is in the way at (19,17): ... (20,17) past it is not free."), which the
+        # player reads right after the result: the coach had reported it as left out (T57806) and steered without it
+        "result": " ".join(x for x in ((record.get("feedback") or "")[:300], (extra.get("blocked_note") or "")[:220]) if x),
         # the game's own text of the turn: the player is shown it beside the result, and without it the coach
         # reported six times that a message's words were withheld ("Can't use that here.", T54474 to T55258)
         "text": " / ".join(str(t) for t in extra.get("seen_text") or [] if t).replace("\n", " ")[:160],
