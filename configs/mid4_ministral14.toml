@@ -1,0 +1,46 @@
+# Four more local models, one hour each from the bedroom (Dec 13, 2026, the user's request): the help of small2_ornith9b.toml
+# (no tips, no pinned goals, the default 200-entry memory), so a game reads beside the small and large models' of Dec 12 to 13.
+# Ministral 3 14B Instruct, text only; it has no thinking, so none is asked: tools/serve_model.py start ministral14 (16K context).
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "Ministral-3-14B-Instruct-2512-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "off"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+preset = "text_only"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = false
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
+reasoning_turns = 3
+choice_types = false
