@@ -298,3 +298,24 @@ def test_rom_go_to_gives_the_walks_reason_for_a_used_exit(adapter, tmp_path):
     assert r.feedback == f"No way was found from here to the exit mat (11,20), press DOWN, toward Route 23: {why}"
     r, _ = _act(a, {"walk_to": [11, 20]})
     assert r.feedback.startswith(f"No way to (11,20) was found from here: {why}")
+
+
+def test_using_strength_or_flash_is_no_story(adapter):
+    """Strength and Flash set a flag that every map load clears: neither mark may change with it."""
+    from types import SimpleNamespace
+    from harness.gen3.events import _FLAG_START
+    from harness.gen3.evidence import stop_story, story_mark
+    profile, facts = adapter.profile, SimpleNamespace(snapshot=SimpleNamespace(bag={}))
+
+    def flags(*names):
+        ids = [profile.flag_id(n) for n in names]
+        data = bytearray(0x120 - _FLAG_START)
+        for i in ids:
+            data[i // 8 - _FLAG_START] |= 1 << i % 8
+        return bytes(data)
+
+    none, field = flags(), flags("FLAG_SYS_USE_STRENGTH", "FLAG_SYS_FLASH_ACTIVE")
+    badge = flags("FLAG_BADGE01_GET")
+    assert none != field
+    for mark in (lambda f: story_mark(f, facts, (), profile), lambda f: stop_story(f, bytes(0x200), (), profile)):
+        assert mark(none) == mark(field) != mark(badge)

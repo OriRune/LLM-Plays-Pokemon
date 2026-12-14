@@ -49,7 +49,7 @@ import hashlib
 import re
 from typing import Any, Iterable
 
-from harness.gen3.events import _BOOKKEEPING, _FLAG_START, LEFT_HOUSE, _profile_names
+from harness.gen3.events import _BOOKKEEPING, _FIELD_FLAGS, _FLAG_START, LEFT_HOUSE, _profile_names
 from harness.gen3.reader import VARS_START
 from harness.gen3.explore import K_DOOR, K_ENTRANCE, K_MAT, K_STAIRS, SIDE_WORDS, _StopSay, _shortener
 from harness.gen3.milestones import MILESTONES
@@ -73,11 +73,13 @@ _EXCLUDED: dict[int, frozenset[int]] = {}
 
 
 def _excluded_flags(profile) -> frozenset[int]:
-    """The flag ids the mark leaves out: the quest log's bookkeeping (``events._BOOKKEEPING``)."""
+    """The flag ids the mark leaves out: the quest log's bookkeeping (``events._BOOKKEEPING``) and those a field move
+    sets and every map load clears (``events._FIELD_FLAGS``: Strength, Flash; WP7.80). Until then each use of Strength,
+    and each door after it, changed the mark: stops that keep the old rule were forgotten and waiting goals came back."""
     key = id(profile)
     if key not in _EXCLUDED:
         names = _profile_names(profile)[0]
-        _EXCLUDED[key] = frozenset(i for i, n in names.items() if _BOOKKEEPING.search(n))
+        _EXCLUDED[key] = frozenset(i for i, n in names.items() if _BOOKKEEPING.search(n) or n in _FIELD_FLAGS)
     return _EXCLUDED[key]
 
 
