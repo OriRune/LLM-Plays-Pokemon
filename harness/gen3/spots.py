@@ -810,9 +810,13 @@ def boulders_note(m, at: tuple[int, int], entries) -> str | None:
     tiles = sorted({(p.x, p.y) for p in m.people.values() if p.word == BOULDER_WORD and not p.gone},
                    key=lambda t: (abs(t[0] - at[0]) + abs(t[1] - at[1]), t[1], t[0]))
     here = _fold(m.name)
-    if not tiles or not any(
-            _has_word(_fold(text), BOULDER_WORD) and ((place or "").startswith(m.name) or here in _fold(text))
-            and set(coords_in(text)) - set(tiles) for text, place in entries):
+    named = re.compile(rf"(?<!\w){re.escape(here)}(?!\w)")        # "Route 1" is not "Route 10"
+
+    def speaks(text: str, place: str | None) -> bool:
+        text = _fold(text)
+        return (_has_word(text, BOULDER_WORD) and bool(set(coords_in(text)) - set(tiles))
+                and (_fold(place or "").split(" (")[0] == here or named.search(text) is not None))
+    if not tiles or not any(speaks(*e) for e in entries):
         return None
     shown = [f"({x},{y})" for x, y in tiles[:MAX_BOULDERS]]
     if len(tiles) > MAX_BOULDERS:
