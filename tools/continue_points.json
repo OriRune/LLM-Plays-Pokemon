@@ -20,25 +20,18 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 1 (6 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (4,6).",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/turn_029350.state",
-    "turn": 29350,
-    "how": "replayed"
-   },
-   "differences": [
-    "leaving_undoes",
-    "place_count",
-    "place_notes_what",
-    "selection",
-    "strength_fact",
-    "walk_line",
-    "went_back"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_029350.state",
+     "why": [
+      "turn 29380: the log holds a goal_menu call the replay did not make"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "L32646",
@@ -58,26 +51,24 @@
    "pins_in_prompt": true,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Pallet Town (7 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (19,2).",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/event_032606_stall.state",
-    "turn": 32606,
-    "how": "replayed"
-   },
-   "differences": [
-    "place_count",
-    "place_notes_what",
-    "selection",
-    "stairs_back",
-    "strength_fact",
-    "two_battles",
-    "walk_line",
-    "went_back"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_032606_stall.state",
+     "why": [
+      "turn 32607: the log holds a goal_menu call the replay did not make"
+     ]
+    },
+    {
+     "checkpoint": "checkpoints/event_032637_stall.state",
+     "why": [
+      "turn 32638: the log holds a goal_menu call the replay did not make"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "L35244",
@@ -104,11 +95,14 @@
     "how": "replayed"
    },
    "differences": [
+    "field_scenes",
+    "left_here",
     "place_count",
     "place_notes_what",
     "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -140,11 +134,14 @@
     "how": "replayed"
    },
    "differences": [
+    "field_scenes",
+    "left_here",
     "order",
     "place_count",
     "place_notes_what",
     "strength_fact",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -177,14 +174,17 @@
    },
    "differences": [
     "been_there",
+    "field_scenes",
     "goal_note",
     "goal_place",
+    "left_here",
     "place_count",
     "place_notes_what",
     "selection",
     "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -217,12 +217,16 @@
    },
    "differences": [
     "been_there",
+    "field_scenes",
+    "left_here",
     "place_notes_what",
     "push_frees",
+    "sealed_list",
     "selection",
     "stairs_back",
     "strength_fact",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -254,7 +258,7 @@
     {
      "checkpoint": "checkpoints/turn_008000.state",
      "why": [
-      "turn 8037: snapshot.map_num: 40 != 39; snapshot.x: 1 != 3; snapshot.y: 9 != 2; snapshot.facing: \"left\" != \"up\""
+      "after turn 8007: a side call the log does not hold (seed offset 100)"
      ]
     }
    ],
@@ -286,20 +290,22 @@
    },
    "differences": [
     "asked_ended",
-    "been_there",
     "coins",
-    "leaving_undoes",
+    "exit_words",
+    "field_scenes",
+    "left_here",
     "levels",
     "levels_wall",
     "place_notes_what",
     "pokedex_counts",
     "route23_listed",
-    "route23_parts",
     "route23_room",
+    "sealed_parts",
     "selection",
     "stairs_back",
     "strength_fact",
     "walk_line",
+    "walk_rule",
     "went_back"
    ],
    "tried": [
@@ -342,15 +348,19 @@
    "differences": [
     "asked_ended",
     "been_there",
-    "leaving_undoes",
+    "exit_words",
+    "field_scenes",
+    "left_here",
     "levels",
     "levels_wall",
+    "place_count",
     "place_notes_what",
     "pokedex_counts",
     "stairs_back",
     "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -377,28 +387,37 @@
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the south edge at x=2..3 has not been used.",
    "admitted": true,
    "start": {
-    "checkpoint": "checkpoints/event_013039_stall.state",
-    "turn": 13039,
+    "checkpoint": "checkpoints/turn_013050.state",
+    "turn": 13050,
     "how": "logged"
    },
    "differences": [
     "asked_ended",
-    "been_there",
-    "leaving_undoes",
+    "exit_words",
+    "field_scenes",
+    "left_here",
     "levels",
     "levels_wall",
-    "no_way_reason",
+    "place_count",
     "place_notes_what",
+    "sealed_parts",
     "stairs_back",
     "strength_fact",
     "walk_line",
+    "walk_rule",
     "went_back"
    ],
    "tried": [
     {
      "checkpoint": "checkpoints/turn_013000.state",
      "why": [
-      "turn 13007: snapshot.x: 6 != 5; snapshot.y: 3 != 8; snapshot.facing: \"up\" != \"left\""
+      "after turn 13001: a side call the log does not hold (seed offset 100)"
+     ]
+    },
+    {
+     "checkpoint": "checkpoints/event_013039_stall.state",
+     "why": [
+      "turn 13040: the log holds a goal_menu call the replay did not make"
      ]
     }
    ],
@@ -432,11 +451,15 @@
    },
    "differences": [
     "been_there",
-    "leaving_undoes",
+    "exit_words",
+    "field_scenes",
+    "left_here",
     "order",
+    "place_count",
     "place_notes_what",
     "strength_fact",
     "walk_line",
+    "walk_rule",
     "went_back"
    ],
    "tried": [
@@ -469,25 +492,18 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (2 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (13,42).",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/turn_006850.state",
-    "turn": 6850,
-    "how": "replayed"
-   },
-   "differences": [
-    "been_there",
-    "one_sign",
-    "place_notes_what",
-    "stairs_back",
-    "strength_fact",
-    "two_battles",
-    "walk_line"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_006850.state",
+     "why": [
+      "after turn 6852: a side call the log does not hold (seed offset 100)"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "B8070",
@@ -509,21 +525,32 @@
    "target": "Nothing left here. In Viridian City (5 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): the west side has not been seen.",
    "admitted": true,
    "start": {
-    "checkpoint": "checkpoints/turn_008000.state",
-    "turn": 8000,
-    "how": "replayed"
+    "checkpoint": "checkpoints/turn_008050.state",
+    "turn": 8050,
+    "how": "logged"
    },
    "differences": [
-    "leaving_undoes",
+    "exit_words",
+    "field_scenes",
+    "left_here",
     "no_way_reason",
+    "place_count",
     "place_notes_what",
     "stairs_back",
     "strength_fact",
     "two_battles",
     "walk_line",
+    "walk_rule",
     "went_back"
    ],
-   "tried": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_008000.state",
+     "why": [
+      "turn 8007: the log holds a goal_menu call the replay did not make"
+     ]
+    }
+   ],
    "switches_pressed": [
     "VAR_MAP_SCENE_VICTORY_ROAD_1F",
     "VAR_MAP_SCENE_VICTORY_ROAD_2F_BOULDER1"
@@ -554,9 +581,12 @@
     "how": "replayed"
    },
    "differences": [
-    "leaving_undoes",
+    "boulders_now",
+    "exit_words",
+    "field_scenes",
     "place_notes_what",
-    "unseeable"
+    "unseeable",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -588,8 +618,12 @@
     "how": "replayed"
    },
    "differences": [
+    "boulders_now",
+    "field_scenes",
     "place_notes_what",
-    "unseeable"
+    "unseeable",
+    "walk_rule",
+    "walk_through"
    ],
    "tried": [],
    "switches_pressed": [
@@ -621,8 +655,12 @@
     "how": "replayed"
    },
    "differences": [
+    "boulders_now",
+    "field_scenes",
     "place_notes_what",
-    "unseeable"
+    "unseeable",
+    "walk_rule",
+    "walk_through"
    ],
    "tried": [],
    "switches_pressed": [
@@ -654,8 +692,12 @@
     "how": "replayed"
    },
    "differences": [
+    "boulders_now",
+    "field_scenes",
     "place_notes_what",
-    "unseeable"
+    "unseeable",
+    "walk_rule",
+    "walk_through"
    ],
    "tried": [],
    "switches_pressed": [
@@ -690,13 +732,15 @@
     "asked_ended",
     "box_still_open",
     "coins",
+    "exit_words",
+    "field_scenes",
     "ground_opened",
     "levels",
     "place_notes_what",
     "pokedex_counts",
-    "route23_parts",
     "selection",
-    "unseeable"
+    "unseeable",
+    "walk_rule"
    ],
    "tried": [
     {
@@ -730,21 +774,29 @@
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the east side has not been seen.",
    "admitted": true,
    "start": {
-    "checkpoint": "checkpoints/event_009611_stall.state",
-    "turn": 9611,
-    "how": "replayed"
+    "checkpoint": "checkpoints/event_009645_stall.state",
+    "turn": 9645,
+    "how": "logged"
    },
    "differences": [
     "asked_ended",
+    "field_scenes",
     "levels",
     "no_way_reason",
     "place_notes_what",
     "pokedex_counts",
-    "selection",
     "unseeable",
-    "walk_line"
+    "walk_rule",
+    "walk_through"
    ],
-   "tried": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_009611_stall.state",
+     "why": [
+      "after turn 9628: a side call the log does not hold (seed offset 100)"
+     ]
+    }
+   ],
    "switches_pressed": [
     "VAR_MAP_SCENE_VICTORY_ROAD_1F"
    ]
@@ -767,25 +819,24 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (5,86).",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/event_010075_stall.state",
-    "turn": 10075,
-    "how": "replayed"
-   },
-   "differences": [
-    "asked_ended",
-    "boulder_strength",
-    "levels",
-    "place_notes_what",
-    "pokedex_counts",
-    "unseeable",
-    "walk_line"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_010075_stall.state",
+     "why": [
+      "after turn 10100: a side call the log does not hold (seed offset 100)"
+     ]
+    },
+    {
+     "checkpoint": "checkpoints/event_010099_stall.state",
+     "why": [
+      "after turn 10100: a side call the log does not hold (seed offset 100)"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "B6688",
@@ -805,22 +856,18 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): the west side has not been seen.",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/turn_006650.state",
-    "turn": 6650,
-    "how": "replayed"
-   },
-   "differences": [
-    "leaving_undoes",
-    "one_sign",
-    "place_notes_what",
-    "unseeable"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_006650.state",
+     "why": [
+      "after turn 6667: a side call the log does not hold (seed offset 100)"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "B7666",
@@ -840,26 +887,24 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Route 23 (through the exit mat at (11,20), 15 steps from here (south-west of you), then press DOWN): ground not walked near (4,52).",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/turn_007600.state",
-    "turn": 7600,
-    "how": "replayed"
-   },
-   "differences": [
-    "goal_note",
-    "goal_place",
-    "leaving_undoes",
-    "one_sign",
-    "place_notes_what",
-    "selection",
-    "unseeable",
-    "walk_line"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_007600.state",
+     "why": [
+      "turn 7617: the log holds a goal_menu call the replay did not make"
+     ]
+    },
+    {
+     "checkpoint": "checkpoints/turn_007650.state",
+     "why": [
+      "turn 7651: the log holds a goal_menu call the replay did not make"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "B7954",
@@ -886,9 +931,11 @@
     "how": "replayed"
    },
    "differences": [
+    "field_scenes",
     "place_notes_what",
     "unseeable",
-    "walk_line"
+    "walk_rule",
+    "walk_through"
    ],
    "tried": [],
    "switches_pressed": [
@@ -913,21 +960,18 @@
    "pins_in_prompt": false,
    "hint_in_prompt": false,
    "target": "Nothing left here. In Victory Road - 2F (middle part) (through the stairs or entrance at (3,2), 56 steps from here to (4,2) (north-west of you, though only 28 tiles away), then step LEFT onto it): the north side has not been seen.",
-   "admitted": true,
-   "start": {
-    "checkpoint": "checkpoints/turn_029050.state",
-    "turn": 29050,
-    "how": "replayed"
-   },
-   "differences": [
-    "leaving_undoes",
-    "place_notes_what",
-    "unseeable"
+   "admitted": false,
+   "start": null,
+   "differences": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/turn_029050.state",
+     "why": [
+      "turn 29063: the log holds a goal_menu call the replay did not make"
+     ]
+    }
    ],
-   "tried": [],
-   "switches_pressed": [
-    "VAR_MAP_SCENE_VICTORY_ROAD_1F"
-   ]
+   "switches_pressed": null
   },
   {
    "id": "L37178",
@@ -954,9 +998,12 @@
     "how": "replayed"
    },
    "differences": [
-    "leaving_undoes",
+    "boulders_now",
+    "exit_words",
+    "field_scenes",
     "place_notes_what",
-    "unseeable"
+    "unseeable",
+    "walk_rule"
    ],
    "tried": [],
    "switches_pressed": [
@@ -988,7 +1035,9 @@
     "how": "logged"
    },
    "differences": [
-    "place_notes_what"
+    "place_notes_what",
+    "walk_rule",
+    "walk_through"
    ],
    "tried": [
     {
@@ -1020,21 +1069,32 @@
    "target": "Nothing left here. In Route 21 - North (8 exits away, first through the stairs or entrance at (1,9), 1 step from here to (1,10) (south of you), then step UP onto it): ground not walked near (7,3).",
    "admitted": true,
    "start": {
-    "checkpoint": "checkpoints/event_040136_stall.state",
-    "turn": 40136,
-    "how": "replayed"
+    "checkpoint": "checkpoints/turn_040150.state",
+    "turn": 40150,
+    "how": "logged"
    },
    "differences": [
     "been_there",
+    "field_scenes",
+    "left_here",
     "order",
     "place_notes_what",
     "push_frees",
+    "sealed_list",
     "stairs_back",
     "strength_fact",
     "two_battles",
-    "walk_line"
+    "walk_line",
+    "walk_rule"
    ],
-   "tried": [],
+   "tried": [
+    {
+     "checkpoint": "checkpoints/event_040136_stall.state",
+     "why": [
+      "turn 40137: the log holds a goal_menu call the replay did not make"
+     ]
+    }
+   ],
    "switches_pressed": [
     "VAR_MAP_SCENE_VICTORY_ROAD_1F"
    ]
