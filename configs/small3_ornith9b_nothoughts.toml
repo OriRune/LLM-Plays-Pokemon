@@ -1,0 +1,46 @@
+# Small-model test of Dec 14, 2026: small2_ornith9b.toml with ONE change, reasoning_turns = 0 (the model's last three
+# thoughts are not shown back). Why: on Dec 13 the small2 arm copied its own last reasoning on 21 to 31 turns of 300, the
+# older help on 0 to 5.
+
+[model]
+base_url = "http://127.0.0.1:8081/v1"
+name = "Ornith-1.5-9B-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "chat_template_kwargs"
+thinking_max_tokens = 2000
+outage_wait_s = 60
+thinking_reflections = "none"
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+preset = "text_only"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
+reasoning_turns = 0
+choice_types = false
