@@ -6666,6 +6666,8 @@ def _auto_events(auto_records: list[PressRecord]) -> list[str]:
             events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
             events.append(_battle_end_words(b, a, r.passed))
+        if b.mode == BATTLE and a.mode == BATTLE and _new_battle(b, a):
+            events.append("that battle ended, and another" + _battle_start_words(a).removeprefix("a"))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
             events.append(f"entered {getattr(a, 'place', a.location)}")
         passed = _passed_words(r)
@@ -7720,17 +7722,29 @@ def _travel_sentence(start: Facts, end: Facts) -> str | None:
     return _TRAVEL_CHANGES.get((way0, way1))
 
 
+def _new_battle(before: Facts, after: Facts) -> bool:
+    """Two battle readings with nothing of the field read between them belong to two battles (WP7.82): none of the foes
+    of the one is in the other, and one of the battles is against wild Pokémon, which nobody sends out or calls back."""
+    b, a = before.battle, after.battle
+    if b is None or a is None or (b.is_trainer and a.is_trainer):
+        return False
+    were, are = ({x.personality for x in f.opponents if not x.absent} for f in (b, a))
+    return bool(were) and bool(are) and not were & are
+
+
 def _battle_spans(records: list[PressRecord]) -> list[tuple[Facts, Facts]]:
     """The first and last battle reading of each battle the act was in, in order: a field reading between two
     battle readings ends one battle (WP7.75: a RUN that got away and a walk into a new wild battle in one act
     compared the first battle's foe with the second's: "Foe Geodude left the battle and foe Onix came out",
-    Luna T40158, and about 1,000 turns of Terra's first Victory Road)."""
+    Luna T40158, and about 1,000 turns of Terra's first Victory Road). So does a reading with another wild Pokémon
+    (``_new_battle``): on a slope the bicycle rolls into the next wild battle before the field was ever read ("Foe Spearow
+    left the battle and foe Spearow came out (HP 100%)", Terra T24401, T24403)."""
     spans: list[list[Facts]] = []
     field_between = False
     for r in records:
         for f in (r.before, r.after):
             if f.battle is not None:
-                if not spans or field_between:
+                if not spans or field_between or _new_battle(spans[-1][1], f):
                     spans.append([f, f])
                     field_between = False
                 else:
