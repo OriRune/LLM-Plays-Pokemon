@@ -149,7 +149,7 @@ def test_rom_the_tower_ghost_is_kept_as_a_stop(bridge):
     assert "- stairs (11,16), press LEFT (walk_to goes through): not used yet; 12 steps from here to (11,16)" in o.explored_reach_text
     assert o.target_text.startswith("A way out of here you have not used: the stairs (11,16)")
     r, o, at = _ghost(a)
-    assert r.feedback.endswith("The game moved you to (11,14).") and at == ("11", "14")
+    assert r.feedback.endswith("The game moved you from (11,15) to (11,14).") and at == ("11", "14")
     m = a.explorer.maps["1.93"]
     # before: nothing kept (the first battle reading on (11,15) dropped the stop)
     assert {t: (i.text, i.times) for t, i in m.stop_info.items()} == {(11, 15): (BE_GONE, 1), (12, 16): (BE_GONE, 1)}

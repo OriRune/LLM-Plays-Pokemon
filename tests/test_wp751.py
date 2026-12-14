@@ -87,7 +87,7 @@ def test_a_guard_that_stopped_the_player_once_holds_his_whole_row(adapter):
             break
     assert o.location.startswith("Route 23")
     r, o = act({"walk_to": [11, 140]})
-    assert "The game moved you to" in r.feedback
+    assert "The game moved you from (13,149) to" in r.feedback
     m = adapter.explorer.maps["3.42"]
     assert sorted(m.stops) == [(10, 148), (11, 148), (12, 148), (13, 149), (14, 149)]
     r, o = act({"walk_to": [11, 140]})

@@ -60,6 +60,8 @@ def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("config", type=Path)
     parser.add_argument("--name", help="model name to send in place of model.name")
+    parser.add_argument("--max-tokens", type=int, default=120,
+                        help="answer limit (default 120; a model that always thinks needs about 2000)")
     parser.add_argument("--json", type=Path, help="write every question, answer and verdict here")
     args = parser.parse_args()
     config = load_config(args.config)
@@ -71,7 +73,7 @@ def main() -> int:
     for i, (question, needs) in enumerate(QUESTIONS, start=1):
         history.append({"role": "user", "content": question})   # one conversation: "that town" needs the answers before
         try:
-            response = client.complete(history, seed=1000 + i, max_tokens=120)
+            response = client.complete(history, seed=1000 + i, max_tokens=args.max_tokens)
             answer = " ".join(response.text.split())
             cost += getattr(response, "cost_usd", None) or 0.0
         except ModelError as exc:

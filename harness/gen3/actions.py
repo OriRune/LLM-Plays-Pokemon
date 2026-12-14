@@ -8311,13 +8311,16 @@ def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str
 
 
 def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None) -> str | None:
-    """"The game moved you to (36,13)." when, after the last press of the act that moved the player (a
+    """"The game moved you from (36,11) to (36,13)." when, after the last press of the act that moved the player (a
     direction press, or a walk's), a press that is not a move (A, B, START or SELECT, the model's or
     auto-advance's) was followed by the player standing on another tile of the same map, and the act ended
     out of battle on that map and not where that press began; else None (WP7.50). From the positions RAM
     gave at the settled readings only. Qwen 4 35B's game of Dec 5, 2026: at the locked Viridian Gym door,
     "Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box), and you can
-    move again." while the door's script walked the player back to (36,13) (T4315, and 8 more times)."""
+    move again." while the door's script walked the player back to (36,13) (T4315, and 8 more times). The tile the
+    message came at is named since item 141: a walk_to the old man at (34,11) was stopped at (22,11) by the one lying
+    beside it, the result named only (34,11), and Qwen 4 kept "an old man at (34,11) blocks the path north" in its
+    memory to the end (Dec 14, 2026, T159)."""
     if end.mode == BATTLE:
         return None
     since: tuple[int, int, int, int] | None = None     # where the player stood before the game moved them
@@ -8341,7 +8344,7 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None)
         return None
     if up:
         return f"You went up the waterfall to ({e.x},{e.y})."
-    return f"The game moved you to ({e.x},{e.y})."
+    return f"The game moved you from ({since[2]},{since[3]}) to ({e.x},{e.y})."
 
 
 def read_clearables(bridge, profile) -> dict[tuple[int, int, int], tuple[str, int, int]]:

@@ -103,7 +103,7 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
      lambda m: m.group(1) + ("pushing them cannot clear it" if m.group(1).startswith("close ") else
                              "pushing it cannot clear it")),
     # WP7.50: the game moving the player after their last move, and a party fully healed
-    (re.compile(r" The game moved you to " + _XY + r"\."), ""),
+    (re.compile(r" The game moved you (?:from " + _XY + r" )?to " + _XY + r"\."), ""),
     (re.compile(r" Your party is fully healed: HP and PP are full and no status conditions are left\."), ""),
     # WP7.48: the actions an act's stop left unrun (WP7.32's own sentences for a choose stay)
     (re.compile(r'(?<=[.!?"]) (?!The screen changed after |A yes/no question came up after )[A-Z][^.!?"]*?, so '
@@ -340,7 +340,7 @@ def test_rom_side_stairs_count_as_used_after_a_scene_and_go_to_follows_them_t204
     r = _act(adapter, [{"walk_to": [1, 6]}, {"button": "A", "count": 1}])
     assert r.feedback == ("Walked 7 steps to the entrance at (1,6) and went through it into Route 4 - Pokémon Center "
                           "2F. The text was advanced for you (14 boxes), and you can move again. The game moved you "
-                          "to (2,4). The place changed after the walk_to, so the action you sent after it was not "
+                          "from (2,6) to (2,4). The place changed after the walk_to, so the action you sent after it was not "
                           "run.")   # WP7.48; WP7.50: the receptionist's scene walks the player to (2,4)
     o = adapter.observe()
     assert o.location == "Route 4 - Pokémon Center 2F"
