@@ -53,7 +53,8 @@ def test_a_walk_that_ends_facing_a_boulder_only_turns(adapter):
         if adapter.observe().mode != "battle":
             break
     assert "to (7,19), next to (7,18), facing up" in said and _boulder(adapter)
-    assert _act(adapter, {"button": "UP"}).startswith("Pushed the boulder from (7,18) to (7,17).")
+    assert _act(adapter, {"button": "UP"}).startswith(
+        "Pushed the boulder from (7,18) to (7,17), and you stayed at (7,19).")
 
 
 @pytest.mark.rom
@@ -178,3 +179,30 @@ def test_rom_a_message_that_closes_by_itself_is_a_conversation(rom_path):
     # an A at nothing still says so, and an ordinary conversation is counted once
     r = a.act([Press(Button.RIGHT), Press(Button.A)], auto_advance_text=True)
     assert "closed by itself" not in r.feedback
+
+
+@pytest.mark.rom
+def test_the_tile_stood_on_is_named_a_floor_switch(adapter):
+    """Item 128: Luna stood on Victory Road 1F's switch and was told "(open ground)" (T55574)."""
+    from types import SimpleNamespace
+    from harness.gen3 import tilemap
+    tm = tilemap.read_tilemap(adapter.bridge, adapter.profile)
+    seen = SimpleNamespace(under=tilemap.OPEN, player=tm.player, switches=frozenset({tm.player}), press={}, stairs=())
+    old, tilemap.read_tilemap = tilemap.read_tilemap, lambda *a, **k: seen
+    try:
+        assert tilemap.underfoot_words(adapter.bridge, adapter.profile) == "a floor switch"
+        seen.switches = frozenset()
+        assert tilemap.underfoot_words(adapter.bridge, adapter.profile) == "open ground"
+    finally:
+        tilemap.read_tilemap = old
+
+
+@pytest.mark.rom
+def test_a_choose_is_not_to_be_sent_again_where_there_is_no_menu(adapter):
+    """Item 127: START closed the menu and "send it again now that you can move" was said of a choose (T55620)."""
+    _act(adapter, {"button": "START"})
+    said = _act(adapter, {"button": "START"}, {"choose": "POKéMON"})
+    assert "The menu closed after START, so the action you sent after it was not run." in said, said
+    _act(adapter, {"button": "START"})
+    said = _act(adapter, {"button": "START"}, {"walk_to": [7, 19]})
+    assert "was not run: send it again now that you can move." in said, said

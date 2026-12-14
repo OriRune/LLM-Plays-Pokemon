@@ -2976,6 +2976,8 @@ def underfoot_words(bridge, profile, mode_state=None) -> str | None:
     if tm.under == PRESS_WARP:
         use = f": press {tm.press[tm.player].upper()} to use it" if tm.player in tm.press else ""
         return ("stairs" if tm.player in tm.stairs else "an exit mat") + use
+    if tm.player in tm.switches:             # item 128: Luna T55574 stood on Victory Road's switch, "(open ground)"
+        return f"a {SWITCH_WORD}"
     return {OPEN: "open ground", GRASS: "tall grass", STEP_WARP: "stairs or an entrance"}.get(tm.under)
 
 

@@ -77,7 +77,7 @@ def test_rom_ground_past_a_boulder_is_drawn_as_ground(adapter, tmp_path):
     assert up.startswith("up: b boulder 1 step away (7,16), then open 2 to"), up
     assert "Next to you: up (7,16) b boulder" in o.map_memory_text      # the player's neighbours as they are
     r = adapter.act([Press(Button.UP)], auto_advance_text=True, walk_around=WalkAround())
-    assert r.feedback == "Pushed the boulder from (7,16) to (7,15)."
+    assert r.feedback == "Pushed the boulder from (7,16) to (7,15), and you stayed at (7,17)."
 
 
 @pytest.mark.rom
@@ -125,7 +125,7 @@ def test_rom_a_push_changes_the_fingerprint(adapter, tmp_path):
     _resume(adapter, tmp_path, "luna_vr1f_39645")
     before = adapter.fingerprint()
     r = adapter.act([Press(Button.UP)], auto_advance_text=True, walk_around=WalkAround())
-    assert r.feedback == "Pushed the boulder from (7,16) to (7,15)."
+    assert r.feedback == "Pushed the boulder from (7,16) to (7,15), and you stayed at (7,17)."
     after = adapter.fingerprint()
     assert before.split("|o:")[0] == after.split("|o:")[0]          # the same tile, facing and screen
     assert "7,16" in before.split("|o:")[1] and "7,15" in after.split("|o:")[1]

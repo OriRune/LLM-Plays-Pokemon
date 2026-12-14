@@ -7674,7 +7674,8 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     send it again now that the menu is open." ``item`` is what ran last (a press record, a walk, a
     choose or a type), ``start`` and ``at_stop`` the facts before it and when the act stopped, ``end``
     the facts at the end of the act (after any auto-advance), ``n`` the actions not run, ``first`` the
-    first of them as sent (a ``Button`` or a walk; "now that you can move" is said only for a move). None for a
+    first of them as sent (a ``Button`` or a walk; "now that you can move" is said only for a move:
+    item 127, Luna T55620 sent B, START and a choose, and START closed the menu the choose was for). None for a
     choose that chose something (``_cut_sentence`` speaks for it) or when nothing was left."""
     if n < 1 or item is None:
         return None
@@ -7720,7 +7721,7 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
         head = f"The battle ended after {label}"
     elif ka == FIELD and kb != FIELD:
         head = f"{'The text' if kb == TEXT else 'The menu'} closed after {label}"
-        if kind(e) == FIELD and (first in DIRECTIONS or isinstance(first, WALKS)):
+        if kind(e) == FIELD and (first in DIRECTIONS or isinstance(first, WALKS) and not isinstance(first, (Choose, TypeName))):
             tail = "now that you can move"
     elif a.detail == "start_menu" or ka == MENU_KIND:
         if a.detail != "start_menu":
@@ -7936,6 +7937,11 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
+        last = timeline[-1]
+        if segs[-1].kind == "push" and isinstance(last, PressRecord) and last.after.snapshot is not None:
+            # item 126: the boulder went one tile and the player did not (Luna T55970 pushed, then took the step of
+            # T55971 for the next push); a push followed by more of the same act shows it by itself
+            body += f", and you stayed at ({last.after.snapshot.x},{last.after.snapshot.y})"
         if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push", "turned"):
             line = body[0].upper() + body[1:] + "."
         else:
