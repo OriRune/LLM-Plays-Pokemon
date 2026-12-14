@@ -285,6 +285,24 @@ def test_the_outage_wait_runs_out_and_a_refused_request_is_not_waited_on(tmp_pat
     assert slept == [] and result.skipped_turns == 1
 
 
+def test_a_quit_is_not_kept_waiting_by_an_outage(tmp_path):
+    from harness.core.operator import write_command
+
+    down = ModelError("connection", "refused")
+    config, game, model, trial, scenario = setup(tmp_path, [RIGHT, down], budget=50, pass_milestone=None,
+                                                 overrides={"model": {"outage_wait_s": 1800}})
+    slept = []
+
+    def sleep(seconds):
+        slept.append(seconds)
+        if len(slept) == 3:
+            write_command(trial.turns_path.parent / "operator", "quit")
+
+    result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=sleep)
+    assert sum(slept) == 3.0 and result.end_reason == "stopped"
+    assert list((trial.turns_path.parent / "checkpoints").glob("manual_*.state"))
+
+
 def test_seeds_differ_per_call_and_are_reproducible(tmp_path):
     _, _, model, _ = run(tmp_path, ["bad", RIGHT, RIGHT], budget=2, pass_milestone=None)
     seeds = [c["seed"] for c in model.calls]
