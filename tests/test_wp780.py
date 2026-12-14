@@ -269,7 +269,10 @@ def test_the_new_words_have_named_causes():
              "Elsewhere, nearest first: in House (through 1 exit): 1 person not talked to; and 8 more places.", "checked_kinds"),
             ("feedback", "then no way on was found from (12,65).",
              "then no way on was found from (12,65): the way opens if any one of these is gone: a person is on (1,2).",
-             "closes_together")):
+             "closes_together"),
+            ("feedback", "No way to Route 23 is known from here: the exits you have used lead from there toward here.",
+             "No way was found from here to the exit mat (11,20), press DOWN, toward Route 23: a boulder at (7,19) is in "
+             "the way", "used_exit")):
         assert explain([Difference(section, old, new)])[0].cause == cause, (section, old)
     assert explain([Difference("feedback", was, now)])[0].cause in ("closes_together", "no_way_reason")
 
@@ -281,3 +284,17 @@ def test_ground_with_no_way_out_is_no_piece_of_its_own():
     mp = compute_parts("1.1", TextTerrain([".....#...#...", ".....#...#...", ".....#X#####.", "##X####...###"]))
     assert len(mp.parts) == 1 and (7, 0) in mp.nooks and len(set(mp.nooks.values())) == 1
     assert not {(10, 0), (12, 2), (7, 3)} & set(mp.nooks)          # shut in whole: no mat, no edge
+
+
+# ---- 87: a used exit that something standing here shuts off ----------------------------------------------------------
+
+@pytest.mark.rom
+def test_rom_go_to_gives_the_walks_reason_for_a_used_exit(adapter, tmp_path):
+    """Luna T49574 (T49278, T49482): "the exits you have used lead from there toward here, not back (a ledge or a hole
+    goes one way)" of an exit used 2,701 times; walk_to the exit mat itself named the boulder a turn later."""
+    a, _ = _resume(adapter, tmp_path, "vroad_49574")
+    why = "a boulder at (7,19) is in the way; Strength is in use: standing at (6,19), RIGHT pushes it."
+    r, _ = _act(a, {"go_to": "Route 23"})
+    assert r.feedback == f"No way was found from here to the exit mat (11,20), press DOWN, toward Route 23: {why}"
+    r, _ = _act(a, {"walk_to": [11, 20]})
+    assert r.feedback.startswith(f"No way to (11,20) was found from here: {why}")

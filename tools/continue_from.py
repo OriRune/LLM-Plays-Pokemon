@@ -684,6 +684,13 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
       r".*no way on was found from \(\d+,\d+\)\.(?: .*)?)",
       r".*(?:the way opens when all of these are gone: |no way on was found from \(\d+,\d+\): ).*"),
      "WP7.80 items 79 and 81: what closes a way together, and who stands where a go_to stopped, is named"),
+    ("used_exit", "history|feedback",
+     (r".*No way to .* is known from here: .*", r".*(?:No way was found from here to the .*, toward |"
+      r": the known way (?:to .* leaves|there goes by) ).*"),
+     "WP7.80 items 82 and 87: a go_to that finds no way names the used exit and what closes the walk to it"),
+    ("shore", "history|feedback",
+     (r".*(?:could not move|was blocked|The tile at \(\d+,\d+\) is blocked).*", r".* goes on over the water at \(\d+,\d+\)\..*"),
+     "WP7.80 item 83: a go_to whose way goes on over the water stops at the shore and names the water tile"),
     ("part_clause", "history|feedback",
      (r"", r"\(\d+,\d+\) is in the .* part of this place: no way you have used reaches the .* part(?: now, .*)?\."),
      "WP7.80 item 84: the part a tile is in is also said from ground in no part"),

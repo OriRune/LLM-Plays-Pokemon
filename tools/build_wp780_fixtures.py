@@ -22,6 +22,7 @@ from tools.build_wp776_fixtures import DROP, logged  # noqa: E402
 _RUNS = ROOT / "runs" if (ROOT / "runs").is_dir() else ROOT.parents[2] / "runs"     # a worktree has no runs/
 TERRA = _RUNS / "20261212-224510_gpt-6.1-terra_resume_full" / "trial_1"
 LUNA = _RUNS / "20261213-115037_gpt-6-luna_resume_full" / "trial_1"
+LUNA2 = _RUNS / "20261213-161541_gpt-6-luna_resume_full" / "trial_1"
 OUT = ROOT / "tests" / "fixtures" / "wp780"
 
 # name, trial, checkpoint, first turn played, last turn played (last < first: the checkpoint as it is)
@@ -44,6 +45,8 @@ FIXTURES = (
     ("pallet_24003", TERRA, "turn_024000", 24001, 24002),
     # item 77: Victory Road 1F, three entries about boulders moved since
     ("vroad_48700", LUNA, "turn_048700", 0, -1),
+    # item 87: Victory Road 1F behind the boulder at (7,19), the exit mat (11,20) used many times
+    ("vroad_49574", LUNA2, "turn_049550", 49551, 49573),
 )
 
 

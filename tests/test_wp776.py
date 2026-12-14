@@ -199,12 +199,13 @@ def test_rom_an_exit_in_the_pocket_the_player_stands_in_is_followed(adapter, tmp
 @pytest.mark.rom
 def test_rom_go_to_says_what_keeps_the_way_shut(adapter, tmp_path):
     """Terra T14702: Mt. Ember - Exterior's east part, where the player stood, and its west part, with the stairs to
-    Summit Path 1F, are kept apart by boulders standing again (four of them, too many to name); the answer had been
-    the Fly-or-boat sentence."""
+    Summit Path 1F, are kept apart by boulders standing again; the answer had been the Fly-or-boat sentence. Since
+    WP7.80 it is the walk's own reason, with the two boulders whose absence opens the way."""
     _resume(adapter, tmp_path, "terra_ember_14701")
     r = _act(adapter, [{"go_to": "Mt. Ember - Summit Path 1F"}])
-    assert r.feedback == ("No way to Mt. Ember - Summit Path 1F is known from here: on the ways you have used, things "
-                          "standing now in Mt. Ember - Exterior keep its east part and its west part apart."), r.feedback
+    assert r.feedback == ("No way was found from here to the stairs or entrance (14,24), toward Mt. Ember - Summit Path "
+                          "1F: the way opens when all of these are gone: a boulder is on (22,45); a boulder is on "
+                          "(17,46)."), r.feedback
     # a place the ways used never join to this one: the trip was by boat (Three Island, from the Seagallop)
     r = _act(adapter, [{"go_to": "Three Island"}])
     assert r.feedback == ("No way to Three Island is known from here: no exits you have used join this place to Three "

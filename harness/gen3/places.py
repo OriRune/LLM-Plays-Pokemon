@@ -481,13 +481,25 @@ class PlaceGuide:
         options.sort(key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
         return options
 
-    def _from_nooks(self, here: str, nodes) -> list[tuple[int, Link]]:
-        """With no known way from where the player stands: the ways out of this same map that lead to ``nodes`` from
-        ground in no part (``NOOK``, WP7.80), as ``toward`` gives its own. The walk to one is planned, and its refusal
-        says what closes it (a League door shut behind the player, Terra T8755), rather than that no way is known."""
+    def _closed_here(self, here: str, nodes) -> list[tuple[int, Link]]:
+        """With no known way from where the player stands: the ways out of this same map that lead on to ``nodes`` but
+        that no walk reaches now, as ``toward`` gives its own: those used from ground in no part (``NOOK``) and those
+        only something standing in this map shuts off (its ground alone joins them to the player; WP7.80, item 87).
+        The walk to the first is planned, and the answer is walk_to's own reason. On Victory Road 1F, behind the boulder
+        at (7,19), go_to "Route 23" had read "the exits you have used lead from there toward here, not back (a ledge or a
+        hole goes one way)" of the exit mat (11,20), used 2,701 times (Luna T49278, T49482, T49574)."""
         hops = self.node_hops_to(nodes)
-        found = [(hops[link.dest_node] + 1, link) for link in self.links_of(here)
-                 if link.part is not None and link.part <= NOOK and link.dest_node in hops]
+        book, last = self._book(), getattr(self.explorer, "_last", None)
+        g = book.ground(here) if book is not None and hasattr(book, "ground") and last is not None and last[0] == here else None
+        mine = g.near((last[1], last[2])) if g is not None else None
+
+        def shut(link: Link) -> bool:
+            if link.part is not None and link.part <= NOOK:
+                return True
+            return mine is not None and link.part is not None and any(
+                g.exit_part(link.kind, t) == mine for t in link.tiles)
+
+        found = [(hops[link.dest_node] + 1, link) for link in self.links_of(here) if link.dest_node in hops and shut(link)]
         return sorted(found, key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
 
     def _walk_links(self, here: str, start, nodes, walk) -> list[Link]:
@@ -591,7 +603,7 @@ class PlaceGuide:
                               note=note)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
-        options = self.toward(here, nodes, walks=True) or self._from_nooks(here, nodes)
+        options = self.toward(here, nodes, walks=True) or self._closed_here(here, nodes)
         if not options:
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
                               goal_tiles=tiles, note=note, why=self.why_no_route(here, nodes, short(goal), short))
@@ -666,6 +678,12 @@ class PlaceGuide:
         if not seen & set(goals):
             return (f"no exits you have used join this place to {goal}: you went between them some other way, such as "
                     "Fly or a boat, and go_to only follows exits and the ground between them")
+        hops = self.node_hops_to(goals)
+        used = [(hops[link.dest_node], link) for link in self.links_of(here) if link.dest_node in hops]
+        if used:            # WP7.80: a used exit of this map does lead there, only no walk from here reaches its ground
+            link = min(used, key=lambda f: (f[0], f[1].tiles))[1]
+            return (f"the known way there goes by the {link.label} of this place, on ground that no way you have used "
+                    "reaches from here")
         return ("the exits you have used lead from there toward here, not back (a ledge or a hole goes one way): go_to "
                 "only follows exits whose other end you know (ones you went through or came out of) and the ground "
                 "between them")
