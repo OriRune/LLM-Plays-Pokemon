@@ -262,3 +262,11 @@ def test_no_hint_on_show_ends_nothing(coach, tmp_path):
     assert "Still on show" not in coach.briefing("ground opened")
     coach.act({"action": "none", "old_hint": "end"}, "ground opened")
     assert coach.sent == []
+
+
+def test_the_coach_reads_the_games_own_text_of_a_turn(coach_mod):
+    """"Choosing STRENGTH reports only that a message appeared": the player was shown "Can't use that here." """
+    r = record(7, feedback="Chose STRENGTH: a message appeared.")
+    r.setdefault("extra", {})["seen_text"] = ["Can't use\nthat here."]
+    assert 'text on screen: "Can\'t use that here."' in coach_mod.digest_line(coach_mod.compact(r))
+    assert "text on screen" not in coach_mod.digest_line(coach_mod.compact(record(8)))

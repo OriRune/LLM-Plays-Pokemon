@@ -105,3 +105,76 @@ def test_the_signs_not_read_yet_are_named_where_they_stand():
     assert _unread_sign_lines(m, 30, 20) == ["Signs seen here and not read yet, nearest first: (15..16,25); (11,16)."]
     m.signs.update({(15, 25): "POKéMON CENTER", (11, 16): "GYM"})
     assert _unread_sign_lines(m, 30, 20) == []
+
+
+# ---- items 120 to 122 (Dec 14, 2026) ---------------------------------------------------------------------------------
+
+ROUTE_GOAL = ("Find a reliable route from Route 22 - North Entrance through Route 23 to Victory Road - 3F, then press the "
+              "floor switch at (7,7) in the north part")
+
+
+def test_of_several_places_the_one_named_before_the_coordinate():
+    """Item 122: Luna's T55234 goal read "(In Route 22 - North Entrance, (7,7) is ground you have walked on.)"."""
+    from harness.gen3.explore import Explorer, _named_before, _named_in
+    ex = Explorer()
+    for m in (MapMemory("28.0", "Route 22 - North Entrance", 15, 11), MapMemory("3.42", "Route 23", 24, 160),
+              MapMemory("1.41", "Victory Road - 3F", 48, 22), MapMemory("3.22", "Route 4", 108, 20)):
+        ex.maps[m.key] = m
+    for here in ("28.0", "3.42", "1.41", "3.22"):
+        assert ex.place_of(here, ROUTE_GOAL) == "Victory Road - 3F"
+    before = lambda text: (m := _named_before(text, _named_in(text, ex.maps.values()))) and m.name  # noqa: E731
+    assert before("Take the ladder at (5,10) to reach Route 4 and Route 23") is None    # none named before it
+    assert before("Go from Route 4 to Route 22 - North Entrance and stand at (40,7)") is None    # outside it
+
+
+def test_a_part_stood_in_that_the_ways_no_longer_reach_is_said_as_such():
+    """Item 121: Victory Road - 3F "not reached by any way you have used", 83 turns after Luna stood there."""
+    from harness.core.prompt import _UNREACHED
+    from harness.gen3.explore import BEEN_THERE
+    from tests.test_parts import _memory
+    ex = _memory()
+    ex._last = ("1.2", 3, 2)
+    assert "(1,9); not reached by any way you have used)" in ex.text("1.2", 3, 2)
+    south = ex.parts.of("1.3").parts[ex.parts.of("1.3").exit_part("entrance", (1, 9))]
+    ex.maps["1.3"].stood.add(min(south.tiles))
+    assert f"(1,9); {BEEN_THERE})" in ex.text("1.2", 3, 2)
+    assert any(w in BEEN_THERE for w in _UNREACHED)          # the core's line about walks still sees it
+
+
+def test_water_under_a_surfer_is_not_called_open_ground():
+    """Item 120: "(12,118) and (12,117) are open ground" on Route 23, the second one water (Luna T55204)."""
+    from dataclasses import replace
+    from harness.gen3.spots import Spotter, spot_text
+    from tests.test_spots import town_and_room
+    ex, tm = town_and_room()
+    key = f"{tm.map_id[0]}.{tm.map_id[1]}"
+    opens = [(tm.left + i, tm.top + j) for j, r in enumerate(tm.rows) for i, c in enumerate(r) if c == "."]
+    x, y = next(t for t in opens if t not in ex.maps[key].stood and t not in tm.switches)
+    said = lambda t: spot_text(f"Go over ({x},{y})", Spotter(ex, key, t))  # noqa: E731
+    assert "open ground" in said(tm)
+    assert f"({x},{y}) is water you can surf on" in said(replace(tm, surfing=True, swims=frozenset({(x, y)})))
+
+
+@pytest.mark.rom
+def test_rom_a_message_that_closes_by_itself_is_a_conversation(rom_path):
+    """Item 123: Terra (T28384, T28460, T28653, T29044) pressed A at the Jigglypuff of Pewter City's Pokémon Center, whose
+    script closes its own message: "Nothing to interact with", "not talked to yet", and the goal menu sent it back."""
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.adapter import Gen3Adapter
+    from types import SimpleNamespace
+    from harness.core.interfaces import Button, Press
+    a = Gen3Adapter(MgbaBridge(rom_path))
+    a.start(SimpleNamespace(state_path=FIX.parent / "spoke" / "pewter_center_jigglypuff.state"), 0)
+    assert "Jigglypuff (2,2) not talked to yet" in a.observe().explored_text
+    for n in range(1, 5):
+        r = a.act([Press(Button.A)], auto_advance_text=True)
+        assert r.feedback.startswith('Pressed A: a message from the Jigglypuff "JIGGLYPUFF" at (2,2) appeared and closed '
+                                     "by itself."), r.feedback
+        assert r.seen_text and "Puu pupuu!" in r.seen_text[0]
+        assert "Nothing to interact with" not in (r.blocked_note or "")
+        assert ("said the same as the last 3 times" in (r.blocked_note or "")) == (n == 4)
+    text = a.observe().explored_text
+    assert 'talked to 4 times, said "Puu pupuu!"' in text and "not talked to yet" not in text.split("Jigglypuff")[1][:60]
+    # an A at nothing still says so, and an ordinary conversation is counted once
+    r = a.act([Press(Button.RIGHT), Press(Button.A)], auto_advance_text=True)
+    assert "closed by itself" not in r.feedback

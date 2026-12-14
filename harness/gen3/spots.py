@@ -94,6 +94,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in, tied_place
+from harness.gen3.explore import _named_before, _named_in
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
@@ -113,7 +114,9 @@ down) of the goal's tile: farther, it may be another one with the same word."""
 
 _GROUND = {OPEN: "open ground", GRASS: "tall grass"}
 _PLAIN = {WATER: "water", COUNTER: "a counter", BLOCKED: f"blocked ({BLOCKED} on the map)"}
-_GROUPED_GROUND = frozenset({"open ground", "tall grass", "water", f"blocked ({BLOCKED} on the map)",
+SWIM = "water you can surf on"
+"""An open tile of water while the player surfs (``TileMap.swims``)."""
+_GROUPED_GROUND = frozenset({"open ground", "tall grass", "water", SWIM, f"blocked ({BLOCKED} on the map)",
                              "open ground with nobody on it", "open ground with nothing on it",
                              "tall grass with nobody on it", "tall grass with nothing on it"})
 """Plain descriptions that coordinates side by side in a goal may share ("(3,4) and (4,4) are open
@@ -432,6 +435,10 @@ class Spotter:
             if e is not None and e.direction in FALLS:
                 return _Spot(tile, self._exit_words(tile, self.tm.ice[tile]), True)
             desc = self.tm.ice[tile]
+        elif cell == OPEN and tile in self.tm.swims:       # item 120
+            desc = SWIM
+            if named:
+                desc += " with nobody on it" if named == "person" else " with nothing on it"
         else:
             desc = _GROUND.get(cell) or _PLAIN.get(cell, _PLAIN[BLOCKED])
             if cell in _GROUND and named:
@@ -685,6 +692,11 @@ class Spotter:
         tied = tied_place(text, self.ex.maps.values())
         if tied is not None and any(tied.inside(*t) for t in coords):      # "at (20,16) on Victory Road - 1F" (item 109)
             return (None, True) if tied.key == self.key else (tied, False)
+        named = _named_in(text, self.ex.maps.values())
+        before = _named_before(text, named) if len(named) > 1 else None
+        if before is not None and before.name == about and before.key != self.key:
+            # "from Route 22 ... through Route 23 to Victory Road - 3F, then press the switch at (7,7)", on Route 23
+            return before, False                                        # (item 122)
         tagged = None
         if about:
             if about == self.m.name:

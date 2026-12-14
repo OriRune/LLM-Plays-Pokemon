@@ -465,6 +465,7 @@ class Gen3Adapter:
         self.progress = ProgressRecord()
         """The ground the player opened with a boulder, and how it was lost (WP8.60; ``progress.py``)."""
         self.executor.on_push = self._on_push
+        self.executor.on_spoke = self._on_spoke
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -562,6 +563,19 @@ class Gen3Adapter:
                               party_wiped(facts.data))
         except Exception as e:  # noqa: BLE001 - a record is help, never a reason to lose the act
             self.progress.failed(e)
+
+    def _on_spoke(self, lid: int, tile: tuple[int, int], text: str) -> str | None:
+        """An object's message came and closed by itself during one press (``Executor.on_spoke``, item 123)."""
+        if self._reading is None:
+            return None
+        s = self._reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        self._novelty |= self.explorer.spoke(key, lid, text)
+        m = self.explorer.maps.get(key)
+        p = m.people.get(lid) if m is not None else None
+        if p is None:
+            return None
+        return f"{self.explorer.speaker_of(key, lid) or f'the {p.word}'} at ({tile[0]},{tile[1]})"
 
     def _on_push(self, push, boulder: int) -> None:
         """A boulder the last press pushed (``Executor.on_push``), for the progress record (WP8.60)."""

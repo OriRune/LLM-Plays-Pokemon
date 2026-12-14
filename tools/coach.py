@@ -226,6 +226,9 @@ def compact(record: dict) -> dict:
         "actions": json.dumps(actions, ensure_ascii=False)[:200],
         "thought": reasoning_of(record)[:220],
         "result": (record.get("feedback") or "")[:300],
+        # the game's own text of the turn: the player is shown it beside the result, and without it the coach
+        # reported six times that a message's words were withheld ("Can't use that here.", T54474 to T55258)
+        "text": " / ".join(str(t) for t in extra.get("seen_text") or [] if t).replace("\n", " ")[:160],
         "skipped": bool(record.get("skipped")),
         "milestones": record.get("milestones_new") or [],
         "events": stuck.get("events") or [],
@@ -244,6 +247,8 @@ def digest_line(c: dict) -> str:
         parts.append(f'thought: "{c["thought"]}"')
     parts.append(f"sent: {c['actions']}")
     parts.append(f"result: {c['result']}")
+    if c.get("text"):
+        parts.append(f'text on screen: "{c["text"]}"')
     if c["milestones"]:
         parts.append(f"MILESTONE {c['milestones']}")
     if c["events"]:

@@ -700,6 +700,9 @@ counts as an arrival through it (``Explorer._arrive``): side stairs step the pla
 that is credited (a state loaded two tiles below the Viridian Pokémon Center door, with the memory still
 in the Center, was credited at 2)."""
 MAX_OTHER_MAPS = 5
+BEEN_THERE = "you have been there, but no way you have used reaches it from here now"
+"""Of a part of another place the player stood in that the ways used do not lead to as things are now (item 121). Holds
+the words ``prompt._UNREACHED`` looks for."""
 MAX_OTHER_EXITS = 3
 MAX_OTHER_NAMES = 20
 """Places past ``MAX_OTHER_MAPS`` named (name only) on the "Other places" line; the rest are counted."""
@@ -1987,6 +1990,19 @@ class Explorer:
         p.talked = True
         return {f"talked:{m.key}:{lid}"}
 
+    def spoke(self, key: str, lid: int, text: str) -> set[str]:
+        """A whole conversation with object ``lid`` of map ``key`` that began and ended between two readings, its
+        message closing by itself (item 123: Terra pressed A at the Jigglypuff of Pewter City's Pokémon Center on four
+        visits, read "JIGGLYPUFF: Puu pupuu!" and was sent back for "1 person not talked to"). Counted as any other."""
+        m = self.maps.get(key)
+        if m is None or lid not in m.people:
+            return set()
+        if self._conv is not None:
+            self._end_talk()
+        tokens = self._stop_said(m, lid, text)
+        self._end_talk()
+        return tokens
+
     def _first_box(self, m: MapMemory, lid: int, text: str) -> None:
         p = m.people.get(lid)
         if p is not None:
@@ -2979,7 +2995,11 @@ class Explorer:
                     parts.append(f"{short(o.name)} ({shown})")
                 else:
                     reached = _parts.unit_hops(self, key, o, part)
-                    far = "" if reached is not None else "; not reached by any way you have used"
+                    # a part the player stood in whose way has closed since is not "not reached" (item 121: Luna
+                    # T55190, Victory Road 3F 83 turns after standing there, the gates below shut again)
+                    been = not self.parts.of(o.key).parts[part].tiles.isdisjoint(o.stood)
+                    far = ("" if reached is not None else f"; {BEEN_THERE}" if been
+                           else "; not reached by any way you have used")
                     parts.append(f"{_parts.unit_name(self, o, part, short)[:-1]}: {shown}{far})")
             rest = [_parts.unit_name(self, o, p, short) for o, p in every[MAX_OTHER_MAPS:]]
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
@@ -3375,7 +3395,10 @@ class Explorer:
         (20,16) with the boulder from (7,18)", written in Victory Road - 1F, went to Viridian City, whose sign
         is at (20,16); one coordinate alone still goes to the place that holds it.
 
-        First of all, since Dec 13, 2026 (item 109): the place named right after a coordinate (``tied_place``)."""
+        First of all, since Dec 13, 2026 (item 109): the place named right after a coordinate (``tied_place``).
+
+        Since Dec 14, 2026 (item 122): when none of several named places holds a coordinate, the one named last before
+        the first coordinate and large enough for it, not the first named (``_named_before``)."""
         coords = coords_in(text)
         if not coords:
             return None
@@ -3391,7 +3414,7 @@ class Explorer:
         if any(o.key == key for o in hits):
             return self.maps[key].name
         if named:
-            return named[0].name
+            return (_named_before(text, named) or named[0]).name
         here = self.maps.get(key)
         if here is not None and hits and all(here.inside(*c) for c in coords) and len(coords) > 1 \
                 and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 <= len(coords):
@@ -4999,6 +5022,28 @@ def tied_place(text: str, maps) -> MapMemory | None:
     return next(iter(found.values())) if len(found) == 1 else None
 
 
+def _named_before(text: str, named: list[MapMemory]) -> MapMemory | None:
+    """Of the places a text names, the one named last before its first coordinate, when that tile lies inside it; else
+    None (item 122: Luna's goal "Find a reliable route from Route 22 - North Entrance through Route 23 to Victory Road -
+    3F, then press the floor switch at (7,7) in the north part" read "(In Route 22 - North Entrance, (7,7) is ground you
+    have walked on.)" on 92 prompts)."""
+    first = _COORDS.search(text or "")
+    before = text[:first.start()] if first else ""
+    last = None
+    for m in named:
+        at = [h.start() for h in re.finditer(_label_pattern(m.name), _folded(before))]
+        if at and (last is None or at[-1] > last[0]):
+            last = (at[-1], m)
+    coords = coords_in(text)
+    return last[1] if last is not None and coords and last[1].inside(*coords[0]) else None
+
+
+def _label_pattern(name: str) -> str:
+    """A place's label as a text may write it: its " - " as a space, a dash or a colon (WP7.76)."""
+    return (r"(?<![\w])" + r"\s*[-\u2013\u2014:,]?\s*".join(re.escape(p) for p in _folded(name).split(" - "))
+            + r"(?![\w])")
+
+
 def _used_words(n: int) -> str:
     return {1: "used once", 2: "used twice"}.get(n, f"used {n} times")
 
@@ -5073,8 +5118,7 @@ def _named_in(text: str, maps) -> list[MapMemory]:
         for name in names:
             # the " - " between a town and its building may be written as a space, a dash or a colon (WP7.76: "Victory
             # Road 1F" for "Victory Road - 1F")
-            pattern = r"\s*[-\u2013\u2014:,]?\s*".join(re.escape(part) for part in name.split(" - "))
-            for hit in re.finditer(r"(?<![\w])" + pattern + r"(?![\w])", folded):
+            for hit in re.finditer(_label_pattern(name), folded):
                 found.append((hit.start(), hit.end(), m))
     kept: list[tuple[int, int, MapMemory]] = []
     for start, end, m in sorted(found, key=lambda f: (f[0], -(f[1] - f[0]))):

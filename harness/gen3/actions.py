@@ -1583,6 +1583,9 @@ class PressRecord:
     """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"; WP7.63)."""
     pad: tuple[tuple[int, int], tuple[int, int]] | None = None
     """A field direction press onto a warp pad of this same map: (the pad, the tile it put the player on) (WP7.64)."""
+    spoke: str | None = None
+    """"person (Jigglypuff) at (2,2)": who an A press in the field started a script of whose message closed by itself
+    before the press had settled, so no reading between showed a dialog (``Executor._probe_spoke``; item 123)."""
 
 
 @dataclass(frozen=True)
@@ -2196,6 +2199,14 @@ class Executor:
         self._left: dict[tuple[tuple[int, int], str | None], tuple[int, tuple[int, int]]] = {}
         """(map (group, number), part word) -> (the act that left it last, the tile left from)."""
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
+        self._spoke: tuple[int, tuple[int, int]] | None = None
+        """While an A pressed free in the field settles: (localId, tile) of the object a script ran for; (-1, ...) while
+        none was seen yet; None for every other press (item 123)."""
+        self._spoke_texts: list[str] = []
+        """The boxes that came up during that press."""
+        self.on_spoke: Callable[[int, tuple[int, int], str], str | None] | None = None
+        """Called with the object's local id, its tile and the text of a message that closed by itself; returns who it
+        is in words (item 123; set by the adapter)."""
         self.on_push: Callable[[BoulderPush, int], None] | None = None
         """Called with each push of a boulder and the boulder's local id, after the reading that follows the press
         (WP8.60; set by the adapter)."""
@@ -2256,9 +2267,40 @@ class Executor:
             self._probe_last_out()
         if self._trail is not None:
             self._probe_trail()
+        if self._spoke is not None:
+            if self._spoke[0] < 0 and ms.mode != BATTLE:
+                self._probe_spoke()
+            text = box_text(ms)
+            if text and (not self._spoke_texts or text != self._spoke_texts[-1]):
+                # a box still printing is the same box: only its latest text is kept
+                if self._spoke_texts and text.startswith(self._spoke_texts[-1]):
+                    self._spoke_texts.pop()
+                self._spoke_texts.append(text)
         if ms.mode == "other":
             self._probe_itemfinder()
         return ms
+
+    def _probe_spoke(self) -> None:
+        """The object a script runs for now (``explore.read_people``'s signal), on a frame of an A pressed free in the
+        field. A script that shows its message and goes on by itself (``message``, ``waitmessage``, ``delay``,
+        ``release``: the Jigglypuff of Pewter City's Pokémon Center) is over before the press has settled (item 123)."""
+        p, br = self.profile, self.bridge
+        selected = br.read8(p.symbol("gSelectedObjectEvent"))
+        if not 0 < selected < OBJECT_EVENTS_COUNT:
+            return
+        base = p.symbol("gObjectEvents") + selected * OBJECT_EVENT_SIZE
+        obj = br.read_range(base, OBJECT_EVENT_SIZE)
+        if obj[0] & 1 and obj[OBJ_LOCAL_ID] == br.read16(p.symbol("gSpecialVar_LastTalked")):
+            x, y = struct.unpack_from("<hh", obj, OBJ_CURRENT)
+            self._spoke = (obj[OBJ_LOCAL_ID], (x - MAP_OFFSET, y - MAP_OFFSET))
+
+    def _take_spoke(self, r: PressRecord) -> None:
+        """Set ``r.spoke`` when the last press, an A that left the player as before, had an object's message go by."""
+        spoke, texts, self._spoke = self._spoke, self._spoke_texts, None
+        if spoke is None or spoke[0] < 0 or not texts or not _did_nothing_in_field(r):
+            return
+        who = self.on_spoke(spoke[0], spoke[1], "\n".join(texts)) if self.on_spoke is not None else None
+        r.spoke = who or f"({spoke[1][0]},{spoke[1][1]})"
 
     def _probe_itemfinder(self) -> None:
         """The Itemfinder's dings and arrow (WP7.82): while its task runs, the dings played so far (``tDingNum``) and
@@ -3091,6 +3133,8 @@ class Executor:
                 tx, ty = before.snapshot.x + dx, before.snapshot.y + dy
                 off_edge = not (0 <= tx < size[0] and 0 <= ty < size[1])
             self._before_press(before.mode_state, button, auto=False)
+            self._spoke_texts = []
+            self._spoke = (-1, (0, 0)) if button == Button.A and kind(before.mode_state) == FIELD else None
             # On a Cycling Road slope the pad stays held into the next UP, LEFT or RIGHT (see "Riding the slope")
             self._keep_next = index + 1 < len(buttons) and buttons[index + 1][0] in _HOLD_ON
             self.press(button, log)
@@ -3113,6 +3157,7 @@ class Executor:
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
                                        passed=self._take_passed(), off_edge=off_edge, slide=slid, push=pushed,
                                        ledge=self._over_ledge(), roll=roll, ride=ride))
+            self._take_spoke(records[-1])
             self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
@@ -3120,7 +3165,7 @@ class Executor:
                 note = self._blocked_note(button, after)
                 note_tile = _facing_tile(after)
                 note_from_a = False
-            elif button == Button.A and _did_nothing_in_field(records[-1]) and \
+            elif button == Button.A and records[-1].spoke is None and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
                 note = self._stepped_note(facing_note(self.bridge, self.profile, after.mode_state, names=self._names()),
@@ -3129,7 +3174,8 @@ class Executor:
                         and no_surf_ahead(self.bridge, self.profile):
                     note += NO_SURF               # WP7.82: Cycling Road's water
                 note_tile, note_from_a = _facing_tile(after), True
-            elif button == Button.A and note is not None and not _did_nothing_in_field(records[-1]):
+            elif button == Button.A and note is not None and (records[-1].spoke is not None
+                                                             or not _did_nothing_in_field(records[-1])):
                 # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
                 # found an Ultra Ball with its fifth A and was told "Nothing to interact with: ... (17,21)", and then
                 # stored the ball at (17,21)); nor is A still to be pressed to Surf (Luna T42516).
@@ -5932,6 +5978,8 @@ def _event_of(r: PressRecord) -> _Seg:
     b, a, btn = r.before, r.after, r.button
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
+    if r.spoke is not None:                                             # item 123
+        return _Seg("open", f"a message from {r.spoke} appeared and closed by itself", button=btn)
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
         where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
         if mb.detail == "fly_map":       # A on the Fly map (WP2.28): the player was flown there

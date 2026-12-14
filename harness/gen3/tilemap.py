@@ -489,6 +489,9 @@ class TileMap:
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
+    swims: frozenset = frozenset()
+    """The open tiles on screen that are water the player surfs on (item 120), only while the player surfs: ``rows``
+    draws them ``.`` as a surfer crosses them, and the goal notes called them "open ground" (Luna T55204)."""
     waterfalls: frozenset = frozenset()
     """The tiles on screen that are a waterfall (``MB_WATERFALL``) drawn as water a surfer crosses (WP7.72): only
     while the player surfs. ``rows`` keeps ``.``; the renderings draw ``WATERFALL_MARK``."""
@@ -1293,6 +1296,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
            if cells[j][i] == OPEN and g.ice(left + i, top + j) is not None}
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls, ice)
     waterfalls, pushes = _waterfalls(g, cells, under, walls)
+    swims = frozenset((left + i, top + j) for j in range(height) for i in range(width)
+                      if cells[j][i] == OPEN and g.behavior(left + i, top + j) in mb.surfable) if g.surfing else frozenset()
     slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
     switches = frozenset((left + i, top + j) for j in range(height) for i in range(width)
                          if (cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)))
@@ -1317,6 +1322,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         slopes = frozenset(t for t in slopes if t in lit)
         switches = frozenset(t for t in switches if t in lit)
         waterfalls = frozenset(t for t in waterfalls if t in lit)
+        swims = frozenset(t for t in swims if t in lit)
         pushes = {d: (e if e is None or e in lit else None) for d, e in pushes.items()
                   if (px + DIRECTIONS[d][0], py + DIRECTIONS[d][1]) in lit}
         xs, ys = [t[0] for t in lit], [t[1] for t in lit]
@@ -1330,7 +1336,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
                    size=size, spins=spins, slides=slides, ice=ice, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
-                   switches=switches, waterfalls=waterfalls, pushes=pushes,
+                   switches=switches, swims=swims, waterfalls=waterfalls, pushes=pushes,
                    holes=frozenset((left + i, top + j) for j in range(height) for i in range(width)
                                    if (cells[j][i] == STEP_WARP or (cells[j][i] == PLAYER and under == STEP_WARP))
                                    and g.behavior(left + i, top + j) == mb.fall_warp),
