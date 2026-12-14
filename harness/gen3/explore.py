@@ -700,7 +700,7 @@ counts as an arrival through it (``Explorer._arrive``): side stairs step the pla
 that is credited (a state loaded two tiles below the Viridian Pokémon Center door, with the memory still
 in the Center, was credited at 2)."""
 MAX_OTHER_MAPS = 5
-BEEN_THERE = "you have been there, but no way you have used reaches it from here now"
+BEEN_THERE = _parts.BEEN_THERE
 """Of a part of another place the player stood in that the ways used do not lead to as things are now (item 121). Holds
 the words ``prompt._UNREACHED`` looks for."""
 MAX_OTHER_EXITS = 3
@@ -2997,7 +2997,7 @@ class Explorer:
                     reached = _parts.unit_hops(self, key, o, part)
                     # a part the player stood in whose way has closed since is not "not reached" (item 121: Luna
                     # T55190, Victory Road 3F 83 turns after standing there, the gates below shut again)
-                    been = not self.parts.of(o.key).parts[part].tiles.isdisjoint(o.stood)
+                    been = _parts.stood_in(self, o.key, part)
                     far = ("" if reached is not None else f"; {BEEN_THERE}" if been
                            else "; not reached by any way you have used")
                     parts.append(f"{_parts.unit_name(self, o, part, short)[:-1]}: {shown}{far})")
@@ -3179,7 +3179,7 @@ class Explorer:
             if part is None:
                 far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
             else:
-                far = _parts.far_words(n)
+                far = _parts.far_words(n, n is None and _parts.stood_in(self, o.key, part))
             parts.append(f"in {_parts.unit_name(self, o, part, short)} ({far}): " + ", ".join(left))
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
@@ -3398,13 +3398,17 @@ class Explorer:
         First of all, since Dec 13, 2026 (item 109): the place named right after a coordinate (``tied_place``).
 
         Since Dec 14, 2026 (item 122): when none of several named places holds a coordinate, the one named last before
-        the first coordinate and large enough for it, not the first named (``_named_before``)."""
+        the first coordinate and large enough for it, not the first named (``_named_before``); and a bare floor number
+        ("2F") is the floor of the current place's building (item 131, ``floor_named``)."""
         coords = coords_in(text)
         if not coords:
             return None
         tied = tied_place(text, self.maps.values())
         if tied is not None and any(tied.inside(*c) for c in coords):
             return tied.name
+        floor = floor_named(text, self.maps.values(), self.maps[key].name if key in self.maps else None)
+        if floor is not None:
+            return floor.name
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
                 if any(_holds(o, c) for c in coords)]
         named = _named_in(text, self.maps.values())
@@ -5020,6 +5024,28 @@ def tied_place(text: str, maps) -> MapMemory | None:
                                                                         named[0].name.split(" - ")[-1])):
             found[named[0].key] = named[0]
     return next(iter(found.values())) if len(found) == 1 else None
+
+
+_FLOOR = re.compile(r"(?<![\w-])(?:B?\d{1,2}F)(?!\w)", re.I)
+
+
+def floor_named(text: str, maps, at: str | None) -> MapMemory | None:
+    """The floor a text names by its bare number ("the 2F floor switch at (2,19)") of the area of the place labelled
+    ``at``, when no place is named by its label, no other area either, one floor only, and every coordinate of the text lies
+    inside it; else None (item 131: that goal of Luna's, written of Victory Road - 2F, was tagged "[in Victory Road - 1F]"
+    and read "(Here in Victory Road - 1F, (2,19) is off screen now; no way found from here ...)" on 1F, T56318 on)."""
+    floors = {f.upper() for f in _FLOOR.findall(text or "")}
+    coords = coords_in(text)
+    area, sep, _ = (at or "").partition(" - ")
+    maps = list(maps)
+    if len(floors) != 1 or not coords or not sep or _named_in(text, maps):
+        return None
+    folded = _folded(text)
+    if any(other != area and re.search(_label_pattern(other), folded) for other in {m.name.split(" - ")[0] for m in maps}):
+        return None
+    floor = floors.pop()
+    found = [m for m in maps if m.name.partition(" - ")[0] == area and m.name.partition(" - ")[2].upper() == floor]
+    return found[0] if len(found) == 1 and all(found[0].inside(*c) for c in coords) else None
 
 
 def _named_before(text: str, named: list[MapMemory]) -> MapMemory | None:

@@ -41,7 +41,17 @@ def adapter(rom_path):
 
 
 @pytest.mark.rom
-def test_rom_the_worker_leaving_the_target_tile(adapter):
+def test_rom_the_walk_waits_for_the_worker(adapter):
+    """Since WP7.85 (item 135) the walk lets the worker finish the step first."""
+    adapter.load_checkpoint(FIXTURE)
+    r = adapter.act([WalkTo(2, 9)], auto_advance_text=True, walk_around=WalkAround(2.0, 4))
+    (w,) = r.details["walks"]
+    assert w["waited"] > 0 and r.feedback.startswith("Walked 10 steps to (2,9)"), r.feedback
+
+
+@pytest.mark.rom
+def test_rom_the_worker_leaving_the_target_tile(adapter, monkeypatch):
+    monkeypatch.setattr("harness.gen3.actions.MOVER_WAIT_FRAMES", 0)
     adapter.load_checkpoint(FIXTURE)
     r = adapter.act([WalkTo(2, 9)], auto_advance_text=True, walk_around=WalkAround(2.0, 4))
     (w,) = r.details["walks"]

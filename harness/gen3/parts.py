@@ -1012,6 +1012,16 @@ class ObjectState:
             self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
         return {t.local_id: (now[t.local_id], (t.x, t.y)) for t in self._rom[key] if t.local_id in now}
 
+    def loaded(self, local_id: int) -> bool:
+        """Object ``local_id`` of the current map is loaded now (item 129): the game drops one that is out of view."""
+        from harness.gen3.tilemap import OBJ_FLAGS0, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJECT_EVENT_SIZE
+        from harness.gen3.tilemap import OBJECT_EVENTS_COUNT
+        group, num = (int(n) & 0xFF for n in self._snapshot()[0].split("."))
+        objects = self.bridge.read_range(self.profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        return any(objects[o + OBJ_FLAGS0] & 1 and objects[o + OBJ_LOCAL_ID] == local_id
+                   and (objects[o + OBJ_MAP_GROUP], objects[o + OBJ_MAP_NUM]) == (group, num)
+                   for o in range(0, len(objects), OBJECT_EVENT_SIZE))
+
     def home_of(self, key: str, local_id: int) -> tuple[int, int] | None:
         """The tile the ROM's template starts object ``local_id`` of map ``key`` on (WP8.60)."""
         if key not in self._rom:
@@ -1685,9 +1695,24 @@ def shut_off(ex, here: str, o, part: int | None) -> bool:
         and bool(_guide(ex).past_shut_to(here, {(o.key, part)} if part is not None else _guide(ex).nodes_of(o.key)))
 
 
-def far_words(n: int | None) -> str:
-    """How a part of a place is reached: ``through 2 exits``, ``a walk from here leads into it``, ``not
-    reached by any way you have used``."""
+BEEN_THERE = "you have been there, but no way you have used reaches it from here now"
+"""Of a part of a place the player stood in that the ways used do not lead to as things are now (item 121). Holds the
+words ``prompt._UNREACHED`` looks for."""
+
+
+def stood_in(ex, key: str, part: int) -> bool:
+    """The player has stood in ``part`` of map ``key`` (item 121)."""
+    book, m = getattr(ex, "parts", None), ex.maps.get(key)
+    mp = book.of(key) if book is not None and m is not None else None
+    return mp is not None and 0 <= part < len(mp.parts) and not mp.parts[part].tiles.isdisjoint(getattr(m, "stood", ()))
+
+
+def far_words(n: int | None, been: bool = False) -> str:
+    """How a part of a place is reached: ``through 2 exits``, ``a walk from here leads into it``, ``not reached by any
+    way you have used``, or ``BEEN_THERE`` for one the player stood in (item 134: "Elsewhere" said "not reached" of
+    Icefall Cave - B1F's south-east part, T30236, beside "though you have been there" in the same game)."""
+    if n is None and been:
+        return BEEN_THERE
     if n is None:
         return "not reached by any way you have used"
     if n == 0:

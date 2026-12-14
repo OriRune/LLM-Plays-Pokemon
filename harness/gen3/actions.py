@@ -1629,6 +1629,7 @@ class WalkRun:
     steps: int = 0               # presses that took the player on (a ledge jump is one)
     planned: int = 0             # steps + what was left of the plan when it ended
     replans: int = 0
+    waited: int = 0              # frames let pass for people who walk about to step off the only way (item 135)
     stand: tuple[int, int] | None = None
     face: str | None = None
     end: tuple[int, int] | None = None   # where the player stood when it ended
@@ -1687,6 +1688,8 @@ class WalkRun:
         }
         if self.stops or self.unloaded:
             out["avoid"] = {"stops": [list(t) for t in self.stops], "unloaded": self.unloaded, "plan": self.avoided}
+        if self.waited:
+            out["waited"] = self.waited
         if self.over_stop is not None:
             out["over_stop"] = list(self.over_stop)
         if self.why is not None:
@@ -3823,6 +3826,47 @@ class Executor:
         """The bodies of ``terrain`` (people loaded now) whose movement type takes them off their tile (WP7.76)."""
         return [b for b in terrain.bodies if b.slot >= 0 and self._moves_of(b.slot)]
 
+    def _only_movers_close(self, terrain, start, level, targets, stops) -> bool:
+        """The way on to one of ``targets`` exists but for people who walk about (item 135): it is closed for the moment, and
+        a swim is not the way on. On Route 13 (Terra T30001, T30003) a picnicker who wanders about stood in a gap one tile
+        wide; the walk, on a way used 46 times, planned again, found none, and said "the way toward Route 14 goes on over
+        the water at (63,13)" twice."""
+        movers = self._movers(terrain)
+        if not movers:
+            return False
+        saved = terrain.bodies
+        try:
+            terrain.bodies = tuple(b for b in saved if b not in movers)
+            return any(pathfind.plan_avoiding(terrain, start, level, t, stops).route is not None for t in targets)
+        finally:
+            terrain.bodies = saved
+
+    def _await_movers(self, walk: WalkRun, terrain, start, targets, log: TextLog, settles: list[Settle]) -> bool:
+        """Let time pass, no key held, until those who walk about and alone close the way (``_only_movers_close``) have
+        stepped off it, at most ``MOVER_WAIT_FRAMES`` (item 135): a walk that is refused presses nothing, so the game would
+        stand still and the same walk sent again would meet them on the same tile. True when a way is there now;
+        ``terrain`` then holds the people as they stand. Nothing is stepped when nobody who walks about closes the way."""
+        if type(walk) not in (WalkRun, GoRun):
+            return False
+        _, level = pathfind.read_bodies(self.bridge, self.profile)
+        if not self._only_movers_close(terrain, start, level, targets, walk.stops):
+            return False
+        for n in range(1, MOVER_WAIT_FRAMES + 1):
+            self.settled = False
+            ms = self._step([], log)
+            walk.waited += 1
+            if ms.mode != OVERWORLD or not ms.idle:
+                break                                  # a trainer saw the player, a scene began: the caller reads on
+            if n % MOVER_WAIT_LOOK:
+                continue
+            terrain.bodies, _ = pathfind.read_bodies(self.bridge, self.profile)
+            if any(pathfind.plan_avoiding(terrain, start, level, t, walk.stops).route is not None for t in targets):
+                settles.append(self.settle(log))
+                return True
+        settles.append(self.settle(log))
+        terrain.bodies, _ = pathfind.read_bodies(self.bridge, self.profile)
+        return False
+
     def _mover_words(self, b: "pathfind.Body") -> str:
         """``a person (fighter) who walks left and right stands on (14,64) now``, or ``... is stepping from (14,64) onto
         (15,64) now`` while they hold both tiles (a step under way: the planner keeps off both)."""
@@ -4002,7 +4046,10 @@ class Executor:
                 f"it is past the {'exit mat' if mat.kind == 'mat' else 'stairs'} you stand on: press "
                 f"{mat.direction.upper()} to go out",))
             return
-        walk.part = _parts.other_part_words(memory, key, walk.target, here)
+        if not (walk.why is not None and any("Strength is in use" in w for w in walk.why.words)):
+            # item 133: a push named just before opens the way, so "no way you have used reaches the south part now" of the
+            # floor the player stands on, with the boulder between, read as another way in being needed (T56949)
+            walk.part = _parts.other_part_words(memory, key, walk.target, here)
         if walk.why is not None and walk.why.reason == "not_standable" and not walk.why.arrow \
                 and not memory.holds_named(key, walk.target):
             found = memory.elsewhere_list(key, walk.target, limit=2)
@@ -4026,6 +4073,8 @@ class Executor:
         """When no plan was found: the walk to the shore where Surf would take the way on (``pathfind.surf_route``),
         if the party can Surf (``surf_usable``); else None (WP7.64). Not for a way around a blocked run."""
         if type(walk) not in (WalkRun, GoRun) or not surf_usable(facts):
+            return None
+        if self._only_movers_close(terrain, start, level, [walk.aim], walk.stops):      # item 135
             return None
         route = pathfind.surf_route(terrain, start, level, walk.aim, walk.stops)
         if route is not None:
@@ -4084,6 +4133,13 @@ class Executor:
         # x=7..10): the plan to it is "stand beside it", at its shore, and the edge was then pressed into from there
         by_surf = isinstance(walk, GoRun) and walk.by_surf
         route = None if by_surf else self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if route is None and not by_surf and self._await_movers(walk, terrain, (s.x, s.y), [walk.aim], log, settles):
+            route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if walk.waited:
+            before, cleared = self.facts()
+            if before.mode_state.mode != OVERWORLD or not before.mode_state.idle:
+                walk.ended, walk.reason = "not_free", _busy_reason(before.mode_state, cleared)
+                return before, cleared, WALK_FAILED
         if route is None:
             route = self._surf_plan(walk, terrain, (s.x, s.y), terrain.player_elevation, before)
         if route is not None and route.kind == "warp":
@@ -4128,6 +4184,9 @@ class Executor:
                 walk.moved = them.current      # the one walked to has moved: plan to stand beside them
             here = (before.snapshot.x, before.snapshot.y)
             again = None if by_surf else self._plan(walk, terrain, here, elevation, before.snapshot)
+            if again is None and not by_surf and self._await_movers(walk, terrain, here, [walk.aim], log, settles):
+                before, cleared = self.facts()
+                again = self._plan(walk, terrain, here, elevation, before.snapshot)
             if again is not None:
                 walk.surf = None
             else:
@@ -4469,7 +4528,16 @@ class Executor:
             best = walk_into(terrain, (s.x, s.y), terrain.player_elevation, [o[1] for o in res.options])
         else:
             best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
-        if best is None and surf_usable(before):
+        if best is None and self._await_movers(go, terrain, (s.x, s.y), [t for _, o in res.options for t in o.tiles], log,
+                                               settles):
+            best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
+        if go.waited:
+            before, cleared = self.facts()
+            if before.mode_state.mode != OVERWORLD or not before.mode_state.idle:
+                go.ended, go.reason = "not_free", _busy_reason(before.mode_state, cleared)
+                return before, cleared, WALK_FAILED
+        if best is None and surf_usable(before) and not self._only_movers_close(
+                terrain, (s.x, s.y), terrain.player_elevation, [t for _, o in res.options for t in o.tiles], go.stops):
             # WP7.64: no way on foot (or on the water the player is on) to any first exit, but one with Surf: the
             # walk goes to the shore (``_walk``'s fall-back) and says how to go on (sol T3591, terra T3216)
             for _, option in res.options:
@@ -7192,6 +7260,10 @@ def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer
     return f"{out}; {checked}" if checked else out
 
 
+MOVER_WAIT_FRAMES = 600
+"""At most this many frames (10 s of play) a walk waits for people who walk about to step off its only way (item 135)."""
+MOVER_WAIT_LOOK = 8
+"""The way is looked for again every so many of those frames."""
 MAX_TOGETHER = 4
 """``Executor._why_together`` names at most this many of those that close a way together."""
 

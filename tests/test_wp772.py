@@ -163,7 +163,7 @@ def test_rom_a_waterfall_from_above_carries_the_surfer_down(bridge):
     assert tm.surfing and tm.player == (11, 22)
     assert predict_step(tm, "down") == "pushed" and tm.pushes == {"down": (11, 26)}
     assert ("Next to you: up (11,21) open, down (11,23) waterfall (its current carries you down to (11,26)), "
-            "left (10,22) open, right (12,22) open") in a.observe().map_text
+            "left (10,22) land, right (12,22) open") in a.observe().map_text      # "land" since WP7.85
     r = _act(a, [Press(Button.DOWN, 1)])
     assert r.feedback == ("Pressed DOWN: moved onto the waterfall at (11,23) and its current carried you down to "
                           "(11,26).")                                  # the game agrees with the map (WP7.78)

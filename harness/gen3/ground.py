@@ -35,6 +35,15 @@ leaving it for each place undid that, judged only from the readings on coming ba
 * the result of the act that entered a place whose script sets other maps' scene values to 0 (``closed_places_words``, for
   ``Gen3Adapter._scenes_reset``): "When you entered Route 23, the game closed again what had opened in Victory Road - 1F:
   (12,14..15)."
+
+A boulder put back without leaving the map (item 129). The game drops an object once both the tile it stands on and the
+tile it starts on are out of view, and loads it again at its start (``RemoveObjectEventIfOutsideView``,
+src/event_object_movement.c). Luna pushed Victory Road 1F's entrance boulder from (7,18) to (7,12), walked to the switch
+and back, and found it at (7,18) with nothing said (T56561 to T56574, T56807 to T56813). The result of the act in which it
+happens now ends "The boulder you had moved to (7,12) went out of view and is back where it started, at (7,18).", with
+"(12,14..15) are still open." when ground opened on that map stands open. When the same act leaves the map, it is told on
+coming back, as above. That text too says now when the opened ground stayed open (item 130): on Victory Road - 2F Luna read
+only that the boulder had gone back, took the gate for shut ("undo the switch progress", T56231) and left the floor.
 """
 from __future__ import annotations
 
@@ -160,6 +169,11 @@ def since_sentence(old, end: Ground | None) -> str | None:
     return f"Since you were last here, {words}." if words else None
 
 
+def _still(tiles) -> str:
+    """"(12,14..15) are still open." """
+    return tiles_text([tuple(t) for t in tiles], "open").rsplit(" ", 2)[0] + " still open."
+
+
 def _times(n: int) -> str:
     return "last time" if n == 1 else f"last {n} times"
 
@@ -208,7 +222,7 @@ class LeaveRecord:
         if left is None or left.to is None:
             return None
         row = self.times.setdefault(key, {}).setdefault(left.to, [0, 0, []])
-        out = {"to": left.to, "boulders": 0, "closed": [], "row": row}
+        out = {"to": left.to, "boulders": 0, "closed": [], "open": [], "row": row}
         if left.boulders:
             back = all(lid in boulders and boulders[lid][0] == boulders[lid][1] for lid in left.boulders)
             row[0] = row[0] + 1 if back else 0
@@ -217,6 +231,7 @@ class LeaveRecord:
             closed = [t for t in left.opened if t[1] < len(rows) and t[0] < len(rows[t[1]]) and _blocked(rows[t[1]][t[0]])]
             row[1], row[2] = (row[1] + 1, [list(t) for t in closed]) if closed else (0, [])
             out["closed"] = closed
+            out["open"] = [t for t in left.opened if t not in closed]
         if not row[0] and not row[1]:
             del self.times[key][left.to]
             if not self.times[key]:
@@ -304,6 +319,11 @@ class GroundWatch:
         """The map of the latest reading (WP7.77)."""
         self._undone: tuple[str, dict] | None = None
         """(map, ``LeaveRecord.entered``'s finding) of the map entered last, told with its ground."""
+        self._put_back: dict[int, tuple[tuple[int, int], tuple[int, int]]] = {}
+        """Boulders of the current map that went back to their start out of view in this act: local id -> (the tile
+        the player had moved it to, its start) (item 129)."""
+        self._still_open: list[tuple[int, int]] = []
+        """The ground opened on the current map at the latest reading."""
 
     # -- the record of each map ---------------------------------------------------------------
 
@@ -339,6 +359,15 @@ class GroundWatch:
         if leaves is None or not hasattr(self.memory, "boulders"):
             return
         boulders = self.memory.boulders(g.key)
+        if self._on is None and g.key in leaves.away and leaves.away[g.key].to is None:
+            self._on = g.key             # resumed on the map the memory was last read on: the player never left it
+        if g.key == self._on:
+            self._note_put_back(leaves.away.get(g.key), boulders)
+        elif self._put_back and self._on is not None:
+            # the act went on into another map: told on coming back, as what leaving undid
+            left = leaves.away.setdefault(self._on, _Away({}, tuple(self._still_open)))
+            left.boulders.update({lid: was for lid, (was, _) in self._put_back.items()})
+            self._put_back = {}
         if g.key != self._on:
             found = leaves.entered(g.key, boulders, g.rows)
             self._undone = (g.key, found) if found is not None else None
@@ -347,7 +376,38 @@ class GroundWatch:
         if g.key not in self.memory.reset and g.key in self.memory.arrival:
             base = self.memory.arrival[g.key]
             opened = changes(base if base is not None else self._layout(g.key), g.rows)[0]
+        self._still_open = opened
         leaves.on(g.key, boulders, opened)
+
+    def _note_put_back(self, before: "_Away | None", boulders) -> None:
+        """Keep each boulder that stood moved at the last reading of this map and stands on its start now without
+        having been pushed there: it was farther than one push away, or it is not loaded (item 129)."""
+        loaded = getattr(self.memory, "loaded", None)
+        for lid, was in (before.boulders.items() if before is not None else ()):
+            if lid not in boulders:
+                continue
+            now, start = boulders[lid]
+            far = abs(was[0] - start[0]) + abs(was[1] - start[1]) > 1
+            if now == start and was != start and (far or (loaded is not None and not loaded(lid))):
+                self._put_back[lid] = (was, start)
+                m = self.book.maps.get(self._on) if hasattr(self.book, "maps") else None
+                if m is not None and lid in m.people:        # "You last saw the boulders of this place on (7,13)"
+                    m.people[lid].x, m.people[lid].y = start
+        for lid in [i for i in self._put_back if i in boulders and boulders[i][0] != boulders[i][1]]:
+            del self._put_back[lid]            # pushed again in the same act
+
+    def _put_back_sentence(self) -> str | None:
+        found, self._put_back = sorted(self._put_back.values()), {}
+        if not found:
+            return None
+        if len(found) == 1:
+            (was, start), = found
+            said = (f"The boulder you had moved to ({was[0]},{was[1]}) went out of view and is back where it started, at "
+                    f"({start[0]},{start[1]}).")
+        else:
+            said = (f"The {len(found)} boulders you had moved went out of view and are back where they started: "
+                    + ", ".join(f"({w[0]},{w[1]}) to ({s[0]},{s[1]})" for w, s in found) + ".")
+        return f"{said} {_still(self._still_open)}" if self._still_open else said
 
     def _undone_sentence(self, key: str, opened, closed) -> str | None:
         """What leaving undid, told on coming back (module docstring), in place of ``since_sentence``; None when the
@@ -365,6 +425,8 @@ class GroundWatch:
             if closed:
                 where = tiles_text(closed, "blocked").rsplit(" ", 3)[0]
                 said += f", and {where}, open when you left, {'is' if len(closed) == 1 else 'are'} blocked now"
+            elif found["open"]:          # item 130
+                said += f", but {_still(found['open'])[:-1]}"
             said += "."
             if opened:
                 said += f" {_both(opened, [])}."
@@ -393,11 +455,13 @@ class GroundWatch:
         self._latest = None
         self._pending = None
         self._on = self._undone = None
+        self._put_back, self._still_open = {}, []
 
     # -- an act ----------------------------------------------------------------------------------
 
     def begin(self, mode_state=None) -> None:
         self._first = self._last = None
+        self._put_back = {}
         self._start = self.note(mode_state)
         self._start_key = self._key_now()
         self._before = dict(self._records())
@@ -410,8 +474,13 @@ class GroundWatch:
         return f"{group}.{num}"
 
     def end(self, maps: list[str], mode_state=None) -> str | None:
-        """The sentence for the act just ended, or None. ``maps``: the map keys of the act's settled readings, in
-        order (a map change anywhere in the act is an entering)."""
+        """The sentences for the act just ended, or None: the ground's, then a boulder put back out of view (item 129).
+        ``maps``: the map keys of the act's settled readings, in order (a map change anywhere in the act is an
+        entering)."""
+        said = [s for s in (self._end(maps, mode_state), self._put_back_sentence()) if s]
+        return " ".join(said) or None
+
+    def _end(self, maps: list[str], mode_state=None) -> str | None:
         end = self.note(mode_state)
         key = end.key if end is not None else self._key_now()
         entered = any(m != self._start_key for m in maps) or (key is not None and key != self._start_key)

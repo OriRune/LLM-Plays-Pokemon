@@ -77,6 +77,7 @@ import unicodedata
 from collections import deque
 from dataclasses import dataclass, field
 
+from harness.gen3 import parts as _parts
 from harness.gen3.explore import (
     K_EDGE, RETIRED_ACTS, Explorer, MapMemory, _groups, _shortener, _town_shortener,
 )
@@ -1063,11 +1064,19 @@ class PlaceGuide:
         # the part's word is what follows "<map> (": "part around (14,13)" holds a bracket of its own (WP7.64)
         others = [(pn[len(plain) + 2:-1], reach(pn)) for pn in parts if pn != best]
         name = short(plain)
-        if len(others) == 1 and others[0][1] is None:
+        if len(others) == 1 and others[0][1] is None and not self._stood([node_of(f"{plain} ({others[0][0]})")]):
             return best, f"{name} has another part, the {others[0][0]}, that no way you have used reaches"
-        bits = [f"the {w} ({'no way you have used reaches it' if n is None else self._exits_words(n)})"
-                for w, n in others]
+        been = {w: self._stood([node_of(f"{plain} ({w})")]) for w, n in others if n is None}
+        bits = [f"the {w} ({self._unreached(been[w]) if n is None else self._exits_words(n)})" for w, n in others]
         return best, f"{name} has {'another part' if len(bits) == 1 else 'other parts'}: " + ", ".join(bits)
+
+    def _stood(self, nodes) -> bool:
+        """The player has stood in one of these parts (item 134)."""
+        return any(p is not None and _parts.stood_in(self.explorer, k, p) for k, p in nodes)
+
+    @staticmethod
+    def _unreached(been: bool) -> str:
+        return _parts.BEEN_THERE if been else "no way you have used reaches it"
 
     @staticmethod
     def _exits_words(n: int) -> str:
@@ -1091,7 +1100,7 @@ class PlaceGuide:
         if start in nodes:
             note = "you are in it"
         elif not found:
-            note = "no way you have used reaches it"
+            note = self._unreached(self._stood(nodes))
         elif min(found) == 0:
             note = "a walk from here leads into it"
         else:

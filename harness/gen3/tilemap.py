@@ -1837,6 +1837,17 @@ def _waterfall_at(tm: TileMap, x: int, y: int) -> bool:
     return (x, y) in tm.waterfalls and tm.at(x, y) == OPEN
 
 
+LAND_WORD = "land"
+LAND_LEGEND = f"{LAND_WORD}: open ground out of the water"
+"""How the word styles write open ground on land while the player surfs with water to surf on in view (item 132): both
+were "open", and on Route 23 (T56537) Luna could not see where the water it surfed on ended."""
+
+
+def _land_at(tm: TileMap, x: int, y: int) -> bool:
+    """(x, y) is open ground on land, the player surfing (item 132)."""
+    return tm.surfing and bool(tm.swims) and tm.at(x, y) == OPEN and (x, y) not in tm.swims
+
+
 def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
     """The ``TileMap.spins`` entry of (x, y) when the tile is drawn as a spinning floor: open ground or
     grass in ``rows``, not the player or someone on it (their mark wins)."""
@@ -1903,6 +1914,10 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
                      else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
     if SWITCH_MARK in used:
         lines.append(f"{SWITCH_MARK} {SWITCH_LEGEND}" if style in ("grid", "cells") else SWITCH_LEGEND)
+    if style not in ("grid", "cells") and tm.swims and any(
+            _span_word(tm, x, y) == LAND_WORD for y in range(tm.shown[1], tm.shown[3] + 1)
+            for x in range(tm.shown[0], tm.shown[2] + 1)):
+        lines.append(LAND_LEGEND)
     if WATERFALL_MARK in used:
         lines.append(f"{WATERFALL_MARK} {WATERFALL_LEGEND}" if style in ("grid", "cells") else WATERFALL_LEGEND)
     for word in (ICE, THIN_ICE, CRACKED_ICE):
@@ -2200,6 +2215,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
             return f"spinning arrow pointing {way} (stepping onto it slides you {way})"
         to = "back here" if end == (px, py) else f"to ({end[0]},{end[1]})"
         return f"spinning arrow pointing {way} (stepping onto it slides you {to})"
+    if _land_at(tm, x, y):
+        return LAND_WORD
     return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
 
 
@@ -2291,6 +2308,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return _ice_at(tm, x, y)
     if cell == STEP_WARP and (x, y) in tm.holes:
         return "hole"           # WP7.74 (review #9)
+    if _land_at(tm, x, y):
+        return LAND_WORD
     return _SPAN_WORDS.get(cell, "blocked")
 
 
