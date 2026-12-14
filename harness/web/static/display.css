@@ -60,6 +60,8 @@ body {
 
 /* Top bar */
 .top { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding: 10px 14px; }
+/* the menu hangs out of the header: a frame's cut corners (clip-path) would cut it away */
+.frame.top { clip-path: none; position: relative; z-index: 15; }
 .brand { font-family: var(--display); font-size: 14px; color: var(--amber); letter-spacing: .06em; }
 .meta { display: flex; flex-wrap: wrap; gap: 6px 16px; font-family: var(--num); font-size: 21px; color: var(--dim); }
 .meta b { color: var(--cream); font-weight: 400; }
@@ -142,6 +144,7 @@ button.go:hover { background: #c04860; }
 .goals .group { font-family: var(--display); font-size: 8px; color: var(--dim); letter-spacing: .1em; margin-top: 6px; display: block; }
 .goals details summary { cursor: pointer; font-family: var(--display); font-size: 8px; color: var(--dim); letter-spacing: .1em; margin-top: 8px; }
 .goals details ul { margin-top: 6px; }
+.goals li.none { display: block; }
 .goals .none { color: var(--dim); font-size: 15px; }
 
 .now .head { display: flex; justify-content: space-between; align-items: baseline; }
