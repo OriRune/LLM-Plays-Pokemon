@@ -63,6 +63,19 @@ def test_the_place_named_after_a_coordinate_is_the_goals(adapter):
     assert note is not None and "Viridian" not in note
 
 
+@pytest.mark.rom
+def test_a_note_that_only_mentions_another_place_is_about_this_one(adapter):
+    here = "Victory Road - 1F"
+    for text in ("Leaving for Route 23 resets moved boulders; the switch at (20,16) is unpressed and the passage at "
+                 "(12,14–15) is closed.",
+                 "The entrance boulder reset after leaving for Route 23; the switch at (20,16) is still unpressed."):
+        note = adapter.spot_of(text, about=None, written=here, reach=True)
+        assert note.startswith("Here in Victory Road - 1F, (20,16)") and "Route 23" not in note
+    # a tile of the other place that was seen there is still that place's
+    note = adapter.spot_of("Route 23's way to the cave is at (6,36).", about=None, written=here, reach=True)
+    assert note.startswith("In Route 23, (6,36)")
+
+
 def test_tied_place():
     maps = [MapMemory("1.39", "Victory Road - 1F", 48, 25), MapMemory("1.40", "Victory Road - 2F", 48, 25),
             MapMemory("3.1", "Viridian City", 48, 40), MapMemory("3.22", "Route 4", 108, 20)]

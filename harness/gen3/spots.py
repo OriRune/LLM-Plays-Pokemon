@@ -673,7 +673,14 @@ class Spotter:
             # another place the goal surely means, whose ground holds every coordinate, while the current place
             # holds nothing at them (WP7.67)
             return (o is not None and o.key != self.key and all(o.inside(*t) for t in coords)
-                    and not any(s.feature for s in here))
+                    and not any(s.feature for s in here) and not never_there(o))
+
+        def never_there(o: MapMemory) -> bool:
+            # none of the tiles was ever seen there and all of them were seen here: the numbers are this place's, and the
+            # other place is only mentioned (item 111: "Leaving for Route 23 resets moved boulders; the switch at (20,16)
+            # ...", a note on Victory Road - 1F, read "In Route 23, (20,16) ... tiles you have not seen yet", LUNA T52983 on)
+            seen = lambda m, t: t in m.seen or t in m.stood  # noqa: E731
+            return not any(seen(o, t) for t in coords) and all(seen(self.m, t) for t in coords)
 
         tied = tied_place(text, self.ex.maps.values())
         if tied is not None and any(tied.inside(*t) for t in coords):      # "at (20,16) on Victory Road - 1F" (item 109)
