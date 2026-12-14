@@ -1,0 +1,47 @@
+# Large local models, one hour each from the bedroom (Dec 13, 2026, the user's request): the help of small2_ornith9b.toml
+# (no tips, no pinned goals, the default 200-entry memory), so a game reads beside the small models' of Dec 12 to 13.
+# Qwen 4 35B-A3B UD-Q4_K_M on Strata, with the screenshot: strata runtime start --profile qwen4-ud-q4-k-m
+# Only the model name and the server differ from big3_flashnext_iq3.toml and _q4.toml (the user's yes of Dec 13, evening).
+
+[model]
+base_url = "http://127.0.0.1:8080/v1"
+name = "Qwen4-35B-A3B-UD-Q4_K_M"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_style = "reasoning_effort"
+thinking_max_tokens = 2000
+thinking_reflections = "none"
+outage_wait_s = 300
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+preset = "full"
+notes = false
+commentary = true
+knowledge_base = true
+reflection = true
+side_goals = true
+pathfinder = true
+walk_around = true
+place_notes = true
+thinking_on_demand = true
+explore_target = true
+menu_choice = true
+asked_line = true
+event_log = true
+goal_check = true
+goal_menu = true
+
+[run]
+scenario = "open_run"
+trials = 1
+rom_path = "../Pokemon Fire Red.gba"
+runs_dir = "../runs"
+base_seed = 1000
+
+[prompt]
+map_style = "rays"
+reasoning_turns = 3
+choice_types = false

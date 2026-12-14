@@ -651,16 +651,36 @@ _EVENT = r"- \d+ turns? ago, .*"
 
 
 def _field_scenes(old: str, new: str) -> bool:
-    """The list of events without the scenes of Strength and Flash: such a line gone or another event in its place, a
-    line that moved up into the room, or the count of those not shown."""
-    count = r"\(\d+ other events? (?:is|are) not shown\.\)"
-    if re.fullmatch(count, old) and (not new or re.fullmatch(count, new)):
-        return True
-    was, now = old.splitlines(), new.splitlines()
-    scene = re.compile(_EVENT + r': a scene played\..*(?:use STRENGTH\?|used (?:STRENGTH|FLASH)!).*')
-    gone = [x for x in was if x not in now and not re.fullmatch(count, x)]
-    come = [x for x in now if x not in was and not re.fullmatch(count, x)]
-    return bool(gone or come) and all(scene.fullmatch(x) for x in gone) and all(re.fullmatch(_EVENT, x) for x in come)
+    """The list of events without the scenes of Strength and Flash: such a line gone, others moved up into the room, the
+    count of those not shown, and the quotes, whose room is shared out anew. No other event may leave the list: that is
+    unexplained. The comparison cuts between sentences, so a piece may be a heading or a quote alone."""
+    count = re.compile(r"\(\d+ other events? (?:is|are) not shown\.\)")
+    event = re.compile(r"(- \d+ turns? ago, .*?)(?: (\".*))?")
+    scene = re.compile(r".*(?:use STRENGTH\?|used (?:STRENGTH|FLASH)!|STRENGTH made it possible).*")
+
+    def read(text: str) -> tuple[dict[str, str], list[str]]:
+        heads, words = {}, []
+        for line in text.splitlines():
+            m = event.fullmatch(line)
+            if m:
+                heads[m[1]] = m[2] or ""
+            elif not count.fullmatch(line):
+                words.append(line)
+        return heads, words
+    (was, said), (now, says) = read(old), read(new)
+    if any(not (h.endswith(": a scene played.") and (not q or scene.fullmatch(q))) for h, q in was.items() if h not in now):
+        return False
+    quote = lambda x: x.endswith('"')  # noqa: E731
+    return old != new and all(scene.fullmatch(x) or x.startswith('"') and quote(x) for x in said) and all(map(quote, says))
+
+
+def _exit_words(old: str, new: str) -> bool:
+    """One line in which two or three of these changed at once: "walk_to goes through" (WP7.79), "leaving that way has put
+    moved boulders back" (WP7.77), Route 23 without the name of a part (WP7.64)."""
+    def plain(text: str) -> str:
+        text = re.sub(r" \(walk_to goes through\)|; walk_to goes through|; leaving that way has [^;]*\(last [^()]*\)", "", text)
+        return re.sub(r"Route 23 \([a-z-]+ part\)", "Route 23", text)
+    return old != new and plain(old) == plain(new)
 
 
 def _checked_kinds(old: str, new: str) -> bool:
@@ -811,6 +831,7 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
      "WP7.77: a map with a boulder says whether Strength is in use"),
     ("place_notes_what", "place_notes", (r"(?:\s*\((?:Here in|In) .*\))?", r"\s*\((?:Here in|In) .*\)"),
      "WP8.59: a place note that names coordinates gets the line of what is there now, as goals do"),
+    ("exit_words", "explored", _exit_words, "WP7.79 item 76, WP7.77 and WP7.64 in one line about an exit"),
     ("leaving_undoes", "explored",
      lambda old, new: old != new and re.sub(r"; leaving that way has [^;]*\(last [^()]*\)", "", new) == old,
      "WP7.77: an exit says that leaving by it put moved boulders back"),
