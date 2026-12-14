@@ -1636,6 +1636,7 @@ class WalkRun:
     unreadable: int = 0
     records: list[PressRecord] = field(default_factory=list)
     why: Any = None                      # pathfind.NoWay when no way was found from the start
+    solid: bool = False                  # ... and the target is ground nobody can stand on (``pathfind.solid``, item 119)
     jumps: frozenset[tuple[int, int]] | None = None   # a detour: the only tiles a ledge may be jumped from
     max_steps: int = pathfind.MAX_WALK_STEPS          # steps before the walk ends ``cap``
     size: tuple[int, int] | None = None   # off_map: the current place's width and height
@@ -4051,6 +4052,7 @@ class Executor:
         if route is None:
             walk.ended = "no_way"
             walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target, before)
+            walk.solid = pathfind.solid(terrain, target, terrain.player_elevation)
             if walk.why.reason == "closed_off" and type(walk) is WalkRun and surf_usable(before):      # WP7.80
                 walk.why = self._surf_why(walk, terrain, (s.x, s.y), terrain.player_elevation) or walk.why
             self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
@@ -7049,6 +7051,10 @@ def _plain_walk_phrase(w: WalkRun) -> str:
     if w.ended == "no_way":
         if n == 0:
             text = f"no way to {t} was found from here" + _why_words(w.why, t)
+            if w.solid and w.why is not None and (w.why.gate or w.why.reason in ("people", "boulder")):
+                # item 119: the way that is closed is one to a tile beside it (Luna T53674: "the boulder at (19,18)
+                # closes the way" to (19,19), a wall no push would let her stand on)
+                text += f". {t} itself cannot be stood on: a walk there would end beside it"
             if w.part:
                 text += f". {t} is {w.part}"
             return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text

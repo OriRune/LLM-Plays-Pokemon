@@ -894,6 +894,13 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
     return "beside"          # a spinning arrow too: a step onto it slides on (WP7.60), so it is walked up to
 
 
+def solid(terrain: Terrain, target: tuple[int, int], elevation: int) -> bool:
+    """``target`` is ground nobody can stand on, at its own level too (a wall, a rock face, furniture), with no one on
+    it: a walk to it ends beside it (item 119)."""
+    return terrain.inside(*target) and not terrain.body_at(*target) \
+        and terrain.tile(*target, _target_level(terrain, target, elevation))[0] == BLOCKED
+
+
 def _target_level(terrain: Terrain, target: tuple[int, int], elevation: int) -> int:
     """The level ``target`` is judged on: its own, or on a tile of every level (0, 15) the player's, unless it is a
     warp only on another one (the warp event's): then that (WP7.78, item 72: Ruin Valley's cave door (24,24) is an

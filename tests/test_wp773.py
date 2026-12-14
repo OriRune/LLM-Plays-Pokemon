@@ -175,3 +175,32 @@ def test_rom_victory_road_1f_boulder_at_4_12_is_not_a_way_north(adapter, tmp_pat
                           "ground there changed); another way is closed too: the boulder at (4,12) closes the way, and "
                           "no run of up to 4 pushes from where you can walk opens it. (3,2) is in the north part of this place: no way you have used "
                           "reaches the north part now, though you have been there.")     # WP7.74: the closed switch gate named first
+
+
+def test_no_way_to_a_wall_past_a_boulder_says_the_wall_cannot_be_stood_on():
+    """Item 119: Luna's T53674, "No way to (19,19) ...: the boulder at (19,18) closes the way" of a wall."""
+    from harness.gen3 import pathfind
+    from harness.gen3.actions import WalkRun, _plain_walk_phrase
+    walk = WalkRun(0, 0, (19, 19), ended="no_way", why=pathfind.NoWay("boulder", (19, 18)))
+    said = ("no way to (19,19) was found from here: the boulder at (19,18) closes the way, and no run of up to 4 pushes "
+            "from where you can walk opens it")
+    assert _plain_walk_phrase(walk) == said
+    walk.solid = True
+    assert _plain_walk_phrase(walk) == f"{said}. (19,19) itself cannot be stood on: a walk there would end beside it"
+    walk.why = pathfind.NoWay("not_standable")             # says so already
+    assert _plain_walk_phrase(walk).count("cannot be stood on") == 1
+
+
+@pytest.mark.rom
+def test_rom_what_is_solid_on_victory_road_1f(adapter, tmp_path):
+    from harness.gen3 import pathfind
+    state = tmp_path / "vr.state"
+    shutil.copy(FIX / "luna_victoryroad_turn24100.state", state)
+    shutil.copy(FIX / "luna_victoryroad_turn24100.state.adapter.json", f"{state}.adapter.json")
+    adapter.resume(state, keep_memory=True)
+    adapter.observe()
+    terrain = pathfind.read_terrain(adapter.bridge, adapter.profile)
+    here = terrain.player_elevation
+    assert pathfind.solid(terrain, (19, 19), here)
+    # floor, floor of another level, a boulder: each has ground to stand on, or something on it that can go
+    assert not any(pathfind.solid(terrain, t, here) for t in ((19, 18), (15, 4), (4, 12)))
