@@ -200,3 +200,34 @@ def test_a_refused_walk_to_the_coordinates_of_the_stairs_just_used_says_so(play)
     result, _ = _act(play("vroad_50240")[0], {"walk_to": [3, 2]})
     assert "No way to (3,2) was found from here" in result.feedback
     assert "In Victory Road - 1F, (3,2) is stairs or an entrance that leads here." in result.feedback
+
+
+# ---- the causes of the continuation replays ---------------------------------------------------------------------------
+
+def test_the_new_words_are_explained_in_the_continuation_replays():
+    from tools.continue_from import Difference, explain
+    cases = (
+        ("sealed_parts", "facts", "Location: Route 17 (west part)", "Location: Route 17"),
+        ("sealed_parts", "history", "Result: Walked 14 steps and entered Route 17 (west part). Route 17 has another part, the "
+         "east part, that no way you have used reaches.", "Result: Walked 14 steps and entered Route 17."),
+        ("sealed_parts", "explored", "This place is 2 parts with no walk between them, each named by where it lies; you are in "
+         "the west part; no way you have used reaches the east part.", ""),
+        ("sealed_list", "explored", "Route 16 (part around (0,8): none; not reached by any way you have used);", ""),
+        ("ride_steps", "explored", "- north edge at x=13, in the west part: leads to Route 16 (south-west part), used 5 times; "
+         "141 steps from here to (13,0)", "- north edge at x=13: leads to Route 16 (south-west part), used 5 times; 6 steps "
+         "from here to (13,0)"),
+        ("ride_steps", "place_notes", 'it is a sign that says "Watch out for...".)',
+         'it is a sign that says "Watch out for..."; no way found from here.)'),
+        ("no_surf_there", "history", "To go on over the water, face it and press A to Surf.", "No way to (14,35) was found."),
+        ("no_surf_said", "feedback", "", "Surf cannot be started on this water."),
+        ("led_here", "feedback", "", "In Victory Road - 1F, (3,2) is stairs or an entrance that leads here."),
+        ("itemfinder", "feedback", "", "The Itemfinder dinged 4 times, each time with an arrow pointing right (east)."),
+    )
+    for cause, section, old, new in cases:
+        assert explain([Difference(section, old, new)])[0].cause == cause, (section, old)
+    for section, old, new in (
+            ("facts", "Location: Route 4 (west part)", "Location: Route 4"),
+            ("explored", "- north edge at x=13: leads to Route 16; 6 steps from here", "- south edge at x=13: leads to Route 16"),
+            ("feedback", "Result: Walked 14 steps and entered Route 17 (west part).", "Result: Walked 2 steps.")):
+        assert explain([Difference(section, old, new)])[0].cause not in (
+            "sealed_parts", "sealed_list", "ride_steps", "no_surf_there"), (section, old)

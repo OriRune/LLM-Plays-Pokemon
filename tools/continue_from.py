@@ -672,7 +672,73 @@ def _checked_kinds(old: str, new: str) -> bool:
         and sum(map(int, now)) < sum(map(int, was))
 
 
+_SEA_PLACES = r"Route (?:6|14|15|16|17|18)|Vermilion City|Treasure Beach"
+_RIDE = r"(?:\d+ steps from here(?: to \(\d+,\d+\))?|no way found from here)"
+
+
+def _sea(text: str) -> str:
+    """``text`` without the names of the parts of the places where WP7.82 took away a part nothing leads to."""
+    text = re.sub(rf"({_SEA_PLACES}) \((?:[a-z-]+ part|part around \(\d+,\d+\))\)", r"\1", text)
+    text = re.sub(rf" ?(?:{_SEA_PLACES}) has (?:another part|other parts), [^.]*\.", "", text)
+    return re.sub(r", in the [a-z-]+ part(?=:)", "", text)
+
+
+def _sea_parts(old: str, new: str) -> bool:
+    """The same text but for those names; or the sentence on the parts of such a place is gone or counts one fewer."""
+    if re.match(r"This place is \d+ parts with no walk between them", old):
+        return not new or new.startswith(("This place is ", "Not seen yet"))
+    return old != new and _sea(old) == _sea(new) and (_sea(old) != old or _sea(new) != new)
+
+
+def _sea_list(old: str, new: str) -> bool:
+    """The "Other places you have been" line (or one sentence of it) with a part nothing leads to left out, and the later
+    places moved up into the room."""
+    part = r"(?:[a-z-]+ part|part around \(\d+,\d+\))"
+    if not new:
+        return re.fullmatch(rf"(?:{_SEA_PLACES}) \({part}: none; not reached by any way you have used\);", old) is not None
+
+    def names(text: str) -> list[str]:
+        return [n.strip() for n in re.findall(rf"[A-Z][^();,:]*(?:\({part})?", text)]
+    gone = [n for n in names(old) if n not in names(new)]
+    return old.startswith(("Other places you have been", "and ")) and ("more: " in old or "not used yet" in old) \
+        and any(re.match(_SEA_PLACES, n) for n in gone) and all(re.match(_SEA_PLACES, n) for n in gone[:-2])
+
+
+def _ride_steps(old: str, new: str) -> bool:
+    """The same line but for how far something on the slope is, counted in presses of a ride, or that no ride stops there."""
+    def plain(text: str) -> str:
+        return re.sub(r"[ .;]+(?=[).]|$)", "", re.sub(rf";? ?{_RIDE};?", "", _sea(text)))
+    return old != new and plain(old) == plain(new) and re.search(_RIDE, new) is not None
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("sealed_parts", ".*", _sea_parts,
+     "WP7.82 item 95: ground that nothing leads to is no part of a place, and a place with one part left has no part name"),
+    ("sealed_list", "explored", _sea_list,
+     "WP7.82 item 95, as sealed_parts: such a part is not listed among the other places, and later ones move up"),
+    ("ride_steps", "explored|place_notes|goals|side_goals", _ride_steps,
+     "WP7.82 item 94: with Surf usable too, the steps on Cycling Road's slope count the presses of a ride (WP7.63)"),
+    ("no_surf_there", "history|feedback", (r".*(?:face it and press A to Surf|went between them some other way).*",
+                                           r"(?!.*(?:press A to Surf|some other way)).*"),
+     "WP7.82 items 94 and 95: Surf is not offered on Cycling Road's water, nor Fly to ground only seen from elsewhere"),
+    ("no_surf_said", "history|feedback", (r"", r"Surf cannot be started on this water\."),
+     "WP7.82 item 94: the water of Cycling Road is told as it is"),
+    ("ride_target", "explored", (r"The \w+ side of this place has not been seen: .*", r"Nothing left here\. In .*"),
+     "WP7.82 item 94, as ride_steps: a side no ride stops in view of is not named on Cycling Road"),
+    ("sea_target", "explored", (r"(?:Nothing left here\. )?In (?:Route 1[78]|Vermilion City)[^.]*: the \w+ side has not "
+                                r"been seen\.", r"(?:Nothing left here\. )?In .*"),
+     "WP7.82 items 94 and 95: a side only ground nothing leads to would show is not named from elsewhere"),
+    ("same_sign_again", "history|feedback", (r".*and the text is still going\..*", r".*the same text is open again: .*"),
+     "WP7.82 item 96: a sign the slope rolls the bicycle into again is paged once"),
+    ("slope_sign", "explored|history|feedback|map", (r".*(?:Press A while facing it to read it|A reads it).*",
+                                                     r".*so A does not reach it from this side.*"),
+     "WP7.82 item 97: the slope turns the bicycle down before A reaches a sign beside it"),
+    ("two_battles", "history|feedback", (r".*left the battle and .* came out.*", r".*another battle started.*"),
+     "WP7.82 item 99: a wild battle met while rolling on from another is a battle of its own"),
+    ("itemfinder", "history|feedback", (r"", r"The Itemfinder dinged \d+ times.*"),
+     "WP7.82 item 98: the Itemfinder's dings and its arrow are told"),
+    ("led_here", "history|feedback", (r"", r"In [^.]*, \(\d+,\d+\) is .* that leads here\."),
+     "WP7.82 item 91: a refused walk_to to the coordinates of the way just come through names it"),
     ("boulders_now", "knowledge", (r"", _BOULDERS_NOW),
      "WP7.80 item 77: entries that give a boulder of this place a tile are followed by where the boulders were last seen"),
     ("field_scenes", "events", _field_scenes,
