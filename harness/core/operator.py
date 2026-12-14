@@ -135,6 +135,14 @@ def write_command(operator_dir: Path | str, kind: str, text: str = "") -> Path:
     return final
 
 
+def quit_waiting(operator_dir: Path | str) -> bool:
+    """A ``quit`` is queued and not yet taken. Reads names only; the queue is left as it is."""
+    try:
+        return any(p.name.endswith("-quit.txt") and not p.name.startswith(".") for p in inbox_dir(operator_dir).iterdir())
+    except OSError:
+        return False
+
+
 def claim_plain_files(operator_dir: Path | str) -> None:
     """Move every plain ``<kind>.txt`` in ``operator_dir`` into the queue (a rename, so the file
     is claimed whole and a later write of the same name is a new command)."""

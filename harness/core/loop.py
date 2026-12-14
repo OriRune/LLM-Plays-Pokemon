@@ -383,7 +383,7 @@ from harness.core.memory import (
     MAX_GOALS, History, HistoryEntry, KnowledgeBase, NextPlan, Notes, TranscriptTurn, aside_text, cut_text,
     is_rewording, same_words,
 )
-from harness.core.operator import read_commands, write_status
+from harness.core.operator import quit_waiting, read_commands, write_status
 from harness.core.model_client import ModelError, ModelResponse
 from harness.core.prompt import (
     ReflectionReason, build_prompt, build_reflection_prompt, escalation_text, shown_every_turn, shown_facts,
@@ -2426,7 +2426,9 @@ class _Trial:
         that grows from 10 to 60 seconds, until it answers or that much time has gone by since
         the first failure. Each failed try is listed in ``calls`` with the wait that followed.
         A request the server refuses (HTTP 4xx) and a config error are raised at once. The
-        waiting never steps the emulator and ends when the run is asked to stop. ``thinking``
+        waiting never steps the emulator and ends when the run is asked to stop or the operator's
+        ``quit`` is queued (a person who closed the model's program would wait half an hour for it;
+        the turn is then skipped and the quit saves and stops as always). ``thinking``
         (None: the configured level) is passed to the model only when it is set."""
         limit = self.config.model.outage_wait_s
         seed = call_seed(self.seed, turn, attempt)
@@ -2439,7 +2441,7 @@ class _Trial:
             except ModelError as exc:
                 waited += time.monotonic() - began
                 refused = exc.kind == "config" or (exc.kind == "http" and exc.status is not None and 400 <= exc.status < 500)
-                if refused or waited >= limit or self.should_stop():
+                if refused or waited >= limit or self.should_stop() or quit_waiting(self.operator.dir):
                     raise
                 pause = min(delay, limit - waited)
                 calls.append({"error": exc.as_record(), "retry_after_s": pause})
@@ -2447,7 +2449,7 @@ class _Trial:
                 print(f"[harness] turn {turn}: the model server failed ({exc.kind}: {exc.message}); "
                       f"trying again in {pause:.0f} s ({waited:.0f} of {limit:.0f} s of waiting used)", file=sys.stderr)
                 slept = 0.0
-                while slept < pause and not self.should_stop():
+                while slept < pause and not self.should_stop() and not quit_waiting(self.operator.dir):
                     step = min(1.0, pause - slept)
                     self.sleep(step)
                     slept += step
