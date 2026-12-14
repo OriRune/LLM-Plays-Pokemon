@@ -63,9 +63,9 @@ def test_a_write_that_restates_the_facts_is_refused_logged_and_told():
     [c] = k.apply(None, [W("hero", "Hero Lv 17, HP 40/52, knows Kick and Shout.")], turn=3, shown=FACTS)
     assert (c.kind, c.reason, c.name, c.applied) == ("refused", "restates", "hero", False)
     assert c.share == 0.89 and c.new == "Hero Lv 17, HP 40/52, knows Kick and Shout."  # all but "knows"
-    assert c.notice == '"hero" was not kept: it repeats what you are shown every turn.'
+    assert c.notice == '"hero" was not kept: it only says how things stand right now, and the facts show you that. What happened and what you learned are kept.'
     assert c.to_json()["share"] == 0.89 and "basis" not in c.to_json()
-    assert "repeats what is shown every turn (89%)" in c.line()
+    assert "a copy of the status shown now (89%)" in c.line()
     assert len(k) == 0
     # a lesson is kept, at the same threshold
     [c] = k.apply(None, [W("kick", "Kick beats the birds in the woods in one or two hits.", "saw")], turn=4, shown=FACTS)
@@ -339,7 +339,7 @@ def test_snapshot_place_notes_turn_and_reflection(tmp_path):
     obs = observation(location="Town A", facts_text="Location: Town A\nPosition: x=6, y=4, facing up\nMode: overworld",
                       dialog_text="Hello! The shop is closed today.")
     p = build_prompt(config, ADAPTER_TEXT, obs, "Moved 2 of 5 steps up, then blocked at (6,4).", make_history(config),
-                     knowledge=place_kb(), knowledge_notice='"party" was not kept: it repeats what you are shown every turn.')
+                     knowledge=place_kb(), knowledge_notice='"party" was not kept: it only says how things stand right now, and the facts show you that. What happened and what you learned are kept.')
     check_snapshot("place_notes_turn", p.text)
     r = build_reflection_prompt(config, ADAPTER_TEXT, obs, place_kb(), transcript(),
                                 ReflectionReason(event="a battle ended", turns=3, first=False))
@@ -373,7 +373,7 @@ def test_a_restating_write_is_refused_in_the_loop_and_the_model_is_told(tmp_path
     assert (refused["kind"], refused["reason"], refused["share"], refused["new"]) == ("refused", "restates", 1.0, "Position x=0")
     assert added["kind"] == "added"
     second = last_user_text(model.calls[1])
-    assert '## Result of your last action\nNow at x=1. "where" was not kept: it repeats what you are shown every turn.' in second
+    assert '## Result of your last action\nNow at x=1. "where" was not kept: it only says how things stand right now, and the facts show you that. What happened and what you learned are kept.' in second
     assert json.loads(trial.knowledge_path.read_text())["entries"][0]["name"] == "lesson"
 
 
@@ -474,14 +474,14 @@ def test_the_viewer_replays_memory_with_the_new_change_kinds(tmp_path):
     view = TrialView(trial.path)
     last = view.state_at(len(view) - 1)
     lines = [c.line() for c in last.memory_changes]
-    assert "refused 'where': repeats what is shown every turn: Position x=0" in lines
+    assert "refused 'where': a copy of the status shown now: Position x=0" in lines
     assert "noted on Corridor: The corridor has no doors." in lines
     assert "dropped a note on Corridor: The corridor has no doors." in lines
     assert {"name": "speed", "text": "RIGHT is quick."} in last.knowledge["entries"]
     assert all(e["name"] != "where" for e in last.knowledge["entries"])
     rec = records(trial)[0]
     shown = _change_lines(rec.extra["knowledge"]["changes"])
-    assert shown[0].startswith("refused 'where': repeats what is shown every turn (100%)")
+    assert shown[0].startswith("refused 'where': a copy of the status shown now (100%)")
     assert shown[1] == "wrote 'speed' (a guess): RIGHT is quick." and shown[2] == "noted on Corridor: The corridor has no doors."
     assert MemChange(3, "place_dropped", old="x", reason="cap", place="P").line() == "dropped a note on P: x (the oldest, to make room)"
 

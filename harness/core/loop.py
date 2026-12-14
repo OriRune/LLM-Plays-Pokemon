@@ -74,8 +74,8 @@ presses run; its ``recall`` names are shown in full on the next turn. What the
 model should hear about its writes (a refusal because the store is full, a
 text that was cut, a name it cannot recall) is passed to the next prompt as a
 notice on the feedback line. Every change is logged in the turn record under
-``extra["knowledge"]`` with the old and the new text. A write that mostly restates the
-facts shown on that turn (``prompt.knowledge_restate_share``, only under ``ram_facts``) is
+``extra["knowledge"]`` with the old and the new text. A write that is a copy of the running
+status in the facts shown on that turn (``prompt.knowledge_restate_share``, only under ``ram_facts``) is
 refused, logged as a ``refused`` change with its share, and the model is told on its next
 turn. With ``place_notes`` a reply's ``place_note`` (and a reflection's ``drop_place_notes``)
 goes to the notes on ``Observation.location``; those changes are logged the same way and,
@@ -1822,6 +1822,7 @@ class _Trial:
             progress=progress,
             matchup=matchup,
         )
+        moved = self._entries_shown(prompt, turn, self.recall)
         self._matchup_line = matchup["line"] if matchup_shown and matchup is not None else None   # WP8.52
         self.recall = ()
         self.knowledge_notice = None
@@ -1880,6 +1881,9 @@ class _Trial:
             record.extra["operator_note"] = operator_note
         if op_changes:
             record.extra["knowledge"] = {"changes": op_changes, "recall": [], "notice": None}
+        if moved:   # prompt.knowledge_full "archive": entries that came back for this prompt, and what they put away
+            known = record.extra.setdefault("knowledge", {"changes": [], "recall": [], "notice": None})
+            known["changes"] = [*known["changes"], *(c.to_json() for c in moved)]
         if sheet_info is not None:
             record.extra["character_sheet"] = sheet_info  # the whole call: prompt, reply, seeds, tokens
             if sheet_info.get("change"):  # the sheet as a memory change, first among this turn's
@@ -3042,6 +3046,15 @@ class _Trial:
                         step=None if self.steps.step is None else self.steps.step.to_json())
         return changes, notices
 
+    def _entries_shown(self, prompt: Any, turn: int, recalled: Sequence[str] = ()) -> list[Any]:
+        """``KnowledgeBase.note_shown`` for a prompt just built; the changes it made (none under "refuse")."""
+        if self.knowledge is None:
+            return []
+        moved = self.knowledge.note_shown(prompt.entries_shown, turn, recalled)
+        if moved:
+            self.notify("knowledge", turn=turn, changes=[c.line() for c in moved])
+        return moved
+
     def _apply_knowledge(self, turn: int, parsed: ParsedReply, record: TurnRecord, observation: Observation) -> None:
         """Apply a valid reply's goals, done, remember, place note and recall; log and announce them."""
         assert self.knowledge is not None
@@ -3449,6 +3462,7 @@ class _Trial:
             claims=claims,
             progress=self._progress_record(turn),
         )
+        moved = self._entries_shown(prompt, turn)
         place_notes = self.config.help.place_notes
         character = bool(getattr(self.config.help, "character", False))
         intent = self.steps is not None
@@ -3487,7 +3501,7 @@ class _Trial:
             "reasoning": None,
             "invalid_reason": None,
             "attempts": [],
-            "changes": [],
+            "changes": [c.to_json() for c in moved],
             "seeds": [],
             "latency_s": None,
             "prompt_tokens": None,
@@ -3645,7 +3659,7 @@ class _Trial:
                 notices = [*notices, *step_notices]
                 if step_changes:
                     info["step"] = step_changes
-            info["changes"] = [c.to_json() for c in changes]
+            info["changes"] = [c.to_json() for c in (*moved, *changes)]
             if parsed.side_goals_problem:
                 info["side_goals_problem"] = parsed.side_goals_problem
             if parsed.set_aside_problem:

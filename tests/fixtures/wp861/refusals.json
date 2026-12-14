@@ -1,0 +1,236 @@
+[
+ {
+  "g": "terra2",
+  "turn": 23359,
+  "refl": false,
+  "name": "Mewtwo capture",
+  "text": "Caught the level 70 Mewtwo in Cerulean Cave B1F with an Ultra Ball after weakening it to 36% HP.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Cerulean Cave - B1F\nPosition: x=7, y=13, facing up\nMode: in a battle, a yes/no question is open\nOpponent (wild): Mewtwo Lv 70, HP 36%\nYour active Pokémon: Lapras (party member 1, below), Sp Defense -1\nYour last catch: in the Parasect battle 5187 turns ago, in Safari Zone - Center, you threw a ball and caught it.\nParty:\n1. Lapras Lv 64, HP 106/253, Surf 6/15, Ice Beam 4/10, Waterfall 15/15, Strength 10/15\n2. Butterfree Lv 21, HP 60/60, Supersonic 20/20, Stun Spore 30/30, Sleep Powder 15/15, Confusion 25/25\n3. Pidgeot Lv 39, HP 115/115, Fly 15/15, Featherdance 15/15, Wing Attack 35/35, Quick Attack 30/30\n4. Venusaur Lv 100, HP 286/286, Frustration 20/20, Strength 12/15, Razor Leaf 25/25, Cut 30/30\n5. Beedrill Lv 17, HP 53/53, Poison Sting 35/35, String Shot 40/40, Rock Smash 15/15, Fury Attack 20/20\n6. Togepi Lv 5, HP 20/20, Growl 40/40, Charm 20/20, Metronome 10/10\nBadges: 8 (Boulder, Cascade, Thunder, Rainbow, Soul, Marsh, Volcano, Earth)\nMoney: 88352\nBag: ITEMS: Elixir x2, Moon Stone x2, Cleanse Tag x1, Water Stone x1, Guard Spec. x1, Revive x2, Fire Stone x1, Carbos x1, Ether x2, Nugget x1, Protein x1, Max Revive x2, Max Potion x3, Max Ether x1, Everstone x1, Thunderstone x1, Dire Hit x1, Potion x1, Amulet Coin x1, Exp. Share x1, and 12 more; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Berry Pouch x1, Old Rod x1, Bicycle x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Super Rod x1, Card Key x1, Coin Case x1 (holds 0 coins), Good Rod x1, Secret Key x1, Itemfinder x1, Rainbow Pass x1; POKé BALLS: Poké Ball x19, Ultra Ball x21; TM CASE: HM01 Cut x1, HM02 Fly x1, HM03 Surf x1, HM04 Strength x1, HM05 Flash x1, HM06 Rock Smash x1, HM07 Waterfall x1, TM01 Focus Punch x1, TM02 Dragon Claw x1, TM04 Calm Mind x1, TM05 Roar x1, TM07 Hail x1, TM16 Light Screen x1, TM17 Protect x1, TM18 Rain Dance x1, TM20 Safeguard x1, TM28 Dig x1, TM31 Brick Break x1, TM33 Reflect x1, TM36 Sludge Bomb x1, and 11 more\nHas Pokédex: yes (owned 62 kinds, seen 169)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra2",
+  "turn": 23359,
+  "refl": true,
+  "name": null,
+  "text": "A level 70 Mewtwo was encountered and caught in Cerulean Cave B1F.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Cerulean Cave - B1F\nPosition: x=7, y=13, facing up\nMode: free to move\nParty:\n1. Lapras Lv 64, HP 106/253, Surf 6/15, Ice Beam 4/10, Waterfall 15/15, Strength 10/15\n2. Butterfree Lv 21, HP 60/60, Supersonic 20/20, Stun Spore 30/30, Sleep Powder 15/15, Confusion 25/25\n3. Pidgeot Lv 39, HP 115/115, Fly 15/15, Featherdance 15/15, Wing Attack 35/35, Quick Attack 30/30\n4. Venusaur Lv 100, HP 286/286, Frustration 20/20, Strength 12/15, Razor Leaf 25/25, Cut 30/30\n5. Beedrill Lv 17, HP 53/53, Poison Sting 35/35, String Shot 40/40, Rock Smash 15/15, Fury Attack 20/20\n6. Togepi Lv 5, HP 20/20, Growl 40/40, Charm 20/20, Metronome 10/10\nBadges: 8 (Boulder, Cascade, Thunder, Rainbow, Soul, Marsh, Volcano, Earth)\nMoney: 88352\nBag: ITEMS: Elixir x2, Moon Stone x2, Cleanse Tag x1, Water Stone x1, Guard Spec. x1, Revive x2, Fire Stone x1, Carbos x1, Ether x2, Nugget x1, Protein x1, Max Revive x2, Max Potion x3, Max Ether x1, Everstone x1, Thunderstone x1, Dire Hit x1, Potion x1, Amulet Coin x1, Exp. Share x1, and 12 more; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Berry Pouch x1, Old Rod x1, Bicycle x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Super Rod x1, Card Key x1, Coin Case x1 (holds 0 coins), Good Rod x1, Secret Key x1, Itemfinder x1, Rainbow Pass x1; POKé BALLS: Poké Ball x19, Ultra Ball x21; TM CASE: HM01 Cut x1, HM02 Fly x1, HM03 Surf x1, HM04 Strength x1, HM05 Flash x1, HM06 Rock Smash x1, HM07 Waterfall x1, TM01 Focus Punch x1, TM02 Dragon Claw x1, TM04 Calm Mind x1, TM05 Roar x1, TM07 Hail x1, TM16 Light Screen x1, TM17 Protect x1, TM18 Rain Dance x1, TM20 Safeguard x1, TM28 Dig x1, TM31 Brick Break x1, TM33 Reflect x1, TM36 Sludge Bomb x1, and 11 more\nHas Pokédex: yes (owned 62 kinds, seen 169)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra1",
+  "turn": 1549,
+  "refl": false,
+  "name": "Flash user",
+  "text": "Jigglypuff learned Flash from HM05.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Cerulean City (east part)\nPosition: x=40, y=13, facing right\nMode: free to move\nParty:\n1. Venusaur Lv 36, HP 109/112, Cut 30/30, Sleep Powder 10/15, Leech Seed 10/10, Razor Leaf 22/25\n2. Mankey Lv 6, HP 21/21, Low Kick 20/20, Leer 30/30, Mega Punch 20/20, Mega Kick 5/5\n3. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n4. Weedle Lv 3, HP 15/15, Poison Sting 35/35, String Shot 40/40\n5. Jigglypuff Lv 7, HP 33/33, Sing 15/15, Defense Curl 40/40, Flash 20/20\n6. Magikarp Lv 5, HP 18/18, Splash 40/40\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 30502\nBag: ITEMS: Stardust x1, Antidote x2, Star Piece x1, Escape Rope x1, Rare Candy x1, Nugget x1, X Attack x1, Ether x2, Parlyz Heal x1, Moon Stone x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Old Rod x1, Bicycle x1; TM CASE: HM01 Cut x1, HM05 Flash x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM44 Rest x1, TM46 Thief x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 48824,
+  "refl": false,
+  "name": null,
+  "text": "Stepping onto the floor switch at (20,16) did not press it; the south boulder at (19,16) must be pushed onto it.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Victory Road - 1F (south part)\nPosition: x=19, y=16, facing up\nStrength: in use on this map (a press toward a boulder pushes it one tile, when the tile past it is free)\nFloor switches on the screen: (20,16) not pressed.\nMode: free to move\nParty:\n1. Venusaur Lv 90, HP 134/287, paralysis (since 595 turns ago), Strength 0/15, Sleep Powder 12/15, Leech Seed 3/10, Cut 24/30\n2. Magikarp Lv 16, HP 36/36, Splash 40/40, Tackle 35/35\n3. Diglett Lv 19, HP 38/38, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\n4. Horsea Lv 16, HP 36/36, Bubble 30/30, Smokescreen 20/20, Leer 30/30, Surf 15/15\n5. Pidgeotto Lv 19, HP 55/55, Fly 15/15, Sand-Attack 15/15, Gust 35/35, Quick Attack 30/30\nBadges: 8 (Boulder, Cascade, Thunder, Rainbow, Soul, Marsh, Volcano, Earth)\nMoney: 72786\nBag: ITEMS: Antidote x1, Moon Stone x3, Star Piece x1, Rare Candy x3, Nugget x2, Stardust x1, X Defend x1, X Attack x1, Burn Heal x1, Zinc x1, Awakening x1, X Accuracy x1, Blackglasses x1, X Speed x1, Calcium x2, Iron x2, Leaf Stone x1, Quick Claw x1, Ice Heal x1, Big Pearl x1, and 7 more; KEY ITEMS: Teachy TV x1, TM Case x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1, Card Key x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Super Rod x1, Good Rod x1, Secret Key x1, Tri-Pass x1, Town Map x1, Berry Pouch x1; TM CASE: HM01 Cut x1, HM02 Fly x1, HM03 Surf x1, HM04 Strength x1, TM02 Dragon Claw x1, TM03 Water Pulse x1, TM04 Calm Mind x1, TM05 Roar x1, TM06 Toxic x1, TM07 Hail x1, TM08 Bulk Up x1, TM09 Bullet Seed x1, TM11 Sunny Day x1, TM12 Taunt x1, TM14 Blizzard x1, TM19 Giga Drain x1, TM21 Frustration x1, TM22 Solarbeam x1, TM26 Earthquake x1, TM27 Return x1, and 14 more; BERRY POUCH: Iapapa Berry x1\nHas Pokédex: yes (owned 15 kinds, seen 121)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra2",
+  "turn": 2230,
+  "refl": true,
+  "name": "Lift Key",
+  "text": "Obtained the Lift Key in Rocket Hideout B4F.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Rocket Hideout - B3F\nPosition: x=4, y=20, facing left\nMode: free to move\nParty:\n1. Venusaur Lv 45, HP 116/132, Razor Leaf 12/25, Sleep Powder 15/15, Leech Seed 10/10, Flash 20/20\n2. Pidgey Lv 7, HP 22/22, Tackle 35/35, Sand-Attack 15/15\n3. Weedle Lv 5, HP 20/20, Poison Sting 35/35, String Shot 40/40\n4. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n5. CH'DING (Farfetch'd) Lv 10, HP 32/32, Peck 35/35, Sand-Attack 15/15, Cut 30/30\n6. Magikarp Lv 5, HP 17/17, Splash 40/40\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 49640\nBag: ITEMS: Potion x2, Star Piece x1, Escape Rope x3, Rare Candy x3, Revive x1, Moon Stone x1, Elixir x1, Nugget x1, Stardust x1, X Attack x1, Pearl x1, Repel x1, Super Potion x9, Awakening x1, Cleanse Tag x1, X Accuracy x1, Max Ether x1, Blackglasses x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Berry Pouch x1, Old Rod x1, Bicycle x1, Tea x1, Lift Key x1; POKé BALLS: Poké Ball x11, Great Ball x11; TM CASE: HM01 Cut x1, HM05 Flash x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM44 Rest x1, TM46 Thief x1, TM40 Aerial Ace x1, TM27 Return x1, TM16 Light Screen x1, TM20 Safeguard x1, TM33 Reflect x1, TM21 Frustration x1, TM49 Snatch x1; BERRY POUCH: Pecha Berry x1\nHas Pokédex: yes (owned 15 kinds, seen 63)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 15181,
+  "refl": true,
+  "name": null,
+  "text": "A Rocket grunt on B4F dropped the Lift Key after being defeated.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Rocket Hideout - B4F (north part)\nPosition: x=5, y=2, facing left\nMode: free to move\nParty:\n1. Venusaur Lv 60, HP 156/194, Razor Leaf 4/25, Sleep Powder 15/15, Leech Seed 10/10, Cut 29/30\n2. Magikarp Lv 6, HP 20/20, Splash 40/40\n3. Diglett Lv 16, HP 34/34, Sand-Attack 15/15, Scratch 35/35, Growl 40/40, Magnitude 30/30\n4. Diglett Lv 17, HP 34/34, Dig 10/10, Scratch 35/35, Growl 40/40, Magnitude 30/30\n5. Diglett Lv 18, HP 32/32, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\n6. Diglett Lv 19, HP 38/38, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 69010\nBag: ITEMS: Antidote x1, Moon Stone x1, Star Piece x1, Rare Candy x2, Nugget x2, Stardust x1, X Defend x1, X Attack x1, Parlyz Heal x1, Burn Heal x1, Max Ether x2, Elixir x1, Awakening x1, X Accuracy x1, Blackglasses x1; KEY ITEMS: Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1, Tea x1; POKé BALLS: Great Ball x1; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM40 Aerial Ace x1, TM43 Secret Power x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1, TM21 Frustration x1\nHas Pokédex: yes (owned 5 kinds, seen 70)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 5601,
+  "refl": false,
+  "name": "cascade_badge_obtained",
+  "text": "Got Cascade Badge from Misty. Allows Pokemon up to Lv 30 to obey. Also got TM03 Water Pulse.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Cerulean City - Gym\nPosition: x=9, y=6, facing left\nMode: free to move\nParty:\n1. Wartortle Lv 35, HP 91/103, Tackle 30/35, Water Gun 0/25, Bubble 3/30, Withdraw 22/40\nBadges: 2 (Boulder, Cascade)\nMoney: 3972\nBag: ITEMS: Potion x14, Rare Candy x1, Moon Stone x1, Super Potion x2; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1; POKé BALLS: Poké Ball x5; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM03 Water Pulse x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra2",
+  "turn": 1373,
+  "refl": true,
+  "name": "TM34 Shock Wave",
+  "text": "Lt. Surge gave RED TM34 Shock Wave after being defeated.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Vermilion City - Gym\nPosition: x=5, y=3, facing up\nMode: free to move\nParty:\n1. Venusaur Lv 36, HP 87/106, paralysis (since 5 turns ago), Razor Leaf 15/25, Sleep Powder 15/15, Leech Seed 10/10, Vine Whip 10/10\n2. Pidgey Lv 7, HP 22/22, Tackle 35/35, Sand-Attack 15/15\n3. Weedle Lv 4, HP 18/18, Poison Sting 35/35, String Shot 40/40\n4. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n5. CH'DING (Farfetch'd) Lv 7, HP 25/25, Peck 35/35, Sand-Attack 15/15, Cut 30/30\n6. Magikarp Lv 5, HP 17/17, Splash 40/40\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 29746\nBag: ITEMS: Potion x2, Star Piece x1, Escape Rope x1, Rare Candy x1, Revive x1, Moon Stone x1, Antidote x1, Super Potion x2, Nugget x1, Stardust x1, X Attack x1, Ether x1, Awakening x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Berry Pouch x1, Old Rod x1, Bicycle x1; POKé BALLS: Poké Ball x13, Great Ball x1; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM39 Rock Tomb x1, TM44 Rest x1, TM46 Thief x1, TM34 Shock Wave x1; BERRY POUCH: Pecha Berry x1\nHas Pokédex: yes (owned 14 kinds, seen 51)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 5437,
+  "refl": true,
+  "name": "Lt. Surge defeated",
+  "text": "In Vermilion City Gym, Diglett defeated Lt. Surge’s Raichu with super-effective Magnitude. RED received the Thunder Badge and TM34 Shock Wave.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Vermilion City - Gym\nPosition: x=6, y=2, facing left\nMode: free to move\nParty:\n1. Venusaur Lv 45, HP 92/148, paralysis (since 74 turns ago), Razor Leaf 0/25, Sleep Powder 0/15, Leech Seed 0/10, Cut 24/30\n2. Magikarp Lv 6, HP 20/20, Splash 40/40\n3. Diglett Lv 15, HP 6/32, Sand-Attack 15/15, Scratch 35/35, Growl 40/40, Magnitude 26/30\n4. Diglett Lv 16, HP 32/32, Sand-Attack 15/15, Scratch 35/35, Growl 40/40, Magnitude 30/30\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 39070\nBag: ITEMS: Antidote x1, Moon Stone x1, Star Piece x1, Rare Candy x1, Nugget x1, Stardust x1, X Defend x1, X Attack x1, Ether x1; KEY ITEMS: Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1; POKé BALLS: Poké Ball x4; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM39 Rock Tomb x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1, TM34 Shock Wave x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 10120,
+  "refl": true,
+  "name": "surge_pikachu_moves",
+  "text": "Lt. Surge's Pikachu Lv18 used Thunder Wave (paralysis), Quick Attack, Double Team, and Shock Wave (super effective vs Water). Raichu also used Shock Wave and Double Team. Bubble was effective against both.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Vermilion City - Gym\nPosition: x=5, y=3, facing up\nMode: free to move\nParty:\n1. Oddish Lv 18, HP 23/46, paralysis (since 24 turns ago), Absorb 15/20, Sweet Scent 18/20, Cut 29/30, Stun Spore 27/30\n2. CH'DING (Farfetch'd) Lv 17, HP 0/48, fainted, Peck 32/35, Sand-Attack 15/15, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 12, HP 32/32, Wrap 20/20, Leer 30/30, Poison Sting 35/35\n4. Blastoise Lv 44, HP 33/145, paralysis (since 199 turns ago), Tackle 31/35, Water Gun 20/25, Bubble 26/30, Rain Dance 5/5\n5. Butterfree Lv 10, HP 33/33, Tackle 35/35, String Shot 40/40, Confusion 25/25\n6. Oddish Lv 12, HP 33/33, Absorb 20/20, Sweet Scent 20/20\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 19842\nBag: ITEMS: Potion x10, Moon Stone x1, Super Potion x2, Nugget x1, Escape Rope x5, Stardust x1, X Attack x1, Awakening x1, X Defend x1, Ether x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1, Bicycle x1; POKé BALLS: Poké Ball x21; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM39 Rock Tomb x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1, TM34 Shock Wave x1\nHas Pokédex: yes (owned 13 kinds, seen 56)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra1",
+  "turn": 1478,
+  "refl": false,
+  "name": "Rock Tunnel and Flash",
+  "text": "A rocker in Route 2's East Building said Flash allows passage through Rock Tunnel.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Route 2 - East Building\nPosition: x=7, y=3, facing right\nMode: free to move\nParty:\n1. Venusaur Lv 36, HP 109/112, Cut 30/30, Sleep Powder 14/15, Leech Seed 10/10, Razor Leaf 22/25\n2. Mankey Lv 6, HP 21/21, Low Kick 20/20, Leer 30/30, Mega Punch 20/20, Mega Kick 5/5\n3. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n4. Weedle Lv 3, HP 15/15, Poison Sting 35/35, String Shot 40/40\n5. Jigglypuff Lv 7, HP 33/33, Sing 15/15, Defense Curl 40/40\n6. Magikarp Lv 5, HP 18/18, Splash 40/40\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 30502\nBag: ITEMS: Stardust x1, Antidote x2, Star Piece x1, Escape Rope x1, Rare Candy x1, Nugget x1, X Attack x1, Ether x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Old Rod x1, Bicycle x1; POKé BALLS: Poké Ball x4; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM39 Rock Tomb x1, TM44 Rest x1, TM46 Thief x1, TM34 Shock Wave x1, HM05 Flash x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra2",
+  "turn": 1440,
+  "refl": true,
+  "name": "Flash compatibility",
+  "text": "Venusaur can learn HM05 Flash; Pidgey, Weedle, Caterpie, CH'DING, and Magikarp could not learn it when checked.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Diglett's Cave - B1F\nPosition: x=8, y=13, facing right\nMode: in a battle, choosing an action\nOpponent (wild): Diglett Lv 17, HP 100%\nYour active Pokémon: Venusaur (party member 1, below)\nParty:\n1. Venusaur Lv 36, HP 106/106, Razor Leaf 16/25, Sleep Powder 14/15, Leech Seed 10/10, Vine Whip 10/10\n2. Pidgey Lv 7, HP 22/22, Tackle 35/35, Sand-Attack 15/15\n3. Weedle Lv 4, HP 18/18, Poison Sting 35/35, String Shot 40/40\n4. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n5. CH'DING (Farfetch'd) Lv 7, HP 25/25, Peck 35/35, Sand-Attack 15/15, Cut 30/30\n6. Magikarp Lv 5, HP 17/17, Splash 40/40\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 29746\nBag: ITEMS: Potion x2, Star Piece x1, Escape Rope x1, Rare Candy x1, Revive x1, Moon Stone x1, Antidote x1, Super Potion x2, Nugget x1, Stardust x1, X Attack x1, Ether x1, Awakening x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Berry Pouch x1, Old Rod x1, Bicycle x1; POKé BALLS: Poké Ball x11; TM CASE: HM01 Cut x1, HM05 Flash x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM44 Rest x1, TM46 Thief x1; BERRY POUCH: Pecha Berry x1\nHas Pokédex: yes (owned 15 kinds, seen 52)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 11847,
+  "refl": true,
+  "name": "butterfree_knows_flash",
+  "text": "Butterfree Lv10 learned HM05 Flash. Can now illuminate caves like Rock Tunnel.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Route 2 (east part)\nPosition: x=19, y=27, facing up\nMode: free to move\nParty:\n1. Gloom Lv 31, HP 0/82, fainted, Absorb 20/20, Sweet Scent 19/20, Cut 10/30, Stun Spore 30/30\n2. CH'DING (Farfetch'd) Lv 17, HP 48/48, Peck 35/35, Sand-Attack 15/15, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 12, HP 32/32, Wrap 20/20, Leer 30/30, Poison Sting 35/35\n4. Blastoise Lv 46, HP 123/151, Tackle 35/35, Water Gun 19/25, Bubble 30/30, Rain Dance 5/5\n5. Butterfree Lv 10, HP 33/33, Tackle 35/35, String Shot 40/40, Confusion 25/25, Flash 20/20\n6. Oddish Lv 12, HP 33/33, Absorb 20/20, Sweet Scent 20/20\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 30666\nBag: ITEMS: Potion x9, Moon Stone x1, Super Potion x2, Nugget x1, Escape Rope x3, Stardust x1, X Attack x1, X Defend x1, Ether x1, Burn Heal x1, Revive x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1, Bicycle x1; POKé BALLS: Poké Ball x17; TM CASE: HM01 Cut x1, HM05 Flash x1, TM03 Water Pulse x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM40 Aerial Ace x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1\nHas Pokédex: yes (owned 15 kinds, seen 62)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 12563,
+  "refl": true,
+  "name": "Rock Tunnel Geodude battle",
+  "text": "A wild Lv. 17 Geodude was defeated with Leech Seed and Cut; its Magnitude fainted the switched-in Lv. 17 Diglett.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Rock Tunnel - B1F (west part)\nPosition: x=26, y=3, facing left\nMode: free to move\nParty:\n1. Venusaur Lv 58, HP 161/188, Razor Leaf 0/25, Sleep Powder 13/15, Leech Seed 9/10, Cut 0/30\n2. Magikarp Lv 6, HP 20/20, Splash 40/40\n3. Diglett Lv 15, HP 32/32, Sand-Attack 15/15, Scratch 35/35, Growl 40/40, Magnitude 30/30\n4. Diglett Lv 17, HP 0/34, fainted, Dig 10/10, Scratch 35/35, Growl 40/40, Magnitude 30/30\n5. Diglett Lv 18, HP 32/32, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\n6. Diglett Lv 18, HP 37/37, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 54290\nBag: ITEMS: Antidote x1, Moon Stone x1, Star Piece x1, Rare Candy x1, Nugget x1, Stardust x1, X Defend x1, X Attack x1, Parlyz Heal x1, Burn Heal x1, Max Ether x1; KEY ITEMS: Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM40 Aerial Ace x1, TM43 Secret Power x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1\nHas Pokédex: yes (owned 5 kinds, seen 65)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 8833,
+  "refl": true,
+  "name": "metapod_battle_weakness",
+  "text": "Metapod Lv9 with only Tackle and String Shot is very weak in battle - took 8 damage from Pidgey's Tackle while only doing ~6% damage back. Should switch to stronger Pokémon or run.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Route 25\nPosition: x=4, y=3, facing left\nMode: in a battle, choosing an action\nOpponent (wild): Pidgey Lv 13, HP 94%\nYour active Pokémon: Metapod (party member 1, below)\nYour last 5 wild battles while trying to catch: 0 caught; 1 time the foe fainted from your own move; 1 time it fled or teleported away; 3 times you ran.\nYour last catch: in the Oddish battle 233 turns ago, in Route 25, you threw a Poké Ball and caught it.\nParty:\n1. Metapod Lv 9, HP 21/29, Tackle 34/35, String Shot 40/40\n2. Spearow Lv 17, HP 38/42, Peck 28/35, Growl 40/40, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 12, HP 32/32, Wrap 20/20, Leer 30/30, Poison Sting 35/35\n4. Blastoise Lv 42, HP 139/139, Tackle 35/35, Water Gun 25/25, Bubble 30/30, Rain Dance 5/5\n5. Oddish Lv 13, HP 36/36, Absorb 6/20, Sweet Scent 18/20\n6. Oddish Lv 12, HP 33/33, Absorb 20/20, Sweet Scent 20/20\nBadges: 2 (Boulder, Cascade)\nMoney: 13134\nBag: ITEMS: Potion x11, Moon Stone x1, Super Potion x1, Nugget x1, Escape Rope x5, Stardust x1, X Attack x1, Awakening x1, X Defend x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1; POKé BALLS: Poké Ball x6; TM CASE: TM03 Water Pulse x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM39 Rock Tomb x1, TM45 Attract x1, TM46 Thief x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra1",
+  "turn": 1232,
+  "refl": false,
+  "name": "Caught Diglett",
+  "text": "Caught a level 18 Diglett in Diglett's Cave and added its data to the Pokédex.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Diglett's Cave - B1F\nPosition: x=77, y=68, facing left\nMode: in a battle, a yes/no question is open\nOpponent (wild): Diglett Lv 18, HP 100%, sleep (2 turns left)\nYour active Pokémon: Venusaur (party member 1, below)\nYour last 5 wild battles while trying to catch: 0 caught; 0 times the foe fainted from your own move; 0 times it fled or teleported away; 5 times you ran.\nYour last catch: in the Zubat battle 609 turns ago, in Mt. Moon - B2F, you threw a Poké Ball and caught it.\nParty:\n1. Venusaur Lv 33, HP 104/104, Tackle 35/35, Sleep Powder 14/15, Leech Seed 10/10, Razor Leaf 22/25\n2. Mankey Lv 6, HP 21/21, Low Kick 20/20, Leer 30/30, Mega Punch 20/20, Mega Kick 5/5\n3. Caterpie Lv 3, HP 16/16, Tackle 35/35, String Shot 40/40\n4. Weedle Lv 3, HP 15/15, Poison Sting 35/35, String Shot 40/40\n5. Jigglypuff Lv 7, HP 33/33, Sing 15/15, Defense Curl 40/40\n6. Magikarp Lv 5, HP 18/18, Splash 40/40\nBadges: 2 (Boulder, Cascade)\nMoney: 24718\nBag: ITEMS: Stardust x1, Antidote x2, Star Piece x1, Escape Rope x1, Rare Candy x1, Revive x1, Nugget x1, X Attack x1, Super Potion x1, Ether x1; KEY ITEMS: Town Map x1, Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Vs Seeker x1, Bike Voucher x1, Old Rod x1; POKé BALLS: Poké Ball x13, Great Ball x1; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM05 Roar x1, TM03 Water Pulse x1, TM28 Dig x1, TM31 Brick Break x1, TM44 Rest x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "terra2",
+  "turn": 146,
+  "refl": false,
+  "name": "Weedle caught",
+  "text": "Caught a level 4 Weedle in Viridian Forest after weakening it; its data was added to the Pokédex.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Viridian Forest\nPosition: x=24, y=45, facing left\nMode: in a battle, a yes/no question is open\nOpponent (wild): Weedle Lv 4, HP 39%\nYour active Pokémon: Bulbasaur (party member 1, below)\nYour last wild battle while trying to catch: 1 caught; 0 times the foe fainted from your own move; 0 times it fled or teleported away; 0 times you ran.\nYour last catch: in the Pidgey battle 39 turns ago, in Route 1, you threw a Poké Ball and caught it.\nParty:\n1. Bulbasaur Lv 8, HP 19/25, Tackle 33/35, Growl 40/40, Leech Seed 10/10\n2. Pidgey Lv 4, HP 17/17, Tackle 35/35\nBadges: 0\nMoney: 3080\nBag: KEY ITEMS: Town Map x1, Teachy TV x1; POKé BALLS: Poké Ball x3\nHas Pokédex: yes (owned 3 kinds, seen 5)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 4856,
+  "refl": true,
+  "name": "Diglett capture",
+  "text": "Caught a wild Lv. 15 Diglett in Diglett's Cave with a Great Ball; it joined the party at 8/32 HP and knows Sand-Attack, Scratch, Growl, and Magnitude.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Diglett's Cave - B1F\nPosition: x=77, y=67, facing left\nMode: free to move\nParty:\n1. Venusaur Lv 41, HP 136/136, Razor Leaf 0/25, Sleep Powder 4/15, Leech Seed 0/10, Vine Whip 0/10\n2. Magikarp Lv 6, HP 20/20, Splash 40/40\n3. Diglett Lv 15, HP 8/32, sleep (2 turns left, since at least 1 turn ago), Sand-Attack 15/15, Scratch 35/35, Growl 39/40, Magnitude 30/30\nBadges: 2 (Boulder, Cascade)\nMoney: 33334\nBag: ITEMS: Antidote x1, Moon Stone x1, Star Piece x1, Rare Candy x1, Nugget x1, Stardust x1, X Defend x1, X Attack x1, Super Potion x1, Ether x1; KEY ITEMS: Teachy TV x1, TM Case x1, Dome Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1; POKé BALLS: Poké Ball x4, Great Ball x1; TM CASE: TM03 Water Pulse x1, TM05 Roar x1, TM09 Bullet Seed x1, TM28 Dig x1, TM39 Rock Tomb x1, TM45 Attract x1, TM46 Thief x1, TM31 Brick Break x1, HM01 Cut x1, TM44 Rest x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 7792,
+  "refl": true,
+  "name": "drowzee_caught",
+  "text": "Caught a wild Drowzee Lv 11 on Route 11 at around (50,16). It knows Pound, Hypnosis, Disable, and Confusion.",
+  "kept": true,
+  "facts": "Name: RED\nLocation: Route 11 (west part)\nPosition: x=50, y=16, facing left\nMode: free to move\nParty:\n1. Blastoise Lv 41, HP 118/136, Tackle 24/35, Water Gun 12/25, Bubble 3/30, Withdraw 40/40\n2. Drowzee Lv 11, HP 35/35, Pound 35/35, Hypnosis 20/20, Disable 20/20, Confusion 25/25\nBadges: 2 (Boulder, Cascade)\nMoney: 13822\nBag: ITEMS: Potion x11, Rare Candy x1, Moon Stone x1, Super Potion x1, Nugget x1, Escape Rope x5, Stardust x1, X Attack x1, Awakening x1, X Defend x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1; POKé BALLS: Poké Ball x24, Great Ball x1; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM03 Water Pulse x1, TM45 Attract x1, TM28 Dig x1, TM31 Brick Break x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 581,
+  "refl": true,
+  "name": "Ivysaur move PP",
+  "text": "After the Route 3 battle with Youngster Ben, Ivysaur’s Sleep Powder, Leech Seed, and Vine Whip had 0 PP.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Route 3\nPosition: x=16, y=4, facing right\nMode: free to move\nParty:\n1. Ivysaur Lv 17, HP 42/51, Poisonpowder 32/35, Sleep Powder 0/15, Leech Seed 0/10, Vine Whip 0/10\nBadges: 1 (Boulder)\nMoney: 3764\nBag: ITEMS: Antidote x1, Potion x6; KEY ITEMS: Teachy TV x1, TM Case x1; POKé BALLS: Poké Ball x5; TM CASE: TM39 Rock Tomb x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "luna",
+  "turn": 37469,
+  "refl": true,
+  "name": "Venusaur low HP",
+  "text": "In Victory Road - 1F (south part), Venusaur is at 13/281 HP; all four moves are out of PP.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Victory Road - 1F (south part)\nPosition: x=9, y=19, facing right\nStrength: in use on this map (a press toward a boulder pushes it one tile, when the tile past it is free)\nMode: free to move\nParty:\n1. Venusaur Lv 88, HP 13/281, Strength 0/15, Sleep Powder 0/15, Leech Seed 0/10, Cut 0/30\n2. Magikarp Lv 16, HP 0/36, fainted, Splash 40/40, Tackle 35/35\n3. Diglett Lv 19, HP 0/38, fainted, Scratch 35/35, Growl 40/40, Magnitude 30/30, Dig 10/10\n4. Horsea Lv 16, HP 0/36, fainted, Bubble 30/30, Smokescreen 20/20, Leer 30/30, Surf 15/15\n5. Pidgey Lv 18, HP 0/44, fainted, Fly 15/15, Sand-Attack 15/15, Gust 35/35, Quick Attack 30/30\nBadges: 8 (Boulder, Cascade, Thunder, Rainbow, Soul, Marsh, Volcano, Earth)\nMoney: 96526\nBag: ITEMS: Antidote x1, Moon Stone x3, Star Piece x1, Rare Candy x3, Nugget x2, Stardust x1, X Defend x1, X Attack x1, Burn Heal x1, Zinc x1, Awakening x1, X Accuracy x1, Blackglasses x1, X Speed x1, Calcium x2, Iron x2, Leaf Stone x1, Quick Claw x1, Ice Heal x1, Big Pearl x1, and 6 more; KEY ITEMS: Teachy TV x1, TM Case x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Bicycle x1, Vs Seeker x1, Card Key x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Super Rod x1, Good Rod x1, Secret Key x1, Tri-Pass x1, Town Map x1, Berry Pouch x1; POKé BALLS: Ultra Ball x1; TM CASE: HM01 Cut x1, HM02 Fly x1, HM03 Surf x1, HM04 Strength x1, TM03 Water Pulse x1, TM04 Calm Mind x1, TM05 Roar x1, TM06 Toxic x1, TM08 Bulk Up x1, TM09 Bullet Seed x1, TM11 Sunny Day x1, TM12 Taunt x1, TM14 Blizzard x1, TM19 Giga Drain x1, TM21 Frustration x1, TM22 Solarbeam x1, TM26 Earthquake x1, TM27 Return x1, TM28 Dig x1, TM31 Brick Break x1, and 14 more; BERRY POUCH: Iapapa Berry x1\nHas Pokédex: yes (owned 14 kinds, seen 121)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 5628,
+  "refl": true,
+  "name": "wartortle_status_current",
+  "text": "Wartortle Lv35 at HP 49/103, poisoned. Needs healing soon. Tackle still has PP (18/35).",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Route 24 (west part)\nPosition: x=11, y=19, facing up\nMode: free to move\nParty:\n1. Wartortle Lv 35, HP 49/103, poison (since 6 turns ago), Tackle 18/35, Water Gun 0/25, Bubble 0/30, Withdraw 22/40\nBadges: 2 (Boulder, Cascade)\nMoney: 5124\nBag: ITEMS: Potion x14, Rare Candy x1, Moon Stone x1, Super Potion x2; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1; POKé BALLS: Poké Ball x5; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM03 Water Pulse x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 8555,
+  "refl": true,
+  "name": "party_status",
+  "text": "Party: Oddish Lv13, Spearow Lv17, Ekans Lv12, Blastoise Lv42, Caterpie Lv8. Party is full at 6/6.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Route 25\nPosition: x=7, y=4, facing left\nMode: free to move\nParty:\n1. Oddish Lv 13, HP 36/36, Absorb 18/20, Sweet Scent 19/20\n2. Spearow Lv 17, HP 42/42, Peck 35/35, Growl 40/40, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 12, HP 32/32, Wrap 20/20, Leer 30/30, Poison Sting 35/35\n4. Blastoise Lv 42, HP 139/139, Tackle 35/35, Water Gun 25/25, Bubble 30/30, Rain Dance 5/5\n5. Caterpie Lv 8, HP 11/26, Tackle 34/35, String Shot 38/40\nBadges: 2 (Boulder, Cascade)\nMoney: 13134\nBag: ITEMS: Potion x11, Rare Candy x1, Moon Stone x1, Super Potion x1, Nugget x1, Escape Rope x5, Stardust x1, X Attack x1, Awakening x1, X Defend x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1; POKé BALLS: Poké Ball x15; TM CASE: TM39 Rock Tomb x1, TM09 Bullet Seed x1, TM46 Thief x1, TM03 Water Pulse x1, TM45 Attract x1, TM28 Dig x1, TM31 Brick Break x1\nHas Pokédex: yes\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 11200,
+  "refl": true,
+  "name": "blastoise_hp",
+  "text": "Blastoise HP 32/151 after fighting wild Mankey and Zubat in Rock Tunnel B1F. Was confused by Supersonic. Need healing soon - only 9 Potions, 2 Super Potions, 1 Ether left.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Rock Tunnel - B1F\nPosition: x=33, y=35, facing up\nMode: in a battle, choosing an action\nOpponent (wild): Zubat Lv 16, HP 100%\nYour active Pokémon: Blastoise (party member 4, below), confused\nParty:\n1. Gloom Lv 27, HP 60/72, Absorb 1/20, Sweet Scent 20/20, Cut 0/30, Stun Spore 30/30\n2. CH'DING (Farfetch'd) Lv 17, HP 48/48, Peck 35/35, Sand-Attack 15/15, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 12, HP 32/32, Wrap 20/20, Leer 30/30, Poison Sting 35/35\n4. Blastoise Lv 46, HP 32/151, Tackle 30/35, Water Gun 3/25, Bubble 23/30, Rain Dance 5/5\n5. Butterfree Lv 10, HP 33/33, Tackle 35/35, String Shot 40/40, Confusion 25/25\n6. Oddish Lv 12, HP 33/33, Absorb 20/20, Sweet Scent 20/20\nBadges: 3 (Boulder, Cascade, Thunder)\nMoney: 28666\nBag: ITEMS: Potion x9, Moon Stone x1, Super Potion x2, Nugget x1, Escape Rope x3, Stardust x1, X Attack x1, X Defend x1, Ether x1, Burn Heal x1, Repel x1, Revive x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1, Bicycle x1; POKé BALLS: Poké Ball x17; TM CASE: HM01 Cut x1, TM03 Water Pulse x1, TM09 Bullet Seed x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1\nHas Pokédex: yes (owned 15 kinds, seen 61)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 15094,
+  "refl": true,
+  "name": "party_condition_route15",
+  "text": "After Kindra battle: Blastoise 0/176 fainted, Oddish 0/47 fainted, Butterfree 2/43, CH'DING 14/57 asleep, Gloom 82/111 asleep. Only Ekans (35/35) is healthy.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Route 15 (middle part)\nPosition: x=45, y=11, facing left\nMode: free to move\nParty:\n1. Oddish Lv 19, HP 0/47, fainted, Absorb 18/20, Sleep Powder 15/15, Poisonpowder 35/35, Stun Spore 29/30\n2. CH'DING (Farfetch'd) Lv 21, HP 14/57, sleep (5 turns left, since 16 turns ago), Peck 32/35, Sand-Attack 15/15, Leer 30/30, Fury Attack 17/20\n3. Ekans Lv 14, HP 35/35, Wrap 20/20, Leer 30/30, Poison Sting 35/35, Rock Slide 8/10\n4. Gloom Lv 43, HP 82/111, sleep (4 turns left, since 51 turns ago), Absorb 20/20, Moonlight 5/5, Cut 21/30, Stun Spore 30/30\n5. Butterfree Lv 14, HP 2/43, Tackle 35/35, String Shot 40/40, Confusion 23/25, Flash 20/20\n6. Blastoise Lv 54, HP 0/176, fainted, Tackle 35/35, Water Gun 16/25, Water Pulse 13/20, Rain Dance 5/5\nBadges: 5 (Boulder, Cascade, Thunder, Rainbow, Soul)\nMoney: 47398\nBag: ITEMS: Potion x6, Moon Stone x2, Nugget x1, Escape Rope x1, Stardust x1, X Defend x1, Ether x3, Burn Heal x1, Revive x5, Pearl x1, Cleanse Tag x1, Rare Candy x2, Blackglasses x1, X Speed x1, Super Potion x2, Full Heal x7, Max Potion x2, Quick Claw x1, Protein x1, Max Revive x1; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1, Bicycle x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Good Rod x1, Gold Teeth x1; POKé BALLS: Poké Ball x17, Great Ball x1; TM CASE: HM01 Cut x1, HM05 Flash x1, TM09 Bullet Seed x1, TM12 Taunt x1, TM19 Giga Drain x1, TM21 Frustration x1, TM28 Dig x1, TM31 Brick Break x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM40 Aerial Ace x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1, TM49 Snatch x1, TM06 Toxic x1, TM47 Steel Wing x1, TM32 Double Team x1, HM03 Surf x1\nHas Pokédex: yes (owned 15 kinds, seen 87)\nHas a Pokémon: yes"
+ },
+ {
+  "g": "qwen4",
+  "turn": 15730,
+  "refl": true,
+  "name": "blastoise_hp",
+  "text": "Blastoise Lv55, HP 47/179. Surf PP 2/15, Water Gun PP 0/25, Water Pulse PP 7/20, Rain Dance PP 5/5. Needs healing and PP recovery.",
+  "kept": false,
+  "facts": "Name: RED\nLocation: Seafoam Islands - B3F (west part)\nPosition: x=8, y=17, facing left\nMode: free to move\nParty:\n1. Gloom Lv 25, HP 0/66, fainted, Absorb 20/20, Sleep Powder 15/15, Poisonpowder 35/35, Stun Spore 30/30\n2. CH'DING (Farfetch'd) Lv 21, HP 57/57, Peck 35/35, Sand-Attack 15/15, Leer 30/30, Fury Attack 20/20\n3. Ekans Lv 14, HP 35/35, Wrap 20/20, Leer 30/30, Dig 10/10, Rock Slide 10/10\n4. Gloom Lv 43, HP 111/111, Absorb 20/20, Moonlight 5/5, Cut 30/30, Stun Spore 30/30\n5. Butterfree Lv 14, HP 43/43, Tackle 35/35, String Shot 40/40, Confusion 25/25, Flash 20/20\n6. Blastoise Lv 55, HP 47/179, Surf 2/15, Water Gun 0/25, Water Pulse 7/20, Rain Dance 5/5\nBadges: 5 (Boulder, Cascade, Thunder, Rainbow, Soul)\nMoney: 47994\nBag: ITEMS: Potion x6, Moon Stone x2, Nugget x1, Stardust x1, X Defend x1, Ether x3, Burn Heal x1, Revive x5, Pearl x1, Cleanse Tag x1, Rare Candy x2, Blackglasses x1, X Speed x1, Super Potion x2, Full Heal x7, Max Potion x2, Quick Claw x1, Protein x1, Max Revive x1, Ice Heal x1, and 2 more; KEY ITEMS: Teachy TV x1, TM Case x1, Town Map x1, Helix Fossil x1, Fame Checker x1, S.S. Ticket x1, Old Rod x1, Vs Seeker x1, Bicycle x1, Lift Key x1, Silph Scope x1, Poké Flute x1, Good Rod x1; POKé BALLS: Poké Ball x17, Great Ball x1; TM CASE: HM01 Cut x1, HM03 Surf x1, HM04 Strength x1, HM05 Flash x1, TM06 Toxic x1, TM09 Bullet Seed x1, TM12 Taunt x1, TM19 Giga Drain x1, TM21 Frustration x1, TM31 Brick Break x1, TM32 Double Team x1, TM34 Shock Wave x1, TM39 Rock Tomb x1, TM40 Aerial Ace x1, TM44 Rest x1, TM45 Attract x1, TM46 Thief x1, TM47 Steel Wing x1, TM49 Snatch x1\nHas Pokédex: yes (owned 15 kinds, seen 94)\nHas a Pokémon: yes"
+ }
+]

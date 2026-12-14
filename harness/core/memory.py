@@ -33,12 +33,18 @@ turn for the reflection call.
 Each entry carries the location label of the turn that wrote it (``Entry.place``, an opaque string the
 core never interprets; ``knowledge.json`` has it only when known) and may carry a basis (``BASES``: saw,
 told, guess), as the write said. A write
-(entry or place note) whose text mostly restates what the model is shown every turn is
-refused: ``restate_share`` is the pure rule (the share of the text's words and numbers that
-also occur in the shown text), ``prompt.knowledge_restate_share`` the threshold. Place notes
+(entry or place note) that is a copy of the running status the model is shown is refused:
+``restate_share`` is the share of the text's words and numbers that also occur in the shown text,
+``prompt.knowledge_restate_share`` the threshold, and ``copies_status`` tells a copy of amounts that run
+from something that happened or was learned (WP8.61). Place notes
 (switch ``place_notes``) are short lists per place: a note is added, never replacing the list;
 a rewording (``is_note_rewording``) replaces the note it rewords, and past ``prompt.place_notes_max``
 the oldest is dropped. Every one of these is a ``Change`` in the log.
+
+Past ``prompt.knowledge_max_entries`` a new entry is refused (``prompt.knowledge_full`` ``refuse``, the
+default), or (``archive``, WP8.61) it is taken and the entry that has gone longest without being written,
+shown in full or recalled is put away: kept in ``knowledge.json``, out of the list of names, still found by
+``recall`` and by matching, which bring it back.
 
 A goal's stamp (``GoalStamp``) may also carry ``about``: the location label the goal's own text points
 at, as the adapter's ``place_of`` said when the goal was first written (or reworded), which can differ
@@ -65,6 +71,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Callable
 
 from harness.core.claims import strip_claim_lines
+from harness.core.config import KNOWLEDGE_FULL
 from harness.core.interfaces import Action, ActResult, Button, GoTo, Press, WalkTo
 
 if TYPE_CHECKING:
@@ -728,6 +735,75 @@ def unshown_numbers(text: str, shown: str) -> list[str]:
     return out
 
 
+# An amount out of a maximum ("26/38"): the one thing a facts block writes that always runs.
+_AMOUNT = re.compile(r"(?<![\d/])(\d+)\s*/\s*(\d+)(?![\d/])")
+# Words and numbers; a number with letters or "%" after it ("1F", "36%") is a name or a share, not an amount.
+_STATUS_TOKEN = re.compile(r"[^\W\d_]+|\d+(?:%|[^\W\d_]+)?")
+_SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+(?=[^\W\d_a-z])|;\s+")
+_HAPPENED = frozenset("""brought came caught dealt fell found gave got grew knew lost said sent taught told took used went
+won""".split())
+"""Past-tense words that do not end in "-ed"."""
+_NOW = frozenset("am current currently now position still".split())
+
+
+def _tells_what_happened(words: "list[str]", shown_words: "set[str]") -> bool:
+    """Whether a past-tense word is among ``words``: an irregular one, or one in "-ed" that is not a form of a word
+    shown ("paralyzed" beside "paralysis" is a condition, not an event)."""
+    return any(w in _HAPPENED or (len(w) > 4 and w.endswith("ed") and not any(x.startswith(w[:5]) for x in shown_words))
+               for w in words)
+
+
+def copies_status(text: str, shown: str) -> bool:
+    """Whether ``text`` is a copy of the running status in ``shown``: it tells of nothing that happened
+    (``_tells_what_happened``), and at least half of it, counted in words, is sentences that
+
+    - give an amount of ``shown`` again, beside the name it has there: one out of a maximum ("26/38", or "Kick has 12
+      left" for "Kick 12/35"), or another number of a line that holds such amounts ("Hero Lv 17"),
+    - give a coordinate shown as the place of this moment ("currently at (6,4)"), or
+    - hold a number and no word that is not shown.
+
+    A sentence with mostly numbers that are not shown is none of these. Pure; it knows nothing of what the lines mean.
+
+    Until Dec 13, 2026 the share of words shown decided alone. Of 993 refusals in four long games (two of Terra's,
+    Luna's, Qwen 4's) 799 were something that happened or was learned ("Caught the level 70 Mewtwo in Cerulean Cave B1F ...",
+    "The stairs at (34,9) lead to ..."): names of places and of the party are in the facts, so are their numbers."""
+    tokens = _STATUS_TOKEN.findall
+    shown_words = set(tokens(shown.casefold()))
+    if _tells_what_happened(tokens(text.casefold()), shown_words):
+        return False
+    pairs, coordinates = set(_AMOUNT.findall(shown)), coordinates_in(shown)
+    named: list[tuple[set[str], str]] = []      # the first number of each item of a line with amounts, and its name
+    for line in shown.casefold().split("\n"):
+        for item in line.split(",") if _AMOUNT.search(line) else ():
+            words = tokens(item)
+            at = next((i for i, w in enumerate(words) if w.isdigit() and i and not words[i - 1].isdigit()), None)
+            name = {w for w in words[:at] if not w[0].isdigit()} if at else set()
+            if name:
+                named.append((name, words[at]))
+
+    def status(sentence: str) -> bool:
+        words = tokens(sentence.casefold())
+        if unshown_numbers(sentence, shown):
+            return False
+        if any(p in pairs for p in _AMOUNT.findall(sentence)):
+            return True
+        for i, number in enumerate(words):
+            if number.isdigit():
+                before, after = set(words[max(0, i - 5):i]), set(words[i + 1:i + 5])
+                if any(number == n and (name <= before or name <= after) for name, n in named):
+                    return True
+        if coordinates_in(sentence) & coordinates and _NOW & set(words):
+            return True
+        return any(w.isdigit() for w in words) and restate_share(sentence, shown) == 1.0
+
+    copied = whole = 0
+    for sentence in _SENTENCE_BREAK.split(text):
+        size = len(restate_tokens(sentence))
+        whole += size
+        copied += size if status(sentence) else 0
+    return copied > 0 and 2 * copied >= whole
+
+
 def is_note_rewording(a: str, b: str) -> bool:
     """Whether two place notes say the same thing: word overlap over the shorter one, at least
     ``PLACE_NOTE_SAME_SHARE``. Pure and symmetric."""
@@ -1331,7 +1407,9 @@ class Change:
 
     ``kind`` is ``goals``, ``side_goals``, ``pinned``, ``set_aside``, ``waiting`` (the goal ladder's goals
     waiting for the game to change, ``old`` and ``new`` the whole list, each item ``WaitingGoal.to_json``), ``added``, ``replaced``, ``deleted``,
-    ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts),
+    ``archived`` (an entry put away, ``reason`` ``full``) and ``restored`` (one that came back, ``reason`` ``matched``,
+    ``recalled`` or ``written``; a write that rewrites or deletes one put away has ``reason`` ``archived``), both only under
+    ``prompt.knowledge_full`` ``archive``, ``place_added``, ``place_replaced``, ``place_dropped``, ``next`` (``old`` and ``new`` the texts),
     ``character`` (the character sheet, ``old`` and ``new`` the whole texts, ``reason`` ``start`` or
     ``reflection``; switch ``character``) or ``refused``. For ``set_aside`` ``old`` and
     ``new`` are the whole list of goals set aside before
@@ -1339,7 +1417,7 @@ class Change:
     they are goals or side goals held (``KnowledgeBase._unlist_held``). A ``side_goals`` change with
     ``reason`` ``held_as_goal`` took off side goals that are, or reword, a goal held (``_unlist_side_held``). A refusal has ``reason`` ``full`` (the entry cap is reached), ``not_found``
     (an empty text for a name that does not exist, or a place note number that does not exist), ``no_name``,
-    ``restates`` (the text mostly repeats what the model is shown every turn; ``share`` says how much) or
+    ``restates`` (the text is a copy of the running status the model is shown, ``copies_status``; ``share`` says how much) or
     ``no_place`` (a place note while the place is not known), and for an item of ``done`` ``no_goal`` (it
     names no goal), ``also_listed`` (the same reply lists it as a goal: kept the first time, see ``KnowledgeBase._both``), ``done_before`` (a goal taken off that way, in both fields again: not put back) or ``pinned`` (it names a goal only the operator takes off). A list change made by
     ``done`` has ``reason`` ``done``: the goals it took off are those of ``old`` missing from ``new``.
@@ -1443,9 +1521,13 @@ class Change:
             why = " (the oldest, to make room)" if self.reason == "cap" else ""
             return f"dropped a note on {self.place}: {_short(str(self.old))}{why}"
         what = f"a note on {self.place}" if self.name is None and self.place else f"'{self.name or ''}'"
+        if self.kind == "archived":
+            return f"put away '{self.name}' (memory full): {_short(str(self.old), 60)}"
+        if self.kind == "restored":
+            return f"brought back '{self.name}' ({self.reason}): {_short(str(self.new), 60)}"
         if self.reason == "restates":
             share = f" ({self.share:.0%})" if isinstance(self.share, (int, float)) else ""
-            return f"refused {what}: repeats what is shown every turn{share}: {_short(str(self.new), 60)}"
+            return f"refused {what}: a copy of the status shown now{share}: {_short(str(self.new), 60)}"
         reason = {"full": "full", "not_found": "no such entry to delete", "no_name": "no name",
                   "copied": "only a line the harness writes, so the entry is kept as it was",
                   "no_place": "the place is not known", "no_goal": "not one of the goals, so nothing taken off",
@@ -1482,11 +1564,16 @@ def _copied_notice(name: str, existing: Entry | None) -> str:
     return notice
 
 
+STATUS_COPY_TEXT = "it only says how things stand right now, and the facts show you that. What happened and what you learned are kept."
+"""Why a write was refused (reason ``restates``). Until WP8.61 "it repeats what you are shown every turn.", which is
+false of an amount the facts hold only now."""
+
+
 def _restate_notice(name: str, existing: Entry | None) -> str:
-    """What the model is told when a write was refused for restating what it is shown. When an entry
+    """What the model is told when a write was refused as a copy of the running status. When an entry
     of that name exists, the notice says its old text is still in the memory (nothing is deleted
     automatically) and how to remove it: a write with an empty text."""
-    notice = f'"{name}" was not kept: it repeats what you are shown every turn.'
+    notice = f'"{name}" was not kept: {STATUS_COPY_TEXT}'
     if existing is not None:
         notice += (
             f' The old entry "{existing.name}" is still in your memory, unchanged: "{_short(existing.text, 100)}". '
@@ -1539,14 +1626,21 @@ class KnowledgeBase:
     "text"}, ...]}`` holds the model's own comments by the place it made them (``note_said``, ``help.character``,
     WP8.22), oldest first, only while there are any; older files load without it.
 
-    A write whose text mostly restates what the model is shown every turn (``shown``, the loop
-    passes the facts block, see ``restate_share``) is refused when its share is at or above
+    A write that is a copy of the running status the model is shown (``shown``, the loop passes the facts
+    block, see ``copies_status``) is refused when its share (``restate_share``) is at or above
     ``restate_share`` (0 turns that off).
+
+    ``when_full`` (``prompt.knowledge_full``) ``archive`` (WP8.61): past ``max_entries`` the entry unused longest
+    is put away (``_put_away``) into ``"archived"``, entries as in ``"entries"``, only while there are any. An
+    entry (there or in ``"entries"``) has ``"used"``, the turn it was last shown in full or recalled, once that is
+    later than ``"changed"``; kept only under ``archive``. Older files load without both, and a file with them
+    keeps them under ``refuse``, where nothing is put away and nothing comes back but by a write.
     """
 
     def __init__(
         self, max_entries: int = 200, entry_tokens: int = 60, path: Path | str | None = None, *,
         restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40, next_tokens: int = 40,
+        when_full: str = "refuse",
     ):
         for label, value in (("max_entries", max_entries), ("entry_tokens", entry_tokens),
                              ("place_notes_max", place_notes_max), ("place_note_tokens", place_note_tokens),
@@ -1555,7 +1649,10 @@ class KnowledgeBase:
                 raise ValueError(f"knowledge base {label} must be an integer of at least 1, got {value!r}")
         if isinstance(restate_share, bool) or not isinstance(restate_share, (int, float)) or not 0 <= restate_share <= 1:
             raise ValueError(f"knowledge base restate_share must be a number from 0 to 1, got {restate_share!r}")
+        if when_full not in KNOWLEDGE_FULL:
+            raise ValueError(f"knowledge base when_full must be one of {', '.join(KNOWLEDGE_FULL)}, got {when_full!r}")
         self.max_entries = max_entries
+        self.when_full = when_full
         self.entry_tokens = entry_tokens
         self.restate_share = float(restate_share)
         self.place_notes_max = place_notes_max
@@ -1569,6 +1666,8 @@ class KnowledgeBase:
         self._pinned: list[str] = []
         self._set_aside: list[SetAside] = []
         self._entries: dict[str, Entry] = {}
+        self._archive: dict[str, Entry] = {}     # entries put away (``when_full`` "archive", WP8.61)
+        self._used: dict[str, int] = {}          # turn an entry was last shown in full or recalled, by key
         self._places: dict[str, list[PlaceNote]] = {}
         self._next: NextPlan | None = None
         self._goal_reviews: dict[str, GoalReview] = {}
@@ -1587,7 +1686,7 @@ class KnowledgeBase:
         """The knowledge base for a trial. Loads ``path`` if it already exists."""
         p = config.prompt
         limits = dict(restate_share=p.knowledge_restate_share, place_notes_max=p.place_notes_max,
-                      place_note_tokens=p.place_note_tokens, next_tokens=p.next_tokens)
+                      place_note_tokens=p.place_note_tokens, next_tokens=p.next_tokens, when_full=p.knowledge_full)
         if path is not None and Path(path).is_file():
             return cls.load(path, p.knowledge_max_entries, p.knowledge_entry_tokens, **limits)
         return cls(p.knowledge_max_entries, p.knowledge_entry_tokens, path, **limits)
@@ -2083,11 +2182,18 @@ class KnowledgeBase:
         """All entries, in the order they were first written."""
         return tuple(self._entries.values())
 
+    @property
+    def archived(self) -> tuple[Entry, ...]:
+        """The entries put away (WP8.61), in no list of names but still matched and recalled."""
+        return tuple(self._archive.values())
+
     def __len__(self) -> int:
         return len(self._entries)
 
     def get(self, name: str) -> Entry | None:
-        return self._entries.get(name_key(name))
+        """The entry of that name, also one put away."""
+        key = name_key(name)
+        return self._entries.get(key) or self._archive.get(key)
 
     def place_notes(self, place: str | None) -> tuple[PlaceNote, ...]:
         """The notes on ``place``, oldest first (none for an unknown place or None)."""
@@ -2476,7 +2582,9 @@ class KnowledgeBase:
         if not _DIGITS.search(_CODE_NAME.sub(" ", text)):
             return None
         share = restate_share(text, shown)
-        return round(share, 2) if share >= self.restate_share else None
+        if share < self.restate_share or not copies_status(text, shown):
+            return None
+        return round(share, 2)
 
     def write(
         self, name: str, text: str | None, turn: int, basis: str | None = None, shown: str = "",
@@ -2492,7 +2600,7 @@ class KnowledgeBase:
         sent = clean_line(text or "")
         flat = strip_claim_lines(sent)   # a claim line copied from under an entry (WP8.38)
         basis = parse_basis(basis)
-        existing = self._entries.get(key)
+        existing = self._entries.get(key) or self._archive.get(key)
         if not key:
             return Change("refused", turn, name="", new=flat, reason="no_name",
                           notice="Not saved: an entry needs a name.")
@@ -2504,8 +2612,10 @@ class KnowledgeBase:
             if existing is None:
                 return Change("refused", turn, name=clean_name, reason="not_found",
                               notice=f'Nothing deleted: you have no entry named "{clean_name}".')
-            del self._entries[key]
-            return Change("deleted", turn, name=existing.name, old=existing.text)
+            self._entries.pop(key, None)
+            self._used.pop(key, None)
+            away = self._archive.pop(key, None) is not None
+            return Change("deleted", turn, name=existing.name, old=existing.text, reason="archived" if away else None)
         flat, cut = _cut(flat, self.entry_tokens)
         share = self._restates(flat, shown)
         if share is not None:
@@ -2513,12 +2623,17 @@ class KnowledgeBase:
                           reason="restates", basis=basis, share=share, notice=_restate_notice(clean_name, existing))
         notice = f'"{clean_name}" was too long and was cut short. Keep an entry to a sentence or two.' if cut else None
         if existing is not None:
+            away = self._archive.pop(key, None) is not None   # a write brings back an entry put away
             if existing.text == flat and existing.name == clean_name and existing.basis == basis:
-                return None
+                if not away:
+                    return None
+                self._entries[key] = existing
+                self._used[key] = turn
+                return Change("restored", turn, name=existing.name, new=existing.text, reason="written")
             self._entries[key] = Entry(clean_name, flat, existing.written, turn, basis, place)
             return Change("replaced", turn, name=clean_name, old=existing.text, new=flat, cut=cut, notice=notice, basis=basis,
-                          place=place)
-        if len(self._entries) >= self.max_entries:
+                          place=place, reason="archived" if away else None)
+        if len(self._entries) >= self.max_entries and (self.when_full == "refuse" or self._oldest_unused(turn) is None):
             return Change(
                 "refused", turn, name=clean_name, new=flat, reason="full", basis=basis,
                 notice=(f'Not saved: "{clean_name}". Your memory is full ({self.max_entries} entries). '
@@ -2526,6 +2641,61 @@ class KnowledgeBase:
             )
         self._entries[key] = Entry(clean_name, flat, turn, turn, basis, place)
         return Change("added", turn, name=clean_name, new=flat, cut=cut, notice=notice, basis=basis, place=place)
+
+    def _last_used(self, key: str, entry: Entry) -> int:
+        return max(entry.changed, self._used.get(key, 0))
+
+    def _oldest_unused(self, turn: int) -> str | None:
+        """The key of the entry that has gone longest without being written, shown in full or recalled; never one
+        used on ``turn`` nor one a goal names (all the name's words stand in one goal). None when there is none."""
+        goals = [match_words(g) for g in (*self._goals, *self._side_goals, *self._pinned, *(w.text for w in self._waiting))]
+        order = sorted((self._last_used(k, e), e.written, k) for k, e in self._entries.items())
+        for used, _, key in order:
+            if used >= turn:
+                return None
+            name = match_words(self._entries[key].name)
+            if not (name and any(name <= g for g in goals)):
+                return key
+        return None
+
+    def _put_away(self, turn: int, tell: bool) -> list[Change]:
+        """``when_full`` "archive": entries over ``max_entries`` move to the archive, the one unused longest
+        first. With ``tell`` (after a write of the model's) the first change carries the one line the model is told."""
+        changes: list[Change] = []
+        while self.when_full == "archive" and len(self._entries) > self.max_entries:
+            key = self._oldest_unused(turn)
+            if key is None:
+                break
+            entry = self._archive[key] = self._entries.pop(key)
+            changes.append(Change("archived", turn, name=entry.name, old=entry.text, reason="full"))
+        if changes and tell:
+            more = f" and {len(changes) - 1} more were" if len(changes) > 1 else " was"
+            changes[0] = replace(changes[0], notice=(
+                f'Your memory is full ({self.max_entries} entries), so "{changes[0].name}"{more} put away. What is put '
+                "away comes back when it matches what you see or when you recall it by name."))
+        return changes
+
+    def note_shown(self, names: "list[str] | tuple[str, ...]", turn: int,
+                   recalled: "list[str] | tuple[str, ...]" = ()) -> list[Change]:
+        """The entries a prompt of ``turn`` showed in full. Under ``when_full`` "archive" they count as used now, and
+        one put away comes back (a ``restored`` change, ``reason`` ``matched`` or ``recalled``), for which another may
+        be put away. Saves when something moved. Nothing under "refuse"."""
+        if self.when_full != "archive":
+            return []
+        changes: list[Change] = []
+        asked = {name_key(n) for n in recalled}
+        for key in map(name_key, names):
+            entry = self._archive.pop(key, None)
+            if entry is not None:
+                self._entries[key] = entry
+                changes.append(Change("restored", turn, name=entry.name, new=entry.text,
+                                      reason="recalled" if key in asked else "matched"))
+            if key in self._entries:
+                self._used[key] = turn
+        if changes:
+            changes += self._put_away(turn, tell=False)
+            self.save()
+        return changes
 
     def add_place_note(self, place: str | None, text: str | None, turn: int, shown: str = "") -> list[Change]:
         """Add one note to ``place``'s list (never replacing the list). A note that rewords one already
@@ -2542,7 +2712,7 @@ class KnowledgeBase:
         share = self._restates(flat, shown)
         if share is not None:
             return [Change("refused", turn, new=flat, reason="restates", share=share, place=where,
-                           notice="Your place note was not kept: it repeats what you are shown every turn.")]
+                           notice=f"Your place note was not kept: {STATUS_COPY_TEXT}")]
         notice = "Your place note was too long and was cut short. Keep a note to one sentence." if cut else None
         notes = self._places.setdefault(where, [])
         same = next((i for i, n in enumerate(notes) if is_note_rewording(flat, n.text)), None)
@@ -2717,6 +2887,8 @@ class KnowledgeBase:
             change = self.write(item.name, item.text, turn, getattr(item, "basis", None), shown, where)
             if change is not None:
                 changes.append(change)
+                if change.applied:
+                    changes += self._put_away(turn, tell=True)
         if next_text:
             change = self.set_next(next_text, turn, next_start, place)
             if change is not None:
@@ -2781,10 +2953,16 @@ class KnowledgeBase:
 
     # --- files -----------------------------------------------------------
 
+    def _entries_json(self, entries: dict[str, Entry]) -> list[dict[str, object]]:
+        return [{**e.to_json(), **({"used": self._used[k]} if self._used.get(k, 0) > e.changed else {})}
+                for k, e in entries.items()]
+
     def to_json(self) -> dict[str, object]:
         data: dict[str, object] = {
-            "v": KNOWLEDGE_VERSION, "goals": list(self._goals), "entries": [e.to_json() for e in self._entries.values()],
+            "v": KNOWLEDGE_VERSION, "goals": list(self._goals), "entries": self._entries_json(self._entries),
         }
+        if self._archive:
+            data["archived"] = self._entries_json(self._archive)
         if self._side_goals:
             data["side_goals"] = list(self._side_goals)
         written = {g: self._goal_stamps[g].to_json() for g in self._goals if g in self._goal_stamps}
@@ -2842,11 +3020,12 @@ class KnowledgeBase:
     def load(
         cls, path: Path | str, max_entries: int = 200, entry_tokens: int = 60, *,
         restate_share: float = 0.0, place_notes_max: int = 10, place_note_tokens: int = 40, next_tokens: int = 40,
+        when_full: str = "refuse",
     ) -> "KnowledgeBase":
         """Read a ``knowledge.json`` back. Entries and place notes are kept as stored, even past
         the caps (a cap only refuses new writes). Malformed items are skipped."""
         kb = cls(max_entries, entry_tokens, path, restate_share=restate_share, place_notes_max=place_notes_max,
-                 place_note_tokens=place_note_tokens, next_tokens=next_tokens)
+                 place_note_tokens=place_note_tokens, next_tokens=next_tokens, when_full=when_full)
         data = json.loads(Path(path).read_text(encoding="utf-8"))
         if not isinstance(data, dict):
             raise ValueError(f"{path}: not a knowledge base")
@@ -2892,20 +3071,28 @@ class KnowledgeBase:
                 text, turn = (item.get("text"), item.get("turn", 0)) if isinstance(item, dict) else (None, 0)
                 if isinstance(text, str) and clean_goal(text) and isinstance(turn, int) and not isinstance(turn, bool):
                     into.append(SetAside(clean_goal(text), turn))
-        for item in data.get("entries", []):
-            if not isinstance(item, dict):
-                continue
-            name, text = item.get("name"), item.get("text")
-            written, changed = item.get("written", 0), item.get("changed", 0)
-            if not (isinstance(name, str) and isinstance(text, str) and isinstance(written, int) and isinstance(changed, int)):
-                continue
-            name, text = clean_line(name), clean_line(text)
-            if name and text:
-                where = item.get("place")             # absent in files from before entries carried a place
-                kb._entries[name.casefold()] = Entry(
-                    name, text, written, changed, parse_basis(item.get("basis")),
-                    _clean_location(where) if isinstance(where, str) else None,
-                )
+        archived = data.get("archived")              # absent before WP8.61 and while nothing was put away
+        for items, into in ((data.get("entries", []), kb._entries),
+                            (archived if isinstance(archived, list) else [], kb._archive)):
+            for item in items:
+                if not isinstance(item, dict):
+                    continue
+                name, text = item.get("name"), item.get("text")
+                written, changed = item.get("written", 0), item.get("changed", 0)
+                if not (isinstance(name, str) and isinstance(text, str) and isinstance(written, int) and isinstance(changed, int)):
+                    continue
+                name, text = clean_line(name), clean_line(text)
+                if name and text:
+                    where = item.get("place")         # absent in files from before entries carried a place
+                    into[name.casefold()] = Entry(
+                        name, text, written, changed, parse_basis(item.get("basis")),
+                        _clean_location(where) if isinstance(where, str) else None,
+                    )
+                    used = item.get("used")
+                    if isinstance(used, int) and not isinstance(used, bool):
+                        kb._used[name.casefold()] = used
+        for key in kb._entries:                      # one place per name
+            kb._archive.pop(key, None)
         places = data.get("places", {})             # absent in files from before the place notes
         for place, notes in places.items() if isinstance(places, dict) else ():
             where = clean_line(place) if isinstance(place, str) else ""

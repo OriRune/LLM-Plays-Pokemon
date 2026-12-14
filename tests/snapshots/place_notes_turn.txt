@@ -85,4 +85,4 @@ Hello! The shop is closed today.
 [image: current screenshot, 720x480 PNG]
 
 ## Result of your last action
-Moved 2 of 5 steps up, then blocked at (6,4). "party" was not kept: it repeats what you are shown every turn.
+Moved 2 of 5 steps up, then blocked at (6,4). "party" was not kept: it only says how things stand right now, and the facts show you that. What happened and what you learned are kept.

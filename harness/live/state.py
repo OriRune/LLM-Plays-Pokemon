@@ -272,9 +272,13 @@ class MemChange:
             return f"renoted on {self.place}: {_text_of(self.new)} (was: {_text_of(self.old)})"
         if self.kind == "place_dropped":
             return f"dropped a note on {self.place}: {_text_of(self.old)}" + (" (the oldest, to make room)" if self.reason == "cap" else "")
+        if self.kind == "archived":
+            return f"put away '{self.name}' (memory full): {_text_of(self.old)}"
+        if self.kind == "restored":
+            return f"brought back '{self.name}' ({self.reason}): {_text_of(self.new)}"
         what = f"a note on {self.place}" if self.name is None and self.place else f"'{self.name or ''}'"
         if self.reason == "restates":
-            return f"refused {what}: repeats what is shown every turn: {_text_of(self.new)}"
+            return f"refused {what}: a copy of the status shown now: {_text_of(self.new)}"
         return f"refused {what}: {self.reason or 'no reason given'}"
 
 

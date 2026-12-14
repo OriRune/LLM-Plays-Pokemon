@@ -528,9 +528,10 @@ def change_item(c: MemChange) -> dict[str, Any]:
     """One memory write for the page: what it was, and the new and old text in full."""
     what = {"goals": "goals", "side_goals": "side goals", "pinned": "pinned goals", "set_aside": "goals set aside",
             "character": "character sheet", "added": f"wrote '{c.name}'", "replaced": f"rewrote '{c.name}'",
-            "deleted": f"deleted '{c.name}'", "refused": f"refused '{c.name or ''}'", "place_added": f"noted on {c.place}",
+            "deleted": f"deleted '{c.name}'", "refused": f"refused '{c.name or ''}'",
+            "archived": f"put away '{c.name}'", "restored": f"brought back '{c.name}'", "place_added": f"noted on {c.place}",
             "place_replaced": f"renoted on {c.place}", "place_dropped": f"dropped a note on {c.place}"}.get(c.kind, c.kind)
-    if c.reason and c.kind in ("refused", "goals", "side_goals", "set_aside", "place_dropped"):
+    if c.reason and c.kind in ("refused", "restored", "goals", "side_goals", "set_aside", "place_dropped"):
         what += f" ({c.reason})"
     now = c.new if c.kind not in ("deleted", "place_dropped", "refused") else None
     was = c.old if c.kind not in ("added", "place_added") else None

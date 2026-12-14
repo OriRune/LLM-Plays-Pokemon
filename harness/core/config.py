@@ -259,6 +259,9 @@ from urllib.parse import urlsplit
 
 from harness.core.tips import DEFAULT_VOICE, Tip, tip_places, tip_text
 
+KNOWLEDGE_FULL = ("refuse", "archive")
+"""``prompt.knowledge_full``: what a full memory does with a new entry."""
+
 __all__ = [
     "CharacterConfig",
     "Config",
@@ -1021,7 +1024,12 @@ class PromptConfig:
     """Each reasoning shown in the recent turns (``reasoning_turns``) is cut past this many tokens, marked."""
     notes_cap_tokens: int = 600
     knowledge_max_entries: int = 200
-    """Knowledge base: entries stored at most. A new entry past it is refused."""
+    """Knowledge base: entries stored at most. A new entry past it is refused, or see ``knowledge_full``."""
+    knowledge_full: str = "refuse"
+    """Knowledge base at ``knowledge_max_entries`` (one of ``KNOWLEDGE_FULL``): ``refuse`` (default) refuses a new
+    entry; ``archive`` (WP8.61) takes it and puts away the entry that has gone longest without being written, shown
+    in full or recalled. One put away stays in ``knowledge.json``, is not listed by name, and comes back when it
+    matches or is recalled. The model is told once per write."""
     knowledge_entry_tokens: int = 60
     """Knowledge base: an entry's text (and each goal) is cut past this many tokens."""
     knowledge_shown_tokens: int = 600
@@ -1037,9 +1045,9 @@ class PromptConfig:
     reflection_knowledge_tokens: int = 2000
     """Reflection: budget for the goals and entries shown in the reflection call."""
     knowledge_restate_share: float = 0.5
-    """Knowledge base: a write (an entry or a place note) is refused when at least this share of its
-    words and numbers also occur in the facts shown on that turn (``memory.restate_share``). 0 turns
-    the rule off; it does nothing while the facts are not shown."""
+    """Knowledge base: a write (an entry or a place note) that is a copy of the running status
+    (``memory.copies_status``) is refused when at least this share of its words and numbers also occur in
+    the facts shown on that turn (``memory.restate_share``). 0 turns the rule off; it does nothing while the facts are not shown."""
     place_notes_max: int = 10
     """Place notes: notes kept per place; at the cap the oldest is dropped."""
     place_note_tokens: int = 40
@@ -1194,6 +1202,8 @@ class PromptConfig:
         if share > 1:
             raise ConfigError(f"prompt.knowledge_restate_share: must be at most 1, got {share}")
         _set(self, "knowledge_restate_share", share)
+        if self.knowledge_full not in KNOWLEDGE_FULL:
+            raise ConfigError(f'prompt.knowledge_full: must be "refuse" or "archive", got {self.knowledge_full!r}')
         _set(self, "goal_stale_turns", _int("prompt.goal_stale_turns", self.goal_stale_turns, 0))
         _set(self, "next_turns", _int("prompt.next_turns", self.next_turns, 0))
         _set(self, "reasoning_turns", _int("prompt.reasoning_turns", self.reasoning_turns, 0))

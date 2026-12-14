@@ -1201,6 +1201,11 @@ def replay_knowledge(kb, logged: Any, adapter, skipped: dict[str, int]) -> None:
                              if isinstance(a, dict) and "text" in a]
         elif kind in ("added", "replaced") and c.get("name"):
             kb.write(str(c["name"]), None if new is None else str(new), turn, basis=c.get("basis"), place=place)
+        elif kind in ("archived", "restored") and c.get("name"):      # knowledge_full "archive" (WP8.61)
+            source, into = (kb._entries, kb._archive) if kind == "archived" else (kb._archive, kb._entries)
+            key = str(c["name"]).casefold()
+            if key in source:
+                into[key] = source.pop(key)
         elif kind == "deleted" and c.get("name"):
             kb.write(str(c["name"]), "", turn)
         elif kind in ("place_added", "place_replaced") and place and isinstance(new, str):

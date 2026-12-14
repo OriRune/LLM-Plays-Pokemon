@@ -314,10 +314,16 @@ def _changes(rec: dict[str, Any]) -> list[tuple[str, dict[str, Any]]]:
     return out
 
 
-def _apply(entries: dict[str, dict[str, Any]], c: dict[str, Any]) -> None:
+def _apply(entries: dict[str, dict[str, Any]], c: dict[str, Any], away: dict[str, dict[str, Any]] | None = None) -> None:
+    """``away``: the entries put away (``prompt.knowledge_full`` "archive", WP8.61)."""
+    away = {} if away is None else away
     kind, name = c.get("kind"), c.get("name")
-    if kind in ("added", "replaced"):
-        old = entries.get(name)
+    if kind == "archived" and name in entries:
+        away[name] = entries.pop(name)
+    elif kind == "restored" and name in away:
+        entries[name] = away.pop(name)
+    elif kind in ("added", "replaced"):
+        old = entries.get(name) or away.pop(name, None)
         e = {"name": name, "text": c["new"], "written": old["written"] if (old and kind == "replaced") else c["turn"],
              "changed": c["turn"]}
         if c.get("basis"):
@@ -327,6 +333,7 @@ def _apply(entries: dict[str, dict[str, Any]], c: dict[str, Any]) -> None:
         entries[name] = e
     elif kind == "deleted":
         entries.pop(name, None)
+        away.pop(name, None)
 
 
 def entries_at(trial: Path, recs: dict[int, dict[str, Any]], turn: int) -> dict[str, dict[str, Any]]:
@@ -336,11 +343,12 @@ def entries_at(trial: Path, recs: dict[int, dict[str, Any]], turn: int) -> dict[
     t0, p0 = base_for(trial, turn)
     data = json.loads(Path(str(p0) + ".knowledge.json").read_text(encoding="utf-8"))
     entries = {e["name"]: dict(e) for e in data.get("entries") or []}
+    away = {e["name"]: dict(e) for e in data.get("archived") or []}
     for t in range(t0, turn):
         rec = recs.get(t)
         for src, c in _changes(rec) if rec else []:
             if (src == "turn" and t > t0) or src == "refl":
-                _apply(entries, c)
+                _apply(entries, c, away)
     return entries
 
 
@@ -373,6 +381,7 @@ class _KB:
     def __init__(self, entries):
         self.entries = tuple(entries)
         self._by = {e.name: e for e in self.entries}
+        self.archived = ()
         self.goals = ()
 
     def get(self, name):

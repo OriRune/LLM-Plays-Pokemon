@@ -1407,7 +1407,8 @@ def select_knowledge(
 
     Returns ``(shown, others)``. ``shown`` is the ranked entries that fit the
     budget (after the goals and the recalled entries are counted), then the
-    recalled entries; ``others`` is every remaining entry, sorted by name.
+    recalled entries; ``others`` is every remaining entry, sorted by name
+    (not those put away, ``KnowledgeBase.archived``, which are shown only when they match or are recalled).
     Only entries that match ``context`` are ranked, unless ``context`` has no
     words at all (then every entry ranks 0 and the most recently changed come
     first) or ``unmatched`` is true (the reflection call: every entry, best
@@ -1417,6 +1418,7 @@ def select_knowledge(
     ranked (``prompt.claim_expiry_turns``, WP8.38); one recalled by name is still shown.
     """
     entries = knowledge.entries
+    archived = knowledge.archived   # put away (prompt.knowledge_full "archive"): matched and recalled, never listed
     lines = _goal_lines(knowledge.goals) if goal_lines is None else goal_lines
     used = estimate_tokens("".join(line + "\n" for line in lines))
     recalled: list[Entry] = []
@@ -1427,7 +1429,7 @@ def select_knowledge(
             used += _entry_cost(entry, show_place)
     matched_only = not unmatched and bool(match_words(context))
     ranked: list[Entry] = []
-    for score, entry in match_entries(entries, context):
+    for score, entry in match_entries((*entries, *archived), context):
         if matched_only and score == 0:
             break
         if entry in recalled or entry.name in exclude:
@@ -1522,8 +1524,10 @@ def _knowledge_sections(
     claims: ClaimChecker | None = None,
     expiry_turns: int = 0,
     memory_names: bool = True,
+    entries_shown: list[str] | None = None,
 ) -> list[tuple[str, str]]:
-    """``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
+    """``entries_shown``: a list the names of the entries shown in full are added to (WP8.61).
+    ``text_seen``: the last action showed text or changed place, so a goal or a side goal may have just
     been done (a line under a list that is not empty says how to take it off). ``show_place``: show where
     each entry and goal was written (``ram_facts``). ``now`` (the prompt's turn), ``stale_turns`` and
     ``ages`` (the reflection: every goal says how old it is) are for the goals' stamps
@@ -1539,6 +1543,8 @@ def _knowledge_sections(
     if review_lines is not None:
         shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched,
                                          show_place=show_place, goal_lines=review_lines)
+        if entries_shown is not None:
+            entries_shown += [e.name for e in shown]
         return [
             *_pinned_section(knowledge),
             ("goals", _section(REVIEW_TITLE, "\n".join(review_lines))),
@@ -1550,6 +1556,8 @@ def _knowledge_sections(
     hidden = _expired_claims(knowledge, claims, now, expiry_turns)
     shown, others = select_knowledge(knowledge, context, budget_tokens, recall, unmatched=unmatched, show_place=show_place,
                                      goal_lines=goal_lines, exclude=hidden)
+    if entries_shown is not None:
+        entries_shown += [e.name for e in shown]
     if goal_lines and text_seen:
         goal_lines.append(GOALS_DONE_LINE)
     side_lines = []
@@ -1587,7 +1595,7 @@ def _expired_claims(knowledge: KnowledgeBase, claims: ClaimChecker | None, now: 
     if claims is None or not claims.show or expiry_turns <= 0 or now is None:
         return set()
     hidden: set[str] = set()
-    for e in knowledge.entries:
+    for e in (*knowledge.entries, *knowledge.archived):
         if now - e.changed < expiry_turns:
             continue
         claim = claims.check("entry", e.name, f"{e.name}: {e.text}", e.place, e.changed, record=False)
@@ -1774,6 +1782,8 @@ class Prompt:
     spans: tuple[dict[str, Any], ...] = ()
     """Where each part lies in ``text`` (``section_spans``): logged as ``extra["prompt_sections"]`` so the web
     console can split a recorded prompt and say what each part cost (WP8.35). Never part of the prompt."""
+    entries_shown: tuple[str, ...] = ()
+    """Names of the memory entries shown in full, for ``KnowledgeBase.note_shown`` (WP8.61)."""
 
 
 SECTION_SWITCHES: dict[str, str | None] = {
@@ -2041,6 +2051,7 @@ def build_prompt(
         intent=bool(getattr(switches, "intent", False)),
     )
 
+    entries_shown: list[str] = []
     # Parts that come before the image. The character comes right after the tips: it changes as rarely.
     head: list[tuple[str, str]] = tips_section(config, tips, observation.location) + character_section(config, knowledge)
     shown, left_out = history.shown(observation.episode)
@@ -2084,6 +2095,7 @@ def build_prompt(
                                   if x) or None,
             goal_notes=goal_notes if switches.goal_check and switches.ram_facts else None,
             claims=claims, expiry_turns=config.prompt.claim_expiry_turns, memory_names=config.prompt.memory_names,
+            entries_shown=entries_shown,
         )
         if getattr(switches, "intent", False) and step_text and step_text.strip():
             _insert_after(head, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
@@ -2213,7 +2225,7 @@ def build_prompt(
 
     sections = (("rules", system), *head, *tail)
     return Prompt(messages=messages, text=text, image_png=image_png, sections=sections, said_here=tuple(said),
-                  spans=section_spans(system, head, tail, placeholder))
+                  spans=section_spans(system, head, tail, placeholder), entries_shown=tuple(entries_shown))
 
 
 # --------------------------------------------------------------------------
@@ -2746,6 +2758,7 @@ def build_reflection_prompt(
         title = "What happened since you last looked back, oldest first"
     body.append(("transcript", _section(title, happened or NONE_MARKER)))
     context_parts = [happened]
+    entries_shown: list[str] = []
     if switches.ram_facts:
         facts = observation.facts_text.strip()
         body.append(("facts", _section("Facts", facts or NONE_MARKER)))
@@ -2774,7 +2787,7 @@ def build_reflection_prompt(
                                 side_goals=switches.side_goals, show_place=switches.ram_facts, now=turn,
                                 stale_turns=config.prompt.goal_stale_turns, ages=True,
                                 goal_notes=notes, review_lines=review_lines, claims=claims,
-                                memory_names=config.prompt.memory_names)
+                                memory_names=config.prompt.memory_names, entries_shown=entries_shown)
     if getattr(switches, "intent", False) and switches.knowledge_base and step_text and step_text.strip():
         _insert_after(body, "goals", ("step", _section(STEP_TITLE, clean_line(step_text))))
     _insert_progress(body, config, progress)       # WP8.60, as in build_prompt
@@ -2808,7 +2821,8 @@ def build_reflection_prompt(
         {"role": "user", "content": [{"type": "text", "text": user_text}]},
     ]
     text = "=== SYSTEM ===\n" + system + "\n\n=== USER ===\n" + user_text + "\n"
-    return Prompt(messages=messages, text=text, image_png=None, sections=(("rules", system), *body))
+    return Prompt(messages=messages, text=text, image_png=None, sections=(("rules", system), *body),
+                  entries_shown=tuple(entries_shown))
 
 
 # --------------------------------------------------------------------------

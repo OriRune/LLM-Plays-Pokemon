@@ -123,7 +123,7 @@ def test_a_refused_rewrite_says_the_old_text_is_still_there_and_how_to_remove_it
     assert k.get("hero_status").text == "HP 41/55, both attacks are out of PP."  # nothing deleted automatically
     # a refused write of a new name has no old entry to talk about
     [c] = k.apply(None, [W("fresh", "Hero Lv 17, HP 40/52, Kick 12/35.")], turn=3, shown=FACTS)
-    assert c.notice == '"fresh" was not kept: it repeats what you are shown every turn.'
+    assert c.notice == '"fresh" was not kept: it only says how things stand right now, and the facts show you that. What happened and what you learned are kept.'
 
 
 def test_deleting_by_an_empty_text_is_the_way_the_notice_names():

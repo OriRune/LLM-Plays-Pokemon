@@ -86,7 +86,7 @@ def main(argv: list[str] | None = None) -> int:
     turn = int(loop["turn"])
     p = config.prompt
     k = KnowledgeBase.load(cp.with_name(cp.name + ".knowledge.json"), p.knowledge_max_entries, p.knowledge_entry_tokens,
-                           restate_share=p.knowledge_restate_share, place_notes_max=p.place_notes_max,
+                           restate_share=p.knowledge_restate_share, when_full=p.knowledge_full, place_notes_max=p.place_notes_max,
                            place_note_tokens=p.place_note_tokens, next_tokens=p.next_tokens)
     k.path = None                       # a copy: nothing is written back
     if not k.goals:

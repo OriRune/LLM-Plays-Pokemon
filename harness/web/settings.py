@@ -55,6 +55,7 @@ CHOICES: dict[str, tuple[str, ...]] = {
     "model.thinking": THINKING_LEVELS,
     "model.thinking_style": THINKING_STYLES,
     "model.thinking_reflections": THINKING_REFLECTIONS,
+    "prompt.knowledge_full": ("refuse", "archive"),
     "prompt.recap_source": ("harness", "model"),
     "prompt.goal_review_limit": ("plan", "drop"),
 }

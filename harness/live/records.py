@@ -136,9 +136,9 @@ def apply_change(goals: list[str], entries: dict[str, str], change: MemChange, s
     elif change.kind == "side_goals":
         if side_goals is not None:
             side_goals[:] = [str(g) for g in (change.new or [])]
-    elif change.kind in ("added", "replaced") and change.name is not None:
+    elif change.kind in ("added", "replaced", "restored") and change.name is not None:
         entries[change.name] = "" if change.new is None else str(change.new)
-    elif change.kind == "deleted" and change.name is not None:
+    elif change.kind in ("deleted", "archived") and change.name is not None:
         entries.pop(change.name, None)
 
 

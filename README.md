@@ -314,9 +314,9 @@ A switch controls what the model sees, nothing else: the harness always reads me
 
 - **Goals** are the model's own list. A goal it drops while rewriting the list moves to "goals set aside" (at most 8), unless the new list only rewords it. A goal the reply also sends in `done` is kept the first time and taken off the second.
 - **Pinned goals** are yours: set them with P in the window or `operator ... pinned`. They stay above the model's goals until you take them off; the model's copy of a pinned goal stays where the model put it.
-- **Entries** are named notes the model writes. Each may say what it rests on: `saw`, `told` or `guess`. Guesses are shown apart until the model confirms them. A cap of 200 entries applies by default.
+- **Entries** are named notes the model writes. Each may say what it rests on: `saw`, `told` or `guess`. Guesses are shown apart until the model confirms them. A cap of 200 entries applies by default: a new one past it is refused, or, with `prompt.knowledge_full = "archive"`, the entry unused longest is put away (still found by `recall` and by matching).
 - **Place notes** (switch `place_notes`) are a list per place that is only added to.
-- An entry that only repeats what the Facts already show every turn, such as current HP, is refused, and the model is told (`prompt.knowledge_restate_share`; 0 turns this off).
+- An entry that only copies the status the Facts show right now, such as current HP, is refused, and the model is told (`prompt.knowledge_restate_share`; 0 turns this off).
 
 ### Goals that stay true, and what happens when the model goes in circles
 
