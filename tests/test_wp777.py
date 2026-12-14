@@ -214,7 +214,7 @@ def test_rom_a_boulder_in_the_way_says_which_push_moves_it(adapter, tmp_path):
     assert "Strength: in use on this map" in o.facts_text
     r = _act(adapter, [{"walk_to": [19, 17]}])
     assert r.feedback.startswith("No way to (19,17) was found from here: a boulder at (12,17) is in the way; Strength is "
-                                 "in use: standing at (11,17), RIGHT pushes it."), r.feedback
+                                 "in use: standing at (11,17), which a walk_to reaches from here, RIGHT pushes it."), r.feedback
     r = _act(adapter, [{"walk_to": [11, 17]}, {"button": "RIGHT", "count": 1}])
     assert "ushed the boulder from (12,17) to (13,17)" in r.feedback, r.feedback
 

@@ -7307,11 +7307,14 @@ def _push_clause(push: tuple[tuple[int, int], str] | None, start: tuple[int, int
     """``Strength is in use: standing at (11,17), RIGHT pushes it`` for a boulder in the way that a run of pushes moves
     off it (``pathfind.NoWay.pushes``: the first push, possible now; WP7.77). At T46695 and T46707 Luna had the boulder
     on (12,17), was told only "a boulder at (12,17) is in the way; you checked it, and it showed "It's a big
-    boulder..."", and left the cave both times, which put the boulder back."""
+    boulder..."", and left the cave both times, which put the boulder back.
+    Since item 150 it says that a walk leads to that tile (``push_clears`` planned one): told (11,17) at T58549, Luna went
+    round by the exit mat (11,20), which put the boulder back for the 189th time, though the tile was 3 steps away."""
     if push is None:
         return None
     (x, y), d = push
-    where = "from where you stand" if (x, y) == tuple(start) else f"standing at ({x},{y})"
+    where = "from where you stand" if (x, y) == tuple(start) else \
+        f"standing at ({x},{y}), which a walk_to reaches from here"
     return f"Strength is in use: {where}, {d.upper()} pushes it"
 
 
@@ -8141,12 +8144,16 @@ def _surfing(facts: Facts) -> bool:
     return ((getattr(facts, "data", None) or {}).get("travel") or {}).get("way") == "surfing"
 
 
-def _travel_sentence(start: Facts, end: Facts) -> str | None:
-    """How the player's way of moving changed over the act (``facts.read_travel``; WP7.61), or None."""
+def _travel_sentence(start: Facts, end: Facts, records: "list[PressRecord] | tuple" = ()) -> str | None:
+    """How the player's way of moving changed over the act (``facts.read_travel``; WP7.61), or None. An act that began
+    and ended on foot with a swim between says so (item 149): after YES to Surf and 8 steps up (Luna T58472) nothing was
+    said, and the next reply began "I'm on the water route"."""
     if BATTLE in (getattr(start, "mode", None), getattr(end, "mode", None)):
         return None                     # the field's way of moving is not read in a battle
     way0 = ((getattr(start, "data", None) or {}).get("travel") or {}).get("way")
     way1 = ((getattr(end, "data", None) or {}).get("travel") or {}).get("way")
+    if way0 is None and way1 is None and any(_surfing(f) for r in records for f in (r.before, r.after)):
+        return "You surfed, then got out of the water and are on foot."
     if way0 == way1:
         return None
     return _TRAVEL_CHANGES.get((way0, way1))
@@ -8238,7 +8245,7 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append(f"Money {s0.money}→{s1.money}.")
     if getattr(s0, "coins", 0) != getattr(s1, "coins", 0):      # the Game Corner's coins (WP2.28)
         out.append(f"Coins {s0.coins}→{s1.coins}.")
-    travel = _travel_sentence(start, end)
+    travel = _travel_sentence(start, end, records)
     if travel:
         out.append(travel)
     out += _itemfinder_sentences(records)

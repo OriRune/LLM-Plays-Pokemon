@@ -297,7 +297,7 @@ def test_rom_go_to_gives_the_walks_reason_for_a_used_exit(adapter, tmp_path):
     """Luna T49574 (T49278, T49482): "the exits you have used lead from there toward here, not back (a ledge or a hole
     goes one way)" of an exit used 2,701 times; walk_to the exit mat itself named the boulder a turn later."""
     a, _ = _resume(adapter, tmp_path, "vroad_49574")
-    why = "a boulder at (7,19) is in the way; Strength is in use: standing at (6,19), RIGHT pushes it."
+    why = "a boulder at (7,19) is in the way; Strength is in use: standing at (6,19), which a walk_to reaches from here, RIGHT pushes it."
     r, _ = _act(a, {"go_to": "Route 23"})
     assert r.feedback == f"No way was found from here to the exit mat (11,20), press DOWN, toward Route 23: {why}"
     r, _ = _act(a, {"walk_to": [11, 20]})

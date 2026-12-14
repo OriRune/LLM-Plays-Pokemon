@@ -335,7 +335,7 @@ def test_rom_a_boulder_on_the_exit_mat_is_named(adapter, tmp_path):
     """Luna T47012 to T47100: "that tile can be stood on, but nothing on this map connects it", "things standing now in
     Victory Road - 1F shut off its exit mat (11,20)" and "no way found from here": no text named the boulder on it."""
     o = _resume(adapter, tmp_path, "vroad_47100")
-    push = "Strength is in use: standing at (12,20), LEFT pushes it"
+    push = "Strength is in use: standing at (12,20), which a walk_to reaches from here, LEFT pushes it"
     assert _line(o.explored_reach_text, "- exit mat (11,20)").endswith(
         f"; the boulder stands on it now ({push}); no way found from here")
     r, o = _act(adapter, {"walk_to": [11, 20]})

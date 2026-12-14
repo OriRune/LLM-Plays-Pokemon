@@ -181,3 +181,18 @@ def test_thin_ice_not_fallen_through_is_listed(play):
             del m.exits[tile]
     adapter._last_ways = None
     assert "Thin ice seen here" not in adapter.observe().explored_reach_text
+
+
+@pytest.mark.rom
+def test_a_swim_within_one_act_is_told(play):
+    """Item 149: YES to Surf and 8 steps up in one act (Luna T58472) said nothing of getting out again, and the next reply
+    began "I'm on the water route"."""
+    adapter, _ = play("wp785/surfing_56536")
+    feedback, _ = act(adapter, {"button": "DOWN", "count": 2})
+    assert "You got out of the water and are on foot." in feedback, feedback
+    act(adapter, {"walk_to": [12, 118]})
+    act(adapter, {"button": "UP", "count": 1}, {"button": "A", "count": 1})
+    feedback, _ = act(adapter, {"choose": "YES"}, {"button": "DOWN", "count": 3})
+    assert "You surfed, then got out of the water and are on foot." in feedback, feedback
+    feedback, _ = act(adapter, {"button": "DOWN", "count": 1})
+    assert "surf" not in feedback.lower() and "water" not in feedback, feedback
