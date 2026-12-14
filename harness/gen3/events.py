@@ -29,7 +29,8 @@ RAM only (rule 7):
   bookkeeping, ``_BOOKKEEPING``) at a reading where the player is not free, in a scene that showed
   text: a scene that played, such as Oak stopping the player in the grass ("a scene played").
   Changes read while the player is free (a map's first visit, a step's trigger) or with no text
-  are no event (``quiet``, for replay studies). Each event's ``debug`` names every flag and var
+  are no event (``quiet``, for replay studies), nor is a scene in which only a field move's own flag changed
+  (Strength, Flash; WP7.80, ``_field_scene``). Each event's ``debug`` names every flag and var
   that changed with it (pret names), for the log only.
 
 Never an event: position, map changes (other than the milestones), HP, PP, money, experience,
@@ -132,6 +133,27 @@ _REQUEST = re.compile(r"\b(please|can i get you|can you|will you|would you|i wan
                       r"|take (it|this|these|them)|bring|deliver|come with me|come here|go on|get moving|don't go"
                       r"|go to|visit|you must|you should|you have to|you need|make sure)\b", re.IGNORECASE)
 """Words of a box that asks or tells the player something (``quote``'s first rank)."""
+_FIELD_ASK = re.compile(r"\bwould you like to (?:use [A-Z][A-Z ]*|surf|cut it)\s*\?", re.IGNORECASE)
+"""A field move's own question ("Would you like to use STRENGTH?", "Would you like to SURF?", "Would you like to CUT
+it?": data/scripts/field_moves.inc, data/text/surf.inc): no request (WP7.80)."""
+_FIELD_FLAGS = frozenset({"FLAG_SYS_USE_STRENGTH", "FLAG_SYS_FLASH_ACTIVE"})
+"""The flags a field move sets while its messages show (Strength, Flash); every map load clears them. Cut, Rock Smash,
+Surf and Waterfall set none."""
+
+
+def _requests(text: str) -> bool:
+    """A box asks or tells the player something (``_REQUEST``), a field move's question left out (``_FIELD_ASK``)."""
+    return bool(_REQUEST.search(_FIELD_ASK.sub(" ", text)))
+
+
+def _field_scene(debug: Mapping[str, Any]) -> bool:
+    """A scene in which nothing of the story changed but a field move's flag: no event (WP7.80). Until then each
+    Strength was "a scene played" whose question ranked as a request: in GPT-6.1 Terra's game three of them, 236 to
+    1,185 turns old, held half of the list at T23425 while the Mewtwo caught 64 turns before had left it."""
+    changed = [n for n in (*(debug.get("flags") or ()), *(debug.get("vars") or ())) if not _BOOKKEEPING.search(n)]
+    return bool(changed) and all(n.lstrip("+-") in _FIELD_FLAGS for n in changed)
+
+
 _ASKS = re.compile(
     r"\b(can i get you to|could you|would you please|will you please|i want you|i'd like you to|i would like you to"
     r"|i need you to|i have a request|i'm counting on you|come with me|come see|see me|get moving)\b"
@@ -436,7 +458,7 @@ def quote(texts: Iterable[str], anchor: str | None = None, budget: int = QUOTE_T
                 break
     latest = range(len(boxes) - 1, -1, -1)
     rank: list[int] = [i for i in latest if _OUTCOME.search(boxes[i])]
-    rank += [i for i in latest if _REQUEST.search(boxes[i])]
+    rank += [i for i in latest if _requests(boxes[i])]
     if a is not None:
         rank += [a, a - 1]
     if not rank:
@@ -531,6 +553,8 @@ class EventLog:
         self._plain: set[str] = set()
         """Names of items seen in a pocket other than Key Items and the TM Case (saved as ``plain``, WP7.73):
         such an item holds up no request even when the asking box names it."""
+        self._field_act = 0
+        """The act of the latest field-move scene a loaded sidecar held as an event (WP7.80, ``load_json``)."""
 
     def reset(self) -> None:
         self.__init__()
@@ -779,12 +803,12 @@ class EventLog:
         del self._recent[:-BEFORE_ACTS]
         scene, self._scene = self._scene, None
         if scene is not None:
-            if any(bx for _, bx in self._recent):    # the change came with words: a scene played
+            if any(bx for _, bx in self._recent) and not _field_scene(scene["debug"]):    # the change came with words: a scene played
                 ev = Event(act=self.acts, place=scene["place"], facts=[FACT_SCENE], kinds=["scene"],
                            anchor=scene["anchor"], debug=scene["debug"])
                 self.events.append(ev)
                 self._trim()
-            else:                                    # a trainer's flag, an item ball's, a first visit
+            else:                                    # a trainer's flag, an item ball's, a first visit, a field move
                 self.quiet.append({"act": self.acts, "place": scene["place"], **scene["debug"]})
         for ev in self.events:
             if not ev.open:
@@ -814,7 +838,7 @@ class EventLog:
           did, is not shown, and the fact of the event that lost it says when and where it came
           ("the bag no longer holds Oak's Parcel (gained 40 turns ago in Viridian City - Mart)").
         - Ranks: 0, an event whose words ask or tell the player something (``_REQUEST``), or that
-          gained an item still in the bag; 1, any other event with words; 2, an event with none (a
+          gained an item still in the bag, or the newest catch (WP7.80, with a short quote); 1, any other event with words; 2, an event with none (a
           plain milestone such as "you reached Viridian City for the first time").
         - The latest event is always shown; the other places go to the best ranks, latest first.
         - Over ``TEXT_TOKENS``: rank 2 lines lose their words, then rank 1 lines are shortened and
@@ -848,15 +872,16 @@ class EventLog:
                     later[k] += f" (gained {_ago(self.acts, e.act)} in {e.place})"
                     folded.add(i)
         rank: dict[int, int] = {}
+        catch = max((i for i, e in enumerate(events) if "caught" in e.kinds), default=None)
         for i, e in enumerate(events):
             if i in folded:
                 continue
             still = [f[len(_GAINED):] for f in e.facts if f.startswith(_GAINED)]
             still = [n for n in still if (held is None or n in held)
                      and not any(_LOST_ITEM + n in events[k].facts for k in range(i + 1, len(events)))]
-            told = e.kinds != ["lost"] and any(_REQUEST.search(_flat(t)) for t in e.texts) \
+            told = e.kinds != ["lost"] and any(_requests(_flat(t)) for t in e.texts) \
                 and not any(o.place == e.place for o in events[i + 1:])
-            if still or told:
+            if still or told or i == catch:
                 rank[i] = 0
             elif e.quote:
                 rank[i] = 1
@@ -867,8 +892,8 @@ class EventLog:
         shown = sorted(order[:SHOWN - 1] + ([latest] if latest in rank else []))
         hidden = len(rank) - len(shown)
         words = {0: QUOTE_TOKENS, 1: HISTORY_QUOTE_TOKENS, 2: None}
-        lines = {i: events[i].line(self.acts, QUOTE_TOKENS if i == latest else words[rank[i]], facts=facts.get(i))
-                 for i in shown}
+        lines = {i: events[i].line(self.acts, QUOTE_TOKENS if i == latest else
+                                    words[1] if i == catch else words[rank[i]], facts=facts.get(i)) for i in shown}
         total = sum(_tokens(x) for x in lines.values())
 
         def shrink(ranks, quote_tokens) -> None:
@@ -927,7 +952,8 @@ class EventLog:
                          and not any(_LOST_ITEM + x in o.facts for o in later)]
                 if still and not any(self._for_errand(o) for o in newer):
                     return e, still
-            elif not newer and not any(o.act >= e.act + LAPSE_ACTS for o in later):
+            elif not newer and not any(o.act >= e.act + LAPSE_ACTS for o in later) \
+                    and self._field_act < e.act + LAPSE_ACTS:
                 return e, []
         return None
 
@@ -1012,6 +1038,7 @@ class EventLog:
                 **({"battle_said": sorted(self._said_in_battle)} if self._said_in_battle else {}),
                 **({"keys": sorted(self._keys)} if self._keys else {}),
                 **({"plain": sorted(self._plain)} if self._plain else {}),
+                **({"field_act": self._field_act} if self._field_act else {}),
                 **({"battle": {**self._battle, "hp": {str(k): v for k, v in self._battle["hp"].items()}}}
                    if self._battle is not None else {})}
 
@@ -1028,6 +1055,10 @@ class EventLog:
         have = {e.key(): e for e in self.events}
         for d in data.get("events") or ():
             e = Event.from_json(d)
+            if e.facts == [FACT_SCENE] and _field_scene(e.debug):      # kept before WP7.80
+                # it still ends a request older than it: it may have pushed the real events that did out of the list
+                self._field_act = max(self._field_act, e.act)
+                continue
             live = have.get(e.key())
             if live is None:
                 self.events.append(e)
@@ -1046,6 +1077,7 @@ class EventLog:
         self._said_in_battle = set(data.get("battle_said") or ())
         self._keys |= set(data.get("keys") or ())             # absent before WP7.73
         self._plain |= set(data.get("plain") or ())
+        self._field_act = max(self._field_act, int(data.get("field_act") or 0))
         b = data.get("battle")                                # WP7.74 (review #4): a battle saved half way goes on
         if isinstance(b, dict):
             self._battle = {**b, "hp": {int(k): v for k, v in (b.get("hp") or {}).items()},

@@ -156,6 +156,7 @@ from __future__ import annotations
 import copy
 import heapq
 import itertools
+import math
 import struct
 from dataclasses import dataclass, field
 
@@ -1159,6 +1160,9 @@ class NoWay:
     """WP7.74: tiles that are blocked now where the map's layout in the ROM has them open (a script changed the
     ground: Victory Road's switch gates), set by a caller (``Executor._why``) when a walk would be found with them
     open; the answer names them first."""
+    together: tuple[tuple[int, int], ...] = ()
+    """WP7.80 (item 79): ``people`` when no one of them alone opens the way: where the few stand whose absence
+    together does (``blocking_set``), set by a caller (``Executor._why``), ``words`` saying what each is."""
 
 
 MAX_BLOCKERS = 3
@@ -1295,6 +1299,52 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
                              blockers=tuple(b.current for b in stuck) if len(stuck) > 1 else ())
             return NoWay("people")
         return None
+    finally:
+        terrain.bodies = original
+
+
+MAX_SET_SEARCHES = 120
+"""``blocking_set`` tries at most this many smaller sets."""
+
+
+def blocking_set(terrain: Terrain, start: tuple[int, int], elevation: int, target: tuple[int, int]) -> tuple[Body, ...]:
+    """Those standing on the map (as ``why_no_way`` counts them) whose absence together opens a walk from ``start``
+    to ``target`` when no single one's does (WP7.80, item 79: Ruby Path B3F's boulders (10,4) and (15,13), of which
+    "someone or something standing on the way blocks it" named neither, Terra T22326). None of them can be left out.
+    The fewest there are, when at most ``MAX_SET_SEARCHES`` smaller sets have to be tried to know; in the order the
+    walk meets them. Empty when no walk exists without them either. Leaves ``terrain.bodies`` as it found them."""
+    original = terrain.bodies
+    bodies = original + fixed_bodies(terrain)
+
+    def route_without(gone) -> Route | None:
+        terrain.bodies = tuple(b for b in bodies if b not in gone)
+        return _search(terrain, start, elevation, target, None, None)
+
+    try:
+        terrain.bodies = ()
+        way_out = target_kind(terrain, target, elevation) == "warp"
+        others = [b for b in bodies if way_out or b.current != target]
+        free = route_without(others)
+        if free is None:
+            return ()
+        over = [t for s in free.steps for t in (s.via or (s.to,))]
+        found = [b for b in others if {b.current, b.previous} & set(over)]
+        if route_without(found) is None:          # someone beside the route's end (a warp tile, a landing)
+            return ()
+        for b in list(found):
+            if route_without([o for o in found if o is not b]) is not None:
+                found.remove(b)
+        for size in range(2, len(found)):
+            if math.comb(len(others), size) > MAX_SET_SEARCHES:
+                break
+            fewer = next((c for c in itertools.combinations(others, size) if route_without(c) is not None), None)
+            if fewer is not None:
+                found = list(fewer)
+                break
+        route = route_without(found)
+        met = [t for s in route.steps for t in (s.via or (s.to,))]
+        at = lambda b: min((met.index(t) for t in (b.current, b.previous) if t in met), default=len(met))
+        return tuple(sorted(found, key=at))
     finally:
         terrain.bodies = original
 

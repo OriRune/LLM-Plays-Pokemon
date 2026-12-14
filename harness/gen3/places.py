@@ -96,6 +96,10 @@ K_WALK = "walk"
 (``PlaceGuide.toward``, WP7.66). Never in ``links``: made only when that part is the place sent."""
 
 
+NOOK = -2
+"""``Link.part`` / ``dest_part`` of ground in no part of its map: ``NOOK - n`` for piece n (``PlaceGuide._nook``)."""
+
+
 def _order(node: tuple[str, int | None]) -> tuple[str, int]:
     return (node[0], -1 if node[1] is None else node[1])
 
@@ -306,9 +310,12 @@ class PlaceGuide:
             for dest in known:
                 tiles = tuple(t for t in g.tiles if dests[t] == dest or (dests[t] is None and len(known) == 1))
                 parts = [mp.exit_part(g.kind, t) for t in tiles] if mp is not None else [None] * len(tiles)
-                for p in dict.fromkeys(parts):
-                    mine = tuple(t for t, q in zip(tiles, parts) if q == p)
-                    there = book.lead_part(key, mine, g.kind, g.direction, dest) if book is not None else None
+                parts = [(self._nook(book, key, g.kind, t) if p is None else p, self._lands(book, key, g, t, dest))
+                         for t, p in zip(tiles, parts)]
+                for p, nook in dict.fromkeys(parts):
+                    mine = tuple(t for t, q in zip(tiles, parts) if q == (p, nook))
+                    there = nook if nook is not None else \
+                        book.lead_part(key, mine, g.kind, g.direction, dest) if book is not None else None
                     out.append(Link(key, dest, g.kind, g.direction, mine, g.label(), p, there))
             # A warp pad used, or arrived on, that leads into another part of this same map (WP7.64): a link
             # from part to part, as an exit to another map is.
@@ -318,6 +325,22 @@ class PlaceGuide:
                     if p is not None and q is not None and p != q:
                         out.append(Link(key, key, g.kind, g.direction, (t,), g.label(), p, q))
         return out
+
+    @staticmethod
+    def _nook(book, key: str, kind: str | None, tile) -> int | None:
+        """The node part of ground that is in no part of map ``key`` (``PartsBook.nook``, WP7.80), as a negative number
+        of its own, or None. Before, such ground counted as the whole map: go_to "Cerulean Cave - B1F" walked from 2F
+        into 1F, said B1F was "through the next exit", the stairs (1,7), and found no way to them (Terra T23583, T23595,
+        T23906); go_to "Five Island" crossed into Water Labyrinth at (65,0), shut in by rocks (T22755, T22920)."""
+        n = book.nook(key, kind, tile) if book is not None and hasattr(book, "nook") else None
+        return None if n is None else NOOK - n
+
+    def _lands(self, book, key: str, g, tile, dest: str) -> int | None:
+        """``_nook`` of the tile that the way out at ``tile`` of group ``g`` leads onto."""
+        if book is None or not hasattr(book, "nook"):
+            return None
+        found = book.arrival(key, tile, g.kind, g.direction)
+        return self._nook(book, dest, None, found[1]) if found is not None and found[0] == dest else None
 
     def links(self) -> list[Link]:
         return [link for key in sorted(self.explorer.maps) for link in self.links_of(key)]
@@ -331,19 +354,24 @@ class PlaceGuide:
         """The node the player is on in map ``key``: (key, the part of the tile the memory last read
         there), or (key, None) for a map of one place (or when the player is not on it)."""
         book = self._book()
+        last = getattr(self.explorer, "_last", None)
+        if last is None or last[0] != key:
+            return (key, None)
+        nook = self._nook(book, key, None, (last[1], last[2]))      # WP7.80
+        if nook is not None:
+            return (key, nook)
         mp = book.of(key) if book is not None else None
         if mp is None:
             return (key, None)
-        last = getattr(self.explorer, "_last", None)
-        if last is not None and last[0] == key:
-            return (key, mp.near((last[1], last[2])))     # on stairs just arrived on: the tile beside
-        return (key, None)
+        return (key, mp.near((last[1], last[2])))     # on stairs just arrived on: the tile beside
 
     def nodes_of(self, key: str) -> frozenset[tuple[str, int | None]]:
-        """Every node of map ``key``: (key, None) and one per part."""
+        """Every node of map ``key``: (key, None), one per part and one per piece of ground in no part (WP7.80)."""
         book = self._book()
         mp = book.of(key) if book is not None else None
-        return frozenset({(key, None)} | ({(key, p.index) for p in mp.parts} if mp is not None else set()))
+        raw = book.raw(key) if book is not None and hasattr(book, "raw") else None
+        return frozenset({(key, None)} | ({(key, p.index) for p in mp.parts} if mp is not None else set())
+                         | ({(key, NOOK - n) for n in raw.nooks.values()} if raw is not None else set()))
 
     def _sig(self) -> tuple:
         """What the links depend on, cheaply: kept results are used while it stays the same."""
@@ -605,6 +633,9 @@ class PlaceGuide:
         blocked = self.blocked_note(here, goals, short, generic=True)
         if blocked:
             return blocked[0].lower() + blocked[1:]
+        shut_in = self._shut_in(here, goals, goal, short)
+        if shut_in:
+            return shut_in
         # the ways used, each way round: when they do not join here to the place at all, the trips between them were
         # not through exits (Fly, a boat); when they do, only one way round (a ledge, a hole)
         undirected: dict = {}
@@ -629,6 +660,20 @@ class PlaceGuide:
         return ("the exits you have used lead from there toward here, not back (a ledge or a hole goes one way): go_to "
                 "only follows exits whose other end you know (ones you went through or came out of) and the ground "
                 "between them")
+
+    def _shut_in(self, here: str, goals, goal: str, short) -> str:
+        """For ``why_no_route``: when the known way to ``goals`` leaves a map that the ways used reach from a piece of
+        ground of its own there that they do not reach (``_nook``, WP7.80), a clause naming that way out; else ""."""
+        hops = self.node_hops_to(goals)
+        reached = {n[0] for n in self.node_hops_from(self.node(here))}
+        found = [(hops[link.dest_node], link.source != here, link) for link in self.links()
+                 if link.part is not None and link.part <= NOOK and link.source in reached and link.dest_node in hops
+                 and link.source not in {n[0] for n in goals}]
+        if not found:
+            return ""
+        link = min(found, key=lambda f: (f[0], f[1], f[2].source, f[2].tiles))[2]
+        return (f"the known way to {goal} leaves {short(self.names().get(link.source, link.source))} by the {link.label}, "
+                "from a piece of ground there that no way you have used leads to from here")
 
     def blocked_note(self, here: str, goals, short=lambda n: n, generic: bool = False) -> str:
         """For a go_to with no known way (``no_route``): when a way would be known but for still objects standing

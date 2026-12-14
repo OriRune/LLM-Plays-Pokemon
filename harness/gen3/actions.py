@@ -3581,18 +3581,19 @@ class Executor:
         finally:
             terrain.bodies = saved
 
-    def _surf_why(self, walk, terrain, start, level) -> "pathfind.NoWay | None":
+    def _surf_why(self, walk, terrain, start, level, aim=None) -> "pathfind.NoWay | None":
         """For a walk by Surf whose replan found no way: ``NoWay("people", ...)`` naming who closes the way to the
-        shore now when ``pathfind.surf_route`` finds it with the people away (WP7.76), else None."""
-        saved = terrain.bodies
+        shore now when ``pathfind.surf_route`` finds it with the people away (WP7.76), else None. ``aim``: the tile
+        meant, when it is not the walk's own (a go_to's exit, before one is chosen)."""
+        saved, aim = terrain.bodies, walk.aim if aim is None else aim
         try:
             terrain.bodies = ()
-            if pathfind.surf_route(terrain, start, level, walk.aim, walk.stops) is None:
+            if pathfind.surf_route(terrain, start, level, aim, walk.stops) is None:
                 return None
             alone = []
             for b in saved:
                 terrain.bodies = tuple(o for o in saved if o is not b)
-                if pathfind.surf_route(terrain, start, level, walk.aim, walk.stops) is not None:
+                if pathfind.surf_route(terrain, start, level, aim, walk.stops) is not None:
                     alone.append(b)
         finally:
             terrain.bodies = saved
@@ -3654,6 +3655,8 @@ class Executor:
                 return None
 
         if len(why.blockers) < 2:
+            if why.reason == "people" and why.near is None:
+                return self._why_together(why, terrain, start, elevation, target, what_on, moves_on)
             if why.reason != "people" or why.near is None or why.on_target:
                 return why
             # WP7.67: one alone is named too, with what checking it showed ("No way to (19,25) was found from here:
@@ -3675,6 +3678,33 @@ class Executor:
                                    words=tuple(on_tile_words(f[3], f[2], moves_on(f[2]))
                                                + (f" ({c})" if (c := _push_clause(pushes.get(f[2]), start)) else "")
                                                for f in found))
+
+    def _why_together(self, why: "pathfind.NoWay", terrain: "pathfind.Terrain", start: tuple[int, int], elevation: int,
+                      target: tuple[int, int], what_on, moves_on) -> "pathfind.NoWay":
+        """``why`` (``people``, nobody alone) with the few whose absence together opens the way named
+        (``pathfind.blocking_set``, WP7.80), each boulder with its push as ``_push_clause`` says it (the others of
+        the set gone), or with that no run of pushes clears it."""
+        found = pathfind.blocking_set(terrain, start, elevation, target)
+        if not found:
+            return why
+        standing = tuple(b for b in terrain.bodies + pathfind.fixed_bodies(terrain) if b not in found)
+        words, stuck = [], []
+        for b in found[:MAX_TOGETHER]:
+            tile = b.current
+            text = on_tile_words(what_on(tile), tile, moves_on(tile))
+            if b.gfx == pathfind.BOULDER_GFX:
+                push = pathfind.push_clears(terrain, start, elevation, b, standing, target)
+                clause = _push_clause(push, start) if push is not None and self._strength_now() else None
+                text += f" ({clause})" if clause else ""
+                if push is None:
+                    stuck.append(f"({tile[0]},{tile[1]})")
+            words.append(text)
+        if len(found) > len(words):
+            words.append(f"and {len(found) - len(words)} more")
+        if stuck:          # as ``boulder_words`` says it of one that closes a way alone
+            words.append(f"for the boulder{'s' if len(stuck) > 1 else ''} at {' or '.join(stuck)} no run of up to "
+                         f"{pathfind.PUSH_DEPTH} pushes was found that does it")
+        return _replace(why, together=tuple(b.current for b in found), words=tuple(words))
 
     def _strength_now(self) -> bool:
         """Strength is in use on this map now (``tilemap.strength_on``, the game's flag)."""
@@ -3781,6 +3811,8 @@ class Executor:
         if route is None:
             walk.ended = "no_way"
             walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target, before)
+            if walk.why.reason == "closed_off" and type(walk) is WalkRun and surf_usable(before):      # WP7.80
+                walk.why = self._surf_why(walk, terrain, (s.x, s.y), terrain.player_elevation) or walk.why
             self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
             return before, cleared, WALK_FAILED
         self._take(walk, route)
@@ -3817,7 +3849,9 @@ class Executor:
                 # WP2.17: said as for a walk that found none from the start ("what stands at (15,69)
                 # is in the way": a Cut tree on Route 2, H T228 to T239)
                 walk.why = self._why(terrain, here, elevation, walk.aim, before)
-                if walk.why.reason == "not_standable" and surf_usable(before):
+                if isinstance(walk, DetourRun):        # WP7.80: who closes the way round now (Terra T22613)
+                    walk.mover = self._mover_in_way(terrain, here, elevation, walk.target, walk.jumps)
+                if walk.why.reason in ("not_standable", "closed_off") and surf_usable(before):
                     # WP7.76: a walk by Surf whose way to the shore someone closes now (Terra T16154: "that tile
                     # cannot be stood on, and no tile next to it can be reached from here", of the water it went to)
                     walk.why = self._surf_why(walk, terrain, here, elevation) or walk.why
@@ -4158,6 +4192,8 @@ class Executor:
                 go.why = pathfind.NoWay("exit_blocked", link.tiles[0])      # WP7.74: a door closed again
             else:
                 go.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0], before)
+                if go.why.reason == "closed_off" and surf_usable(before):          # WP7.80: someone closes the way to the shore
+                    go.why = self._surf_why(go, terrain, (s.x, s.y), terrain.player_elevation, link.tiles[0]) or go.why
             return before, cleared, WALK_FAILED
         _, _, link, tile = best
         go.link, go.toward, go.target = link, self.places.node_name(link.dest_node), tile
@@ -6798,6 +6834,10 @@ def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer
     return f"{out}; {checked}" if checked else out
 
 
+MAX_TOGETHER = 4
+"""``Executor._why_together`` names at most this many of those that close a way together."""
+
+
 def _push_clause(push: tuple[tuple[int, int], str] | None, start: tuple[int, int]) -> str | None:
     """``Strength is in use: standing at (11,17), RIGHT pushes it`` for a boulder in the way that a run of pushes moves
     off it (``pathfind.NoWay.pushes``: the first push, possible now; WP7.77). At T46695 and T46707 Luna had the boulder
@@ -6877,6 +6917,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
             return f": {why.words[0]}"
         if why.near:
             return f": what stands at ({why.near[0]},{why.near[1]}) is in the way"
+        if why.together and why.words:      # WP7.80: no one of them alone, all of them together
+            return ": the way opens when all of these are gone: " + "; ".join(why.words)
         return ": someone or something standing on the way blocks it"
     if why.reason == "boulder":
         return ": " + boulder_words(why.blockers or (why.near,))
@@ -6935,7 +6977,7 @@ def _detour_phrase(w: "DetourRun") -> str:
         return f"{head} toward {t}: {of}, then the way on from {end}, where you stopped, was blocked"
     if w.ended == "cap":
         return f"{head} toward {t}: {of}, then the way round grew longer than {w.max_steps} steps"
-    return f"{head} toward {t}: {of}, then no way on was found from {end}"
+    return f"{head} toward {t}: {of}, then no way on was found from {end}" + (f": {w.mover}" if w.mover else "")
 
 
 #: Refusals of a way around that the feedback tells (WP7.11). The others are not news: the run's
@@ -7404,7 +7446,8 @@ def _go_phrase_core(w: GoRun) -> str:
     if w.ended == "no_way":
         if n == 0:
             return f"no way was found from here to the {w.link.label}, toward {t}" + _why_words(w.why, None)
-        return f"walked {of} toward {t}, then no way on was found from {end}"
+        # WP7.80: with why, as a walk_to says it (Terra T22612: two pacing Black Belts in the gap, nobody named)
+        return f"walked {of} toward {t}, then no way on was found from {end}" + _why_words(w.why, None)
     if w.ended == "stopped":
         if n == 0:
             return f"started toward {t}{then}"

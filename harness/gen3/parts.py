@@ -206,6 +206,22 @@ class MapParts:
     per piece: ground too small for a part (``MIN_PART_TILES``) that is counted to the part its one-way walk leads into
     (Icefall Cave 1F's (11..12,11..13), down the ledges into the middle part)."""
 
+    nooks: dict[tuple[int, int], int] = field(default_factory=dict)
+    """WP7.80 (items 80, 82): the standable tiles of no part at all, with a number per piece of ground (a walk each way):
+    too small for a part and leading into none. Water Labyrinth's (63..65,0..), where the x 15..17 of Resort Gorgeous's
+    south edge lands; Cerulean Cave 1F's ledge with the stairs (1,7) and (2,4)."""
+
+    def nook(self, kind: str | None, tile: tuple[int, int]) -> int | None:
+        """The piece of ``nooks`` that ``tile`` lies in (a way out of ``kind``: that it is used from), else None. A wall
+        or stairs tile beside both a nook and a part counts to the part, as ``near`` has it."""
+        x, y = tile
+        use = (x, y + 1) if kind == "door" else (x, y)
+        if use in self.nooks and use not in self.tile_part:
+            return self.nooks[use]
+        if kind == "door" or self.near(use) is not None:
+            return None
+        return next((self.nooks[t] for dx, dy in _NEIGHBOURS if (t := (x + dx, y + dy)) in self.nooks), None)
+
     def pocket_exit(self, kind: str, tile: tuple[int, int]) -> int | None:
         """The pocket a way out at ``tile`` is used from, when it is used from no ground of its part; else None."""
         x, y = tile
@@ -345,6 +361,13 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
             if c != o and (x, y) not in tile_part:
                 pockets[(x, y)] = c
             tile_part.setdefault((x, y), i)
+    nooks: dict[tuple[int, int], int] = {}
+    for c in range(count):
+        if c not in owner:
+            for x, y, e in members[c]:
+                if (x, y, e) in walked and (x, y) not in tile_part:
+                    nooks.setdefault((x, y), c)
+
     def reached(o: int, edges: list[set[int]]) -> frozenset[int]:
         seen, todo = {o}, deque([o])
         while todo:
@@ -359,7 +382,7 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
     iced = [r - reached(o, dry) if slid else frozenset() for o, r in zip(order, reach)]
     words = _words([frozenset(t) for t in tiles])
     parts = tuple(Part(i, frozenset(t), words[i], reach[i], iced[i]) for i, t in enumerate(tiles))
-    return MapParts(key, w, h, parts, tile_part, pockets=pockets)
+    return MapParts(key, w, h, parts, tile_part, pockets=pockets, nooks=nooks)
 
 
 def _components(graph: dict) -> dict:
@@ -1215,6 +1238,16 @@ class PartsBook:
         g = self.ground(key)
         return g is not None and (g.exit_part(kind, tuple(tile)) if kind else g.near(tuple(tile))) is not None
 
+    def nook(self, key: str, kind: str | None, tile: tuple[int, int]) -> int | None:
+        """``MapParts.nook`` with the objects standing now, only where the map's ground alone has no part either (else
+        an object shuts it off, which ``closed`` is for). None for made-up parts without ground of their own."""
+        raw = self.raw(key)
+        n = raw.nook(kind, tuple(tile)) if raw is not None and raw.nooks else None
+        if n is None:
+            return None
+        g = self.ground(key)
+        return n if g is None or g.nook(kind, tuple(tile)) is not None else None
+
     def arrival(self, key: str, tile: tuple[int, int], kind: str, direction: str | None) -> tuple[str, tuple[int, int]] | None:
         """(map, tile arrived on) of the way out at ``tile`` of map ``key`` (the ROM's warp or connection), or None."""
         if self._lead is None:
@@ -1642,8 +1675,8 @@ def other_part(ex, key: str, tile, here) -> tuple[str, int | None] | None:
     return None if found is None else (found[0].parts[found[1]].word, found[3])
 
 
-def _other_part(ex, key: str, tile, here) -> tuple[MapParts, int, int, int | None] | None:
-    """``other_part``'s finding: (the parts, the tile's part, the player's part, exits away or None)."""
+def _other_part(ex, key: str, tile, here) -> tuple[MapParts, int, int | None, int | None] | None:
+    """``other_part``'s finding: (the parts, the tile's part, the player's part or None, exits away or None)."""
     book = getattr(ex, "parts", None)
     m = ex.maps.get(key)
     mp = book.shown(m, key) if book is not None and m is not None else None
@@ -1657,10 +1690,14 @@ def _other_part(ex, key: str, tile, here) -> tuple[MapParts, int, int, int | Non
     if there is None or there not in book.known(m, key):
         return None
     mine = mp.near(tuple(here))
-    if mine is None or mine == there:
+    if mine == there:
         return None
     guide = _guide(ex)
-    if guide.node(key) == (key, mine):
+    # WP7.80 (item 84): the player stands on ground that is no part now (Cerulean Cave 2F's (25..26,9..10) behind its
+    # cracked rock, Terra T23662): the tile's part is said all the same, counted from where they are
+    if mine is None and guide.node(key)[0] != key:
+        return None
+    if mine is None or guide.node(key) == (key, mine):
         found = guide.reached_parts(key).get(key, {})
     else:                       # the memory's last reading was elsewhere: count from the player's part
         found = {p: n for (k, p), n in guide.node_hops_from((key, mine)).items() if k == key}
