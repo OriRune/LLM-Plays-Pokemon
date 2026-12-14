@@ -4761,6 +4761,15 @@ class _Trial:
             self._carry_intervention = Intervention("hint", text)
             self.detector.intervene("hint")
             result = ["the hint goes into the next prompt"]
+        elif kind == "hint_end":
+            limit = self.config.prompt.hint_turns
+            ended = [h.text for h in self._active_hints if h.shown < h.limit(limit)] + self._hints
+            self._active_hints, self._hints, self._hints_elsewhere = [], [], []
+            self._hint_turns, self._hint_places = None, ()
+            self._carry_ops.append({"kind": "hint_end", "ended": ended})
+            if ended:
+                self.trial.log_intervention(turn, "hint_end", " | ".join(ended))
+            result = [f"{len(ended)} hint{'s' if len(ended) != 1 else ''} taken off" if ended else "no hint was on show"]
         elif kind == "checkpoint_load":
             path = Path(text)
             if not path.is_file():

@@ -823,6 +823,8 @@ class LiveState(PanelState):
         self.save_notice, self.save_notice_at = text, now
         if kind == "hint" and not refused:
             self.hint = str(d.get("text") or "") or self.hint
+        elif kind == "hint_end" and not refused:
+            self.hint = None
         after = d.get("after")
         if kind in ("goals", "side_goals", "set_aside", "pinned") and not refused and isinstance(after, dict):
             # the model's own writes since the last turn start first, then the operator's change on top
