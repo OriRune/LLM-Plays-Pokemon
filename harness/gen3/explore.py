@@ -3372,10 +3372,15 @@ class Explorer:
         Since WP7.76: with two coordinates or more all inside the current place, the current place wins unless
         another place holds more than half of them (before: half or more). Luna's goal "press the switch at
         (20,16) with the boulder from (7,18)", written in Victory Road - 1F, went to Viridian City, whose sign
-        is at (20,16); one coordinate alone still goes to the place that holds it."""
+        is at (20,16); one coordinate alone still goes to the place that holds it.
+
+        First of all, since Dec 13, 2026 (item 109): the place named right after a coordinate (``tied_place``)."""
         coords = coords_in(text)
         if not coords:
             return None
+        tied = tied_place(text, self.maps.values())
+        if tied is not None and any(tied.inside(*c) for c in coords):
+            return tied.name
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
                 if any(_holds(o, c) for c in coords)]
         named = _named_in(text, self.maps.values())
@@ -4968,6 +4973,28 @@ def coords_in(text: str) -> list[tuple[int, int]]:
         if tile not in out:
             out.append(tile)
     return out
+
+
+_OF_PLACE = re.compile(r"\s*,?\s*(?:on|in|of|at|inside)\s+(?:the\s+)?", re.I)
+
+
+def tied_place(text: str, maps) -> MapMemory | None:
+    """The place of ``maps`` the text gives its coordinates in: named right after one ("the floor switch at (20,16) on
+    Victory Road - 1F (south part)"); None when none is, or two coordinates are given in different places. Whatever else
+    the text names or the memory holds at those numbers, this is the place meant (item 109: that goal of Luna's, T52005,
+    which also names Victory Road - 2F, was tagged "[in Viridian City]" and read "(In Viridian City, (20,16) is a sign that
+    says ...)" for 100 turns)."""
+    maps, found = list(maps), {}
+    for hit in _COORDS.finditer(text or ""):
+        after = _OF_PLACE.match(text, hit.end())
+        if after is None:
+            continue
+        rest = text[after.end():]
+        named = _named_in(rest, maps)
+        if named and any(_folded(rest).startswith(_folded(w)) for w in (named[0].name.split(" - ")[0],
+                                                                        named[0].name.split(" - ")[-1])):
+            found[named[0].key] = named[0]
+    return next(iter(found.values())) if len(found) == 1 else None
 
 
 def _used_words(n: int) -> str:

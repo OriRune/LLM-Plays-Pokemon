@@ -93,7 +93,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in
+from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in, tied_place
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
@@ -675,6 +675,9 @@ class Spotter:
             return (o is not None and o.key != self.key and all(o.inside(*t) for t in coords)
                     and not any(s.feature for s in here))
 
+        tied = tied_place(text, self.ex.maps.values())
+        if tied is not None and any(tied.inside(*t) for t in coords):      # "at (20,16) on Victory Road - 1F" (item 109)
+            return (None, True) if tied.key == self.key else (tied, False)
         tagged = None
         if about:
             if about == self.m.name:

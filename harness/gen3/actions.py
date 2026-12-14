@@ -4192,6 +4192,13 @@ class Executor:
 
         if route.face is not None and before.snapshot.facing != route.face:
             here = (before.snapshot.x, before.snapshot.y)
+            dx, dy = DIRECTIONS[_BUTTON_OF[route.face]]
+            if self._boulder_at((here[0] + dx, here[1] + dy)):
+                # With Strength in use a full press toward a boulder pushes it, and the result said nothing of it
+                # (Luna T51957: "Walked 4 steps to (7,19), next to (7,18), facing up, then nothing changed", and the
+                # boulder stood at (7,17)); a short one only turns the player (item 108).
+                flags = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_FLAGS)
+                self._hold_for = None if flags & (AVATAR_FLAG_BIKE | AVATAR_FLAG_SURFING) else TURN_HOLD_FRAMES["foot"]
             before, cleared, event = self._walk_step(walk, index, _BUTTON_OF[route.face], before, log,
                                                      settles, records)
             if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
