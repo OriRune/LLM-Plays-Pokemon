@@ -1681,10 +1681,18 @@ class _Trial:
 
     # ----------------------------------------------------------------- turn
 
+    def _with_ledger(self, observation: Observation) -> Observation:
+        """Under ``local_ledger`` (WP7.81) the target line and the untried lists are those of the visit's ledger, where
+        it has any: everything after this, the goal menu's candidates too, reads them from the observation."""
+        if observation.ledger is None or not self.config.help.local_ledger:
+            return observation
+        return replace(observation, **{k: observation.ledger[k] for k in ("target_text", "untried_text", "untried_reach_text")})
+
     def _turn(self, turn: int) -> None:
         intervention, hint, operator_note, ops, op_changes = self._take_carry(turn)
 
         observation = self.adapter.observe()
+        plain, observation = observation, self._with_ledger(observation)
         woken = self._wake_waiting(turn, observation) if self.config.help.goal_ladder else None
         if self.pending is not None:
             self._finish_pending(observation)
@@ -1901,6 +1909,11 @@ class _Trial:
         record.extra["explored_reach_text"] = observation.explored_reach_text
         record.extra["map_memory_text"] = observation.map_memory_text  # logged whatever the switches say
         record.extra["target_text"] = observation.target_text
+        if observation.ledger is not None:  # logged whatever local_ledger says (WP7.81); only where it differs
+            keys = ("target_text", "untried_text", "untried_reach_text") if area_fired or escalation is not None else ("target_text",)
+            record.extra["ledger"] = {"why": observation.ledger["why"], "shown": bool(self.config.help.local_ledger),
+                                      **{k: observation.ledger[k] for k in keys},
+                                      "plain": {k: getattr(plain, k) for k in keys}}
         record.extra["route_text"] = observation.route_text  # logged whatever visit_record says
         if goal_notes:
             record.extra["goal_notes"] = goal_notes  # logged whatever goal_check says

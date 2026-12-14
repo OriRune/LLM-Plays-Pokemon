@@ -334,6 +334,11 @@ class Observation:
     detector's area notice, and only when both ``loop_detection`` and
     ``exploration_map`` are on."""
 
+    # The same line and the two untried texts with what changed in the current place on this visit (ground that opened and
+    # what it gives access to, what is left here), as a dict ``why``, ``target_text``, ``untried_text``,
+    # ``untried_reach_text``; None when they are the plain ones. Shown in their place only under ``local_ledger``.
+    ledger: dict[str, Any] | None = None
+
     # The places the player went through in order, while the last 30 turns hold 4 or more map
     # changes, with a repeated cycle folded; None otherwise. Shown only under ``visit_record``.
     route_text: str | None = None

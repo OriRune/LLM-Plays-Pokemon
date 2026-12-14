@@ -545,6 +545,7 @@ class Gen3Adapter:
         self._novelty |= new
         self._mark_rematches(key)                       # WP7.74
         self._note_switches(facts, tm)                  # WP7.79
+        self._note_ground(facts, key)                   # WP7.81
         self._reading = (facts, tm)
         self._battle_watch.see(facts)
         self.events.see(facts, *story_bytes, profile=self.profile, trainer=self.executor._trainer_now)
@@ -634,6 +635,24 @@ class Gen3Adapter:
         if ground is not None and ground.key == key:
             self.explorer.note_switches(key, switch_pressed(self.bridge, self.profile, tiles), ground.rows)
 
+    def _note_ground(self, facts: Facts, key: str) -> None:
+        """The current map's blocks for the visit's ledger (WP7.81, ``localledger.LocalLedger.note``)."""
+        m = self.explorer.maps.get(key)
+        ground = read_ground(self.bridge, self.profile, facts.mode_state) if m is not None else None
+        if ground is not None and ground.key == key:
+            self.explorer.ledger.note(m, ground.rows, self.explorer.acts)
+
+    def _ledger(self, key: str, x: int, y: int, ways, free: bool) -> dict[str, Any] | None:
+        """``Observation.ledger`` (WP7.81): the target line and the untried lists as they are under ``local_ledger``,
+        or None when they are the plain ones. Asked after ``last_target`` is found; changes none of the plain texts."""
+        m = self.explorer.maps.get(key)
+        view = self.explorer.ledger.view(self.explorer, m, (x, y), ways, self.last_target, free) if m is not None else None
+        if view is None:
+            return None
+        return {"why": view["why"], "target_text": view["target"].text if free else None,
+                "untried_text": self.explorer.untried_text(key, x, y, None, view),
+                "untried_reach_text": self.explorer.untried_text(key, x, y, ways, view)}
+
     def _refresh_parts(self) -> None:
         """The parts follow the objects standing now (WP7.55): read them again at the next use."""
         if getattr(self.explorer.parts, "refresh", None) is not None:
@@ -660,6 +679,7 @@ class Gen3Adapter:
         self.target_shown = False
         self._target_at = None
         self.last_route_text = None
+        ledger = None
         novelty = None      # a battle is not part of the area rule: what it met waits for the next set
         intro = bool(facts.data.get("intro"))    # nor is the new-game intro, before any map (WP7.40)
         if facts.mode != "battle" and not intro:
@@ -677,6 +697,7 @@ class Gen3Adapter:
             self._target_at = (key, s.x, s.y) if free else None
             if not free and self.last_target is not None:
                 data["target_not_shown"] = self.last_target.text   # logged; the model is not free to walk (WP7.24)
+            ledger = self._ledger(key, s.x, s.y, ways, free)
             self.last_route_text = self.explorer.route_text(key)
             novelty, self._novelty = frozenset(self._novelty), set()
         self.last_map_memory_text = None if tm is None else render(tm, self.explorer.map_notes(key), style=self.map_style)
@@ -729,6 +750,7 @@ class Gen3Adapter:
             explored_text=explored,
             novelty=novelty,
             untried_text=untried,
+            ledger=ledger,
             team=team,
             opposing=opposing,
             hud=self._hud_of(facts),

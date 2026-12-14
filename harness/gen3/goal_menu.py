@@ -133,6 +133,16 @@ def target_candidate(line: str | None, location: str | None, prompt_text: str = 
         coord = f"({m.group(1)},{m.group(2)})"
         return _item("target", f"Go to {coord} in {place}: ground you have not walked", line, "target line",
                      location, coord, reach)
+    m = re.match(r"Ground opened here .+?\. Within a walk now and not earlier on this visit: (the .+?) to (.+?), "
+                 r"(?:\d+ steps? from here|where you stand)", line)          # the visit's ledger (WP7.81)
+    if m:
+        return _item("target", f"Go through {m.group(1)} in {place} to {m.group(2)}", line, "target line", location,
+                     _first_coord(m.group(1)), reach)
+    m = re.match(r"Ground opened here .+?: ground you walked before, \((\d+),(\d+)\)", line)
+    if m:
+        coord = f"({m.group(1)},{m.group(2)})"
+        return _item("target", f"Go to {coord} in {place}: ground you walked before", line, "target line", location,
+                     coord, reach)
     # the dark's words since WP7.76; what is left here and was left alone before it, since WP7.79
     lead = r"(?:Left here: .+?\. Apart from that, n|N)othing left here(?: that the light shows)?\. In "
     m = re.match(lead + r"([^()]+? \((?:[\w-]+ part|part around \(\d+,\d+\))\)) \((.*)\): (.+?)\.?$",

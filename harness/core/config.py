@@ -99,6 +99,11 @@ them (``harness.core.claims``; ``[prompt] claim_expiry_turns``).
 side goal, matched entry or place note that names a person by a label the game printed ("LOSTELLE") one line
 saying where and when the player last talked to them and what they said, when that was after the text was
 written (the adapter's ``person_evidence``).
+``local_ledger`` (opt-in, in no preset, needs ``exploration_map`` and ``pathfinder``, not with ``explore_action``; WP7.81)
+puts what changed in the current place on this visit into the exploration target and the untried list
+(``Observation.ledger``): after ground opened, a way out used before that has a walk now and had none earlier on the
+visit; and no other place while that holds or something is left here. The texts are made and logged in every run
+(``extra["ledger"]``); the switch only shows them, and the goal menu's candidates follow from what is shown.
 ``claim_test`` (opt-in, in no preset, needs ``claim_check``, ``pathfinder``, ``exploration_map`` and
 ``loop_detection``; WP8.43, strong help that acts, so only in a stall window) turns one negative route claim
 into a closed choice: on a turn whose prompt shows a stuck notice, when a goal, side goal, memory entry or
@@ -348,6 +353,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "matchup_record",   # WP8.52
     "person_check",     # WP7.74
     "progress_record",  # WP8.60
+    "local_ledger",     # WP7.81
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -373,7 +379,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "catch_facts", "said_vs_pressed", "remedy_record",   # WP8.53 to WP8.55
      "matchup_record",                                     # WP8.52
      "person_check",                                       # WP7.74
-     "progress_record"}                                    # WP8.60
+     "progress_record",                                    # WP8.60
+     "local_ledger"}                                       # WP7.81
 )
 
 _BASELINE_ON = frozenset(
@@ -789,6 +796,7 @@ class HelpConfig:
     matchup_record: bool | None = None   # WP8.52
     person_check: bool | None = None     # WP7.74
     progress_record: bool | None = None  # WP8.60
+    local_ledger: bool | None = None     # WP7.81
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -895,6 +903,16 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.person_check needs help.knowledge_base and help.ram_facts on: the notes it checks are in "
                 "the knowledge base, and who the player talked to is read from the game's memory"
+            )
+        if self.local_ledger and not (self.exploration_map and self.pathfinder):
+            raise ConfigError(
+                "help: help.local_ledger needs help.exploration_map and help.pathfinder on: what it says of this place "
+                "comes from the exploration memory and the walks the pathfinder finds"
+            )
+        if self.local_ledger and self.explore_action:
+            raise ConfigError(
+                "help: help.local_ledger and help.explore_action are both on. An explore walks to the plain exploration "
+                "target, which the ledger replaces; turn one of them off."
             )
         if self.claim_check and not (self.knowledge_base and self.ram_facts):
             raise ConfigError(

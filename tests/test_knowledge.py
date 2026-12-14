@@ -535,7 +535,7 @@ def test_knowledge_base_and_reflection_are_opt_in_and_in_no_preset():
                                "asked_line", "goal_review", "goal_ladder", "explore_action", "tips", "character",
                                "naming", "goal_menu", "recap", "game_knowledge", "intent", "claim_check",
                                "clues", "claim_test", "goal_tie", "journey", "catch_facts", "said_vs_pressed", "remedy_record",
-                               "matchup_record", "person_check", "progress_record"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
+                               "matchup_record", "person_check", "progress_record", "local_ledger"} and OPT_IN_SWITCHES <= set(HELP_SWITCHES)
     for name, values in PRESETS.items():
         assert not values["knowledge_base"] and not values["reflection"], name
     assert PRESETS["baseline"]["notes"] and PRESETS["full"]["notes"]

@@ -73,6 +73,10 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                              "invalid reply.", needs_setting='model.thinking is not "off"'),
     "explore_target": SwitchInfo("sees", "One line naming where to explore next (a way out not used, a side not seen, "
                                          "ground not walked).", needs=("pathfinder", "exploration_map"), strong=True),
+    "local_ledger": SwitchInfo("sees", "On the current visit to a place: a way out used before that came within reach when "
+                                       "ground opened is the exploration target, and other places are not named while "
+                                       "that or something left here holds.", needs=("pathfinder", "exploration_map"),
+                               conflicts=("explore_action",)),   # WP7.81
     "visit_record": SwitchInfo("sees", "How often a place was visited and what happened there last time; the last "
                                        "places in order.", needs=("exploration_map",)),
     "goal_check": SwitchInfo("memory", "Under each goal with coordinates, what is at them now.",

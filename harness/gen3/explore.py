@@ -663,6 +663,7 @@ from harness.gen3 import parts as _parts
 from harness.gen3.facts import place_label
 from harness.gen3.ground import LeaveRecord, changes
 from harness.gen3.lefthere import LeftHere, SwitchSeen
+from harness.gen3.localledger import LocalLedger
 from harness.gen3.trainers import script_trainer, trainer_name
 from harness.gen3.pathfind import Body, Distances, Way, read_terrain, read_unloaded, with_surf
 from harness.gen3.tilemap import (
@@ -1552,6 +1553,8 @@ class Explorer:
         self.left: tuple[str, int, int, LeftHere | None] | None = None
         """(map key, x, y, what is still left there besides what this memory lists) of the last reading the adapter took
         it at (WP7.79, ``lefthere.read_left``)."""
+        self.ledger = LocalLedger()
+        """What changed in the current place on this visit (WP7.81): read by ``Gen3Adapter`` only, beside these texts."""
         self._switches_last: tuple[str, dict[tuple[int, int], bool], Any] | None = None
         """(map key, the floor switches seen there since the player came, the map's blocks) at the last reading (``note_switches``)."""
         self._pressing: tuple[str, tuple[tuple[int, int], ...], int, Any] | None = None
@@ -2867,7 +2870,8 @@ class Explorer:
                          + "; ".join(parts) + _other_names(rest, short) + ".")
         return "\n".join(lines)
 
-    def untried_text(self, key: str, x: int, y: int, ways: Distances | None = None) -> str | None:
+    def untried_text(self, key: str, x: int, y: int, ways: Distances | None = None,
+                     ledger: dict[str, Any] | None = None) -> str | None:
         """What the memory holds as not tried yet in map ``key`` (the player at (x, y)), in at
         most three plain sentences: exits seen and neither used nor tried, people and things on
         screen once and not talked to or checked (trainers already beaten left out), and sides of
@@ -2878,7 +2882,8 @@ class Explorer:
         planner finds a way to is named, nearest by the way's length, with the length when it is
         long; the rest is counted as not reachable from here. None when there is nothing to name
         (or nothing of this map was on screen). Built from the same memory as ``text``, so it
-        never says more than the exploration map."""
+        never says more than the exploration map. ``ledger`` (``LocalLedger.view``, WP7.81): the list as it is
+        under ``local_ledger``, with the ledger's sentence and without "Elsewhere"."""
         m = self.maps.get(key)
         if m is None or not m.seen:
             return None
@@ -2962,6 +2967,9 @@ class Explorer:
             sentences.append(words[0].upper() + words[1:] + ".")
             if not any(k == key and c == 6 and i == left.state for k, c, i, _ in self.targets_done):
                 named_any = True                    # other places only once the player has left it alone (``TARGET_ACTS``)
+        if ledger is not None:                      # WP7.81
+            sentences += [ledger["untried"]] if ledger["untried"] else []
+            named_any = True
         say = _StopSay(self, m)
         for stop, kinds in sorted(stopped.items()):
             counts = [_count(kinds.count(k), *_KIND_NOUNS[k]) for k in ("exit", "person", "thing", "sign") if k in kinds]
@@ -3384,6 +3392,7 @@ class Explorer:
             **({"leaves": leaves} if (leaves := self.leaves.to_json()) else {}),
             **({"regions": regions} if (regions := self._regions_json()) else {}),
             **({"retired": retired} if (retired := self._retired_json()) else {}),
+            **({"ledger": ledger} if (ledger := self.ledger.to_json(self.maps)) else {}),
         }
 
     def _regions_json(self) -> dict[str, list[list[Any]]]:
@@ -3575,6 +3584,7 @@ class Explorer:
         if objects is not None and hasattr(objects, "load_reset"):
             objects.load_reset(data.get("scene_reset"))            # absent before WP7.76
         self._merge_regions(data.get("regions"), data.get("retired"))     # absent before WP7.71
+        self.ledger.load(data.get("ledger"), self.maps)                   # absent before WP7.81
         # A memory saved before WP7.18 kept a stop whose message carried the player away: its act
         # ended with a change of map through no exit of the place (the exits' passes say which).
         for source, _, act in self.crossings:
@@ -3620,9 +3630,10 @@ class Target:
     """The walk's length, counted as the feedback counts a walk (WP7.11)."""
     kind: str = "ground"
     """``exit``, ``side``, ``ground`` or ``elsewhere`` (classes 1 to 4); ``side`` also for class 5, the
-    part left of a side whose edge line was mostly on screen (WP7.31); ``left_here`` for class 6 (WP7.79)."""
+    part left of a side whose edge line was mostly on screen (WP7.31); ``left_here`` for class 6 (WP7.79);
+    ``opened`` only from the ledger of the visit (``localledger.py``, WP7.81)."""
     press: str | None = None
-    """For ``exit`` and ``elsewhere``: the direction to press from ``tile`` (``up``...) to go through."""
+    """For ``exit``, ``elsewhere`` and ``opened``: the direction to press from ``tile`` (``up``...) to go through."""
 
 
 STOP_ACTS = 30
