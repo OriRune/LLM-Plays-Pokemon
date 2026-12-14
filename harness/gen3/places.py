@@ -481,6 +481,15 @@ class PlaceGuide:
         options.sort(key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
         return options
 
+    def _from_nooks(self, here: str, nodes) -> list[tuple[int, Link]]:
+        """With no known way from where the player stands: the ways out of this same map that lead to ``nodes`` from
+        ground in no part (``NOOK``, WP7.80), as ``toward`` gives its own. The walk to one is planned, and its refusal
+        says what closes it (a League door shut behind the player, Terra T8755), rather than that no way is known."""
+        hops = self.node_hops_to(nodes)
+        found = [(hops[link.dest_node] + 1, link) for link in self.links_of(here)
+                 if link.part is not None and link.part <= NOOK and link.dest_node in hops]
+        return sorted(found, key=lambda o: (o[0], o[1].tiles[0][1], o[1].tiles[0][0]))
+
     def _walk_links(self, here: str, start, nodes, walk) -> list[Link]:
         """A ``K_WALK`` link per part of ``nodes`` on map ``here`` that a walk from ``start`` (over ledges, no exit)
         leads into: its tiles are that part's ground, to walk onto (``Executor._go``)."""
@@ -582,7 +591,7 @@ class PlaceGuide:
                               note=note)
         # Only links that bring the place closer (a shortest chain): a detour through a side room
         # would come back to the same exit on the next go_to.
-        options = self.toward(here, nodes, walks=True)
+        options = self.toward(here, nodes, walks=True) or self._from_nooks(here, nodes)
         if not options:
             return Resolution(query, here, "no_route", goal=goal, goal_keys=goals, goal_nodes=nodes,
                               goal_tiles=tiles, note=note, why=self.why_no_route(here, nodes, short(goal), short))
@@ -666,12 +675,12 @@ class PlaceGuide:
         ground of its own there that they do not reach (``_nook``, WP7.80), a clause naming that way out; else ""."""
         hops = self.node_hops_to(goals)
         reached = {n[0] for n in self.node_hops_from(self.node(here))}
-        found = [(hops[link.dest_node], link.source != here, link) for link in self.links()
-                 if link.part is not None and link.part <= NOOK and link.source in reached and link.dest_node in hops
-                 and link.source not in {n[0] for n in goals}]
+        found = [(hops[link.dest_node], link) for link in self.links()
+                 if link.part is not None and link.part <= NOOK and link.source in reached - {here}
+                 and link.dest_node in hops and link.source not in {n[0] for n in goals}]
         if not found:
             return ""
-        link = min(found, key=lambda f: (f[0], f[1], f[2].source, f[2].tiles))[2]
+        link = min(found, key=lambda f: (f[0], f[1].source, f[1].tiles))[1]
         return (f"the known way to {goal} leaves {short(self.names().get(link.source, link.source))} by the {link.label}, "
                 "from a piece of ground there that no way you have used leads to from here")
 

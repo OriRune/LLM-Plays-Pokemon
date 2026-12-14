@@ -272,3 +272,12 @@ def test_the_new_words_have_named_causes():
              "closes_together")):
         assert explain([Difference(section, old, new)])[0].cause == cause, (section, old)
     assert explain([Difference("feedback", was, now)])[0].cause in ("closes_together", "no_way_reason")
+
+
+def test_ground_with_no_way_out_is_no_piece_of_its_own():
+    """Lance's Room: the layout shuts its entrance corridor in whole and a script walks the player on, so it is no
+    ground that leads nowhere (go_to past it had read "you went between them some other way, such as Fly or a boat")."""
+    from harness.gen3.parts import compute_parts
+    mp = compute_parts("1.1", TextTerrain([".....#...#...", ".....#...#...", ".....#X#####.", "##X####...###"]))
+    assert len(mp.parts) == 1 and (7, 0) in mp.nooks and len(set(mp.nooks.values())) == 1
+    assert not {(10, 0), (12, 2), (7, 3)} & set(mp.nooks)          # shut in whole: no mat, no edge

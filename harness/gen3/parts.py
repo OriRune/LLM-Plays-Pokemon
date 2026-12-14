@@ -209,7 +209,8 @@ class MapParts:
     nooks: dict[tuple[int, int], int] = field(default_factory=dict)
     """WP7.80 (items 80, 82): the standable tiles of no part at all, with a number per piece of ground (a walk each way):
     too small for a part and leading into none. Water Labyrinth's (63..65,0..), where the x 15..17 of Resort Gorgeous's
-    south edge lands; Cerulean Cave 1F's ledge with the stairs (1,7) and (2,4)."""
+    south edge lands; Cerulean Cave 1F's ledge with the stairs (1,7) and (2,4). Only ground with a way out of its own:
+    what the layout shuts in whole is opened by a script (the corridor of Lance's Room, the rooms of the League)."""
 
     def nook(self, kind: str | None, tile: tuple[int, int]) -> int | None:
         """The piece of ``nooks`` that ``tile`` lies in (a way out of ``kind``: that it is used from), else None. A wall
@@ -362,8 +363,9 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
                 pockets[(x, y)] = c
             tile_part.setdefault((x, y), i)
     nooks: dict[tuple[int, int], int] = {}
+    leaves = [any(_way_out(terrain, s, connected) for s in members[c]) for c in range(count)]
     for c in range(count):
-        if c not in owner:
+        if c not in owner and any(leaves[d] for d in {c, *_downstream(c, outs)}):
             for x, y, e in members[c]:
                 if (x, y, e) in walked and (x, y) not in tile_part:
                     nooks.setdefault((x, y), c)
