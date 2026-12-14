@@ -197,3 +197,22 @@ def test_in_the_loop(tmp_path):
     assert "- first lesson" not in prompts[3] and "- first lesson: Zebras hide in the tall grass." in prompts[4]
     saved = json.loads(trial.knowledge_path.read_text())
     assert [e["name"] for e in saved["archived"]] == ["second lesson"]
+
+
+def test_continuations_know_the_change():
+    """``tools/continue_from.py``: a log's refusal in the old words, told in the new ones or kept now."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "tools"))
+    import continue_from as cf
+    old = ('Now at x=1. "hero" was not kept: it repeats what you are shown every turn. The old entry "hero" is still in '
+           'your memory, unchanged: "HP 9/52.". If it is out of date, remove it by writing "hero" with an empty text.')
+    new = old.replace("it repeats what you are shown every turn.",
+                      "it only says how things stand right now, and the facts show you that. "
+                      "What happened and what you learned are kept.")
+    rec = lambda feedback, names: {"prompt": feedback + names, "extra": {"prompt_sections": [
+        {"name": "feedback", "start": 0, "end": len(feedback)},
+        {"name": "knowledge_names", "start": len(feedback), "end": len(feedback + names)}]}}
+    for now, names, causes in ((new, "- inn", {"status_notice"}),
+                               ("Now at x=1.", "- hero at the inn\n- inn", {"status_notice", "lesson_kept"})):
+        found = cf.explain(cf.prompt_differences(rec(old, "- inn"), rec(now, names)))
+        assert {d.cause for d in found} == causes, found
