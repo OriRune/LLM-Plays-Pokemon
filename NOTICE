@@ -1,0 +1,49 @@
+LLM Plays Pokémon
+Copyright (c) 2026 OriRune. Released under the MIT License (see LICENSE).
+
+This project is not affiliated with, endorsed by or sponsored by Nintendo,
+Creatures Inc. or GAME FREAK inc. Pokémon and Pokémon FireRed are trademarks
+of Nintendo, Creatures Inc. and GAME FREAK inc.
+
+No game data is included
+------------------------
+This repository contains no ROM, no save states, no screenshots or other data
+taken from the game, and no tables of the game's text. The game's names
+(species, moves, items, abilities, types, natures) are read at run time from
+the game file the person running the harness supplies. You must own the game
+and use your own copy of it.
+
+pret decompilation (pokefirered)
+--------------------------------
+Memory addresses and sizes (from pret's symbol file), struct field offsets,
+identifier tables (map, flag, variable, metatile and object-graphics constant
+names and values, map groups and region map sections), the character map used
+to decode the game's text encoding, and the rules of the text printer were
+taken from the pret decompilation projects:
+
+  https://github.com/pret/pokefirered          (source, commit e93eb12a)
+  https://github.com/pret/pokefirered-symbols  (symbol files)
+
+Thanks to the pret contributors. No pret source code is included; the tables
+in harness/gen3/profiles/ and harness/gen3/charmap_data.py were generated from
+it by scripts in tools/.
+
+mGBA
+----
+The harness drives the mGBA emulator (https://mgba.io, https://github.com/mgba-emu/mgba)
+through its Python bindings. mGBA is licensed under the Mozilla Public License
+2.0 and, as built here, links the blip_buf library, licensed under the GNU
+Lesser General Public License 2.1. This repository ships no mGBA code and no
+mGBA binaries: tools/build_mgba.sh downloads mGBA 0.10.5 from its official
+repository and builds it on your machine, and tools/mgba-0.10.5-python-bindings.patch
+is a small patch to mGBA's files, applied by that script, that is distributed
+under mGBA's own licence (MPL-2.0).
+
+Fonts
+-----
+The web viewer uses three fonts, each under the SIL Open Font License 1.1, with
+its licence beside it in harness/web/static/fonts/:
+
+  Press Start 2P  (PressStart2P-OFL.txt)
+  Pixelify Sans   (PixelifySans-OFL.txt)
+  VT323           (VT323-OFL.txt)

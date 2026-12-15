@@ -11,6 +11,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Mapping, Protocol
 
+from .rom_names import NameBook, NameView
+
 # What a name lookup returns for an id the tables do not know, so a bad read shows up in the
 # facts text instead of raising in the middle of a turn.
 _UNKNOWN = "unknown {kind} {number}"
@@ -48,18 +50,10 @@ class Profile:
     symbols: Mapping[str, tuple[int, int | None]] = field(repr=False)
     """name -> (address, size or None), from the pret symbol file."""
 
-    species_rom_names: Mapping[int, str] = field(repr=False)
-    species_names: Mapping[int, str] = field(repr=False)
-    move_rom_names: Mapping[int, str] = field(repr=False)
-    move_names: Mapping[int, str] = field(repr=False)
-    item_rom_names: Mapping[int, str] = field(repr=False)
-    item_names: Mapping[int, str] = field(repr=False)
-    ability_rom_names: Mapping[int, str] = field(repr=False)
-    ability_names: Mapping[int, str] = field(repr=False)
-    type_rom_names: Mapping[int, str] = field(repr=False)
-    type_names: Mapping[int, str] = field(repr=False)
-    nature_rom_names: Mapping[int, str] = field(repr=False)
-    nature_names: Mapping[int, str] = field(repr=False)
+    names: NameBook = field(repr=False)
+    """Species, move, item, ability, type and nature names: read from the loaded ROM by ``profile_for``
+    (WP8.68), else from the lab-only generated copy. The ``*_names`` / ``*_rom_names`` attributes below
+    read through it."""
 
     maps: Mapping[tuple[int, int], tuple[str, str, int, int]] = field(repr=False)
     """(group, number) -> (map constant, display name, region map section id, map type)."""
@@ -126,6 +120,58 @@ class Profile:
         return self.symbols[name][1]
 
     # -- names -------------------------------------------------------------
+
+    def load_names(self, bridge: object) -> bool:
+        """Read the name tables from the bridge's ROM if it can be read; True once they come from a ROM."""
+        return self.names.try_load(bridge)
+
+    @property
+    def species_rom_names(self) -> NameView:
+        return self.names.view("species_rom_names")
+
+    @property
+    def species_names(self) -> NameView:
+        return self.names.view("species_names")
+
+    @property
+    def move_rom_names(self) -> NameView:
+        return self.names.view("move_rom_names")
+
+    @property
+    def move_names(self) -> NameView:
+        return self.names.view("move_names")
+
+    @property
+    def item_rom_names(self) -> NameView:
+        return self.names.view("item_rom_names")
+
+    @property
+    def item_names(self) -> NameView:
+        return self.names.view("item_names")
+
+    @property
+    def ability_rom_names(self) -> NameView:
+        return self.names.view("ability_rom_names")
+
+    @property
+    def ability_names(self) -> NameView:
+        return self.names.view("ability_names")
+
+    @property
+    def type_rom_names(self) -> NameView:
+        return self.names.view("type_rom_names")
+
+    @property
+    def type_names(self) -> NameView:
+        return self.names.view("type_names")
+
+    @property
+    def nature_rom_names(self) -> NameView:
+        return self.names.view("nature_rom_names")
+
+    @property
+    def nature_names(self) -> NameView:
+        return self.names.view("nature_names")
 
     def species_name(self, species: int) -> str:
         return self.species_names.get(species, _UNKNOWN.format(kind="species", number=species))

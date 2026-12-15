@@ -298,6 +298,10 @@ def _comparable(record):
 @pytest.mark.rom
 def test_a_trial_ends_in_the_same_emulator_state_with_and_without_the_wrapper(tmp_path, rom_path):
     from harness.emu.bridge import MgbaBridge
+    from harness.gen3.scenarios import STATES
+
+    if not (STATES / "s1_bedroom.state").is_file():     # the public export ships no save states (WP8.68)
+        pytest.skip(f"no start state at {STATES / 's1_bedroom.state'}")
 
     plain = MgbaBridge(rom_path)
     result_a, data_a, trial_a, _ = _scripted_trial(tmp_path, plain, "plain")
