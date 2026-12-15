@@ -72,6 +72,12 @@ PARTY_KEYS = ("UP and DOWN go through the list in order and wrap around: "
               "the one on the left, the right column from the top, then CANCEL.")
 
 
+def _no_about(text: str) -> str:
+    """A menu_choice text without the type, power, accuracy and effect WP7.91 adds to each move (``Choice.about``)."""
+    import re
+    return re.sub(r": TYPE [A-Z?]+, POWER [^\n]*", "", text)
+
+
 def tm_case_text(entries: list[str], cursor: int, about: str) -> str:
     return "\n".join(["TM CASE"] + [("> " if i == cursor else "  ") + e for i, e in enumerate(entries)] + [about])
 
@@ -344,7 +350,7 @@ def test_rom_an_hm_a_free_slot_and_a_move_already_known(adapter):
     assert r.feedback.endswith("and now a question is waiting.")
     assert r.seen_text == ("CHARMANDER wants to learn the\nmove DIG.", "However, CHARMANDER already\nknows four moves.")
     _act(adapter, "YES")
-    assert adapter.observe().dialog_text == ("CHARMANDER Lv8: choose a move to forget\nSCRATCH PP 35/35\nGROWL PP 40/40\n"
+    assert _no_about(adapter.observe().dialog_text) == ("CHARMANDER Lv8: choose a move to forget\nSCRATCH PP 35/35\nGROWL PP 40/40\n"
                                              "EMBER PP 25/25\nCUT PP 30/30\nDIG (new) PP 10/10\n"
                                              'Send {"choose": "SCRATCH"} to pick one.')     # PP since WP7.75
     r = _act(adapter, "GROWL")

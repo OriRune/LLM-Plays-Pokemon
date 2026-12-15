@@ -1789,6 +1789,7 @@ class _Trial:
         battle_record = self._battle_record(turn)  # asked every turn, shown under help.battle_record (WP8.45)
         catch_facts = self._catch_facts(turn)      # asked every turn, shown under help.catch_facts (WP8.53)
         remedy = self._remedy_record(turn)         # asked every turn, shown under help.remedy_record (WP8.55)
+        move_rec = self._move_record(turn)         # asked every turn, shown under help.move_record (WP7.91)
         progress = self._progress_record(turn)     # asked every turn, shown under help.progress_record (WP8.60)
         said = self._said_before_prompt(turn)      # computed every turn, shown under help.said_vs_pressed (WP8.54)
         said_line = said.get("line") if said else None
@@ -1856,6 +1857,7 @@ class _Trial:
             remedy=remedy.get("line") if remedy else None,
             progress=progress,
             matchup=matchup,
+            move_record=move_rec.get("lines") if move_rec else None,
         )
         moved = self._entries_shown(prompt, turn, self.recall)
         self._matchup_line = matchup["line"] if matchup_shown and matchup is not None else None   # WP8.52
@@ -1967,6 +1969,11 @@ class _Trial:
         if remedy is not None:
             record.extra["remedy_record"] = {**remedy, "shown": bool(
                 remedy.get("line") and getattr(self.config.help, "remedy_record", False) and self.config.help.ram_facts)}
+        if move_rec is not None:                    # WP7.91: logged whatever the switch says; only on its screens
+            record.extra["move_record"] = {k: move_rec.get(k) for k in ("lines", "member", "nick", "to_learn",
+                                                                        "screen", "scope")}
+            record.extra["move_record"]["shown"] = bool(getattr(self.config.help, "move_record", False)
+                                                        and self.config.help.ram_facts and self.config.help.dialog_text)
         if progress is not None:                    # WP8.60: logged whatever the switch says
             record.extra["progress_record"] = {**progress, "shown": bool(progress_sections(self.config, progress))}
         if said is not None:
@@ -2952,6 +2959,15 @@ class _Trial:
         while it waits or has nothing to say), else None. Asked every turn; shown only under ``remedy_record``."""
         out = self._ask_adapter("remedy_record", self._goal_words(), turn=turn)
         return out if isinstance(out, dict) else None
+
+    def _move_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``move_record`` (WP7.91): ``{"lines", ...}`` on a screen where a move is learned or
+        forgotten, else None. Asked every turn (it also tells the adapter the turn its next act belongs to); shown
+        only under ``move_record``."""
+        p = self.config.prompt
+        out = self._ask_adapter("move_record", getattr(p, "move_record_scope", "game"),
+                                getattr(p, "move_record_battles", 4), turn=turn)
+        return out if isinstance(out, dict) and out.get("lines") else None
 
     def _progress_record(self, turn: int) -> dict[str, Any] | None:
         """The adapter's optional ``progress_record`` for the last observation (WP8.60), else None."""

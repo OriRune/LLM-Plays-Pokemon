@@ -285,7 +285,8 @@ def test_yes_no_save_and_forget_move(bridge):
     run(adapter, A, A)
     run(adapter, A, A)
     assert run(adapter, "yes").feedback == "Answered YES."
-    assert adapter.observe().dialog_text == ("CHARMANDER Lv13: choose a move to forget\nSCRATCH PP 33/35\nGROWL PP 40/40\n"
+    from tests.test_tm_case import _no_about
+    assert _no_about(adapter.observe().dialog_text) == ("CHARMANDER Lv13: choose a move to forget\nSCRATCH PP 33/35\nGROWL PP 40/40\n"
                                              "EMBER PP 25/25\nTACKLE PP 35/35\nMETAL CLAW (new) PP 35/35\n"
                                              'Send {"choose": "SCRATCH"} to pick one.')     # PP since WP7.75
     r = run(adapter, "tackle")

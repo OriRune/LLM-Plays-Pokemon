@@ -158,6 +158,10 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                            "Pokémon may choose, in menu order, the effect messages the game showed "
                                            "after its earlier uses on this foe species, with the counts.",
                                  needs=("ram_facts", "dialog_text")),   # WP8.52
+    "move_record": SwitchInfo("memory", "Where a move is learned or forgotten: the Pokémon's own record with each of "
+                                        "its moves (uses, foes that fainted right after, when its PP last came back "
+                                        "to full, how it was learned and whether a TM left the bag).",
+                              needs=("ram_facts", "dialog_text")),   # WP7.91
 }
 
 

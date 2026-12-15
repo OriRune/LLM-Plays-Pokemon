@@ -8527,24 +8527,36 @@ def _moves_learned(old, new) -> str | None:
     return words
 
 
+def _money(facts: Facts | None) -> int:
+    """The money at a reading (0 when unknown)."""
+    return int(getattr(getattr(facts, "snapshot", None), "money", 0) or 0)
+
+
 def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
     """What is true after the whole party fainted in this act, from RAM only (WP7.34): when the act
     ends out of battle on another map, where the player was taken; when every member's HP is full
     again, that, with the numbers. Empty when no reading of the act had every member fainted. A 12B
     (Dec 1, 2026) read "Bulbasaur HP 2→0/25 (fainted)" after a white-out that had healed it at home,
     and looked for healing for 12 turns."""
-    wiped = None
+    wiped = first = None
     for r in records:
         for f in (r.before, r.after):
             usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 wiped = f
+                first = first or f
     if wiped is None or end.mode == BATTLE:
         return []
     out = []
     w, e = wiped.snapshot, end.snapshot
     if (w.map_group, w.map_num) != (e.map_group, e.map_num) and end.location:
-        out.append(f"You whited out and were taken to {end.location}.")
+        # WP7.91: what the loss cost, from the money at the first reading of this act with the whole party fainted
+        # (the game takes it after that, with "RED paid ¥X to the winner." or "... panicked and lost ¥X ...") and
+        # at the act's end; nothing when it was taken in an earlier act. Terra lost about ¥212,000 over 24 League
+        # white-outs, told only as a "Money a→b" sentence among the HP changes.
+        lost = _money(first) - _money(end)
+        cost = f", and the loss cost you ¥{lost} of your money" if lost > 0 else ""
+        out.append(f"You whited out and were taken to {end.location}{cost}.")
     party = [m for m in end.party if m.usable]
     if party and all(m.hp == m.max_hp for m in party):
         # WP7.74: a white-out heals PP and status too (``HealPlayerParty``); "HP is full again" alone left Terra

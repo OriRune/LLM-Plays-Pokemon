@@ -1723,13 +1723,14 @@ def _place_notes_section(knowledge: KnowledgeBase, place: str | None, claims: Cl
 
 def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None,
                 catch_facts: Mapping[str, Any] | None = None, remedy: str | None = None,
-                matchup: dict[str, Any] | None = None) -> str:
+                matchup: dict[str, Any] | None = None, move_record: Sequence[str] | None = None) -> str:
     """The facts block a turn's prompt shows under ``ram_facts``: ``battle_record`` (the adapter's facts with the
     record of wild battles fought while catching, WP8.45) under ``battle_record`` with ``knowledge_base``, else
     ``observation.facts_text``. Under ``catch_facts`` (WP8.53) the adapter's facts with its catch lines (after the
     record's lines when those are shown); under ``matchup_record`` (WP8.52) the matchup line after the battle rows
     and the rows of ``matchup["after"]`` that follow them (``with_matchup``); under ``remedy_record`` (WP8.55) the
-    remedy line at the end."""
+    remedy line at the end; under ``move_record`` (WP7.91, with ``dialog_text``) the adapter's move record lines
+    after everything else."""
     record_shown = bool(battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base)
     text = battle_record if record_shown else (observation.facts_text or "")
     # --- WP8.53, WP8.55 ---
@@ -1743,6 +1744,8 @@ def shown_facts(switches: HelpConfig, observation: Observation, battle_record: s
     if remedy and remedy.strip() and getattr(switches, "remedy_record", False):
         text = f"{text.rstrip()}\n{clean_line(remedy)}" if text.strip() else clean_line(remedy)
     # --- end WP8.53, WP8.55 ---
+    if move_record and getattr(switches, "move_record", False) and switches.dialog_text:   # WP7.91
+        text = "\n".join([*([text.rstrip()] if text.strip() else []), *(clean_line(x) for x in move_record)])
     return text
 
 
@@ -1966,6 +1969,7 @@ def build_prompt(
     memory_feedback: str | None = None,
     progress: Mapping[str, Any] | None = None,
     entries_note: Callable[[list[tuple[str, str | None]]], str | None] | None = None,
+    move_record: Sequence[str] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1986,6 +1990,10 @@ def build_prompt(
     ``matchup`` (WP8.52) is the adapter's ``matchup_line`` answer for this decision reading (``{"line", "anchor"}``,
     plus ``after``: the rows of ``battle_record`` shown after the anchor), its line put into the facts only under
     ``matchup_record`` (``with_matchup``); None or the switch off: nothing.
+
+    ``move_record`` (WP7.91) is the adapter's ``move_record`` lines (the Pokémon's own record with its moves, on the
+    screens where a move is learned or forgotten), put at the end of the facts only under ``move_record`` (with
+    ``dialog_text``). None or the switch off: nothing.
 
     ``progress`` (WP8.60) is the adapter's ``progress_record`` answer: up to two sections after the goals and their
     lists, before the recaps, only under ``progress_record`` (``progress_sections``). None or the switch off: nothing.
@@ -2148,7 +2156,7 @@ def build_prompt(
 
     if switches.ram_facts:
         head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record, catch_facts,
-                                                            remedy, matchup).strip()
+                                                            remedy, matchup, move_record).strip()
                                        or NONE_MARKER)))
 
     if switches.tile_grid:

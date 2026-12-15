@@ -223,6 +223,7 @@ import copy
 import dataclasses
 import hashlib
 import json
+import struct
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -269,6 +270,7 @@ from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
+from harness.gen3.moverecord import MoveRecord, learning_box  # WP7.91
 
 SIDECAR_SUFFIX = ".adapter.json"
 SB1_TRAINER_REMATCHES = 0x063A  # SaveBlock1.trainerRematches (include/global.h), u8 per local id
@@ -448,6 +450,14 @@ class Gen3Adapter:
         """The wild battles fought and the last catch (WP8.45; ``battlerecord.py``)."""
         self.transcript = BattleTranscript()
         """Every box of every act a battle touched, and the uses derived from them (WP8.52; ``transcript.py``)."""
+        self.move_ledger = MoveRecord()
+        """The player's own record with each party member's moves (WP7.91; ``moverecord.py``)."""
+        self._learning: tuple[str, str] | None = None
+        """The last "<NICK> wants to learn the move X." box seen (WP7.91)."""
+        self._move_turn: int | None = None
+        """The core's turn of the last ``move_record`` call: the act that follows is that turn's (WP7.91)."""
+        self._forget_member: str | None = None
+        """The summary screen's Pokémon on the move to forget of the last ``observe`` (WP7.91)."""
         self._decision_data: dict[str, Any] | None = None
         """The facts data of the last ``observe`` (WP8.52: ``matchup_line`` reads it)."""
         self._observed: tuple[str, str] | None = None
@@ -741,6 +751,7 @@ class Gen3Adapter:
             shown_facts = shown_facts.replace("\nMode: ", f"\n{STRENGTH_OFF_WORDS}\nMode: ", 1)      # WP7.77
         self._observed = (facts.mode, shown_facts)
         self._observe_data = data       # WP8.53 to WP8.55
+        self._see_move_screen(facts)    # WP7.91
         self._decision_data = facts.data                         # WP8.52
         dialog = facts.dialog_text
         if self.menu_choice and cleared:
@@ -1075,6 +1086,62 @@ class Gen3Adapter:
             reach=lambda t: ways is not None and tuple(t) in ways.tiles,
             boulder=lambda i: (standing[i][0], i in screen) if i in standing else None)
 
+    # --- WP7.91: the player's own record with its moves, where a move is learned or forgotten ------------------
+
+    def _move_act(self, start: dict[str, Any] | None, end: dict[str, Any] | None,
+                  transcript: dict[str, Any] | None, result: ActResult) -> None:
+        """Feed the move record one act, as ``MoveRecord.from_log`` reads a turn record: the act's attributed uses
+        (the transcript's record of the act) against the party at its start, then what changed from its first to
+        its last reading. Never fails the act."""
+        try:
+            if (result.details or {}).get("quest_log"):
+                return
+            if isinstance(transcript, dict) and not transcript.get("excluded") and transcript.get("battles"):
+                n = transcript["battles"][0]
+                b = self.transcript.battles.get(n) or {}
+                battle = ((transcript.get("act") or [None])[0], n)
+                self.move_ledger.add_uses(battle, transcript.get("uses") or (), start,
+                                          trainer=bool(b.get("trainer")), turn=self._move_turn)
+            self.move_ledger.end_act(start, end, result.seen_text, self._move_turn,
+                                     whited_out=whited_out_text(result.seen_text))
+            box = learning_box(result.seen_text)
+            if box is not None:
+                self._learning = box
+        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            pass
+
+    def _see_move_screen(self, facts: Facts) -> None:
+        """The learn box on the screen of this ``observe`` and, on the move to forget, whose summary it is (from
+        the summary screen's own copy of the Pokémon: personality and OT id)."""
+        self._forget_member = None
+        try:
+            box = learning_box([facts.mode_state.text or ""])
+            if box is not None:
+                self._learning = box
+            if facts.mode_state.detail == "forget_move":
+                ptr = self.bridge.read32(self.profile.symbol("sMonSummaryScreen"))
+                if ptr >> 24 == 0x02:
+                    from harness.gen3.mode import SUMMARY_MON
+                    personality, ot_id = struct.unpack("<II", self.bridge.read_range(ptr + SUMMARY_MON, 8))
+                    self._forget_member = f"{personality}:{ot_id}"
+        except Exception:  # noqa: BLE001
+            self._forget_member = None
+
+    def move_record(self, scope: str = "game", battles: int = 4, turn: int | None = None) -> dict[str, Any] | None:
+        """The player's own record with the moves of the Pokémon learning or forgetting a move, while the last
+        ``observe`` shows such a decision (WP7.91; ``MoveRecord.text``): ``{"lines", "member", "nick", "to_learn",
+        "screen", "scope", "facts_text"}``, ``facts_text`` being that observation's facts block with the lines at
+        its end; None elsewhere. ``turn`` is the core's turn (the act that follows is stamped with it). Asked on
+        every prompt; shown only under ``move_record``. Reads memory only; no frame passes."""
+        if turn is not None:
+            self._move_turn = turn
+        out = self.move_ledger.text(self._observe_data, self._learning, scope=scope, battles=battles,
+                                    member=self._forget_member)
+        if out is None or self._observed is None:
+            return None
+        out["facts_text"] = "\n".join([self._observed[1].rstrip(), *out["lines"]])
+        return out
+
     def battle_record(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
         """The record of the player's own wild battles for this prompt (WP8.45; ``BattleRecord.text``):
         ``{"lines", "goal", "facts_text"}`` while the last ``observe`` was in a wild battle the record keeps and
@@ -1215,6 +1282,8 @@ class Gen3Adapter:
         if transcript is not None:      # logged by the core as extra["transcript"]
             details = {**details, "transcript": transcript}
             result = dataclasses.replace(result, details=details)
+        end_data = self._reading[0].data if self._reading is not None else None
+        self._move_act(start_data, end_data, transcript, result)       # WP7.91
         if details.get("quest_log"):
             # WP7.75: an act that met the quest log's replay ("Previously on your quest"): its readings are a copy of
             # earlier moments, so no event, ledger, visit, scene or same-text note is taken from them (Terra T14447's
@@ -1632,6 +1701,8 @@ class Gen3Adapter:
         self.remedies.reset()       # WP8.55
         self.progress.reset()       # WP8.60
         self.transcript.reset()             # WP8.52
+        self.move_ledger.reset()            # WP7.91
+        self._learning = None
         self.save_points.reset()            # WP5.9
         self._save_moments = []
         self._observed = None
@@ -1687,6 +1758,7 @@ class Gen3Adapter:
             "progress": self.progress.to_json(),       # WP8.60
             "transcript": self.transcript.to_json(),            # WP8.52
             "save_points": self.save_points.to_json(),          # WP5.9
+            "move_record": self.move_ledger.to_json(),          # WP7.91
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -1713,6 +1785,7 @@ class Gen3Adapter:
         self._observe_data = None
         self._catch_battle = None
         self.transcript.load_json(data.get("transcript"))     # WP8.52: replaced (truncated), a new branch
+        self.move_ledger.load_json(data.get("move_record"))   # WP7.91: replaced; absent before it (empty)
         self._observed = None
         self._decision_data = None
         arrivals = data.get("arrivals")                    # absent in sidecars from before WP8.18
@@ -1772,6 +1845,7 @@ class Gen3Adapter:
             self.remedies.reset()       # WP8.55
             self.progress.reset()       # WP8.60
             self.transcript.load_json(None)    # WP8.52: emptied, a new branch
+            self.move_ledger.reset()           # WP7.91
             self.save_points.reset()           # WP5.9
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
@@ -1835,6 +1909,7 @@ class Gen3Adapter:
             "battle_record": self.wild_record.to_json(),
             "transcript": self.transcript.to_json(),
             "progress": self.progress.to_json(),
+            "move_record": self.move_ledger.to_json(),
             "battle_count": self._battles,
         }
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()

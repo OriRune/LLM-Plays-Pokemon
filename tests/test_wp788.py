@@ -157,5 +157,5 @@ def test_a_move_never_used_because_the_pokemon_fainted_first(play):
     for i in (6, 7):
         assert "chose STRENGTH" in feedback[i] and "before it could move" not in feedback[i], feedback[i]
     assert "Venusaur (not on the field) HP 0→143/286 (revived)." in feedback[4]
-    assert "You whited out and were taken to Indigo Plateau - Pokémon Center 1F." in feedback[11]
+    assert "You whited out and were taken to Indigo Plateau - Pokémon Center 1F, and the loss cost you ¥" in feedback[11]
     assert "Venusaur (not on the field) HP 0→286/286." in feedback[11] and "(revived)" not in feedback[11]

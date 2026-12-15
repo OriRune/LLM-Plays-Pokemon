@@ -210,6 +210,11 @@ turn the player to face that way without a step, which the normal press cannot d
 grass whose only open neighbour faces it along the way could never be picked up (Terra, Dec 13, 2026, some 250 turns).
 The rules say it in one sentence; where the player cannot turn in place (on a bicycle) the feedback says so.
 
+``move_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP7.91, the user's decision of Dec
+14, 2026) adds the player's own record with the Pokémon's moves to the facts on the screens where a move is learned
+or forgotten: uses and foes that fainted right after each, when its PP last came back to full, how it was learned
+and whether a TM left the bag (``prompt.move_record_scope`` ``game`` or ``recent``). Memory, not game knowledge.
+
 ``tips`` (opt-in, in no preset; WP5.5, the user's decision of Dec 3, 2026: game knowledge is allowed only as
 its own measured help level, never in the defaults) shows the sentences of ``prompt.tips``, as written, in a
 section of every prompt and reflection ("Tips from the person running this game"). They belong to the
@@ -360,6 +365,7 @@ HELP_SWITCHES: tuple[str, ...] = (
     "progress_record",  # WP8.60
     "local_ledger",     # WP7.81
     "turn_action",      # WP7.82
+    "move_record",      # WP7.91
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -387,7 +393,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "person_check",                                       # WP7.74
      "progress_record",                                    # WP8.60
      "local_ledger",                                       # WP7.81
-     "turn_action"}                                        # WP7.82
+     "turn_action",                                        # WP7.82
+     "move_record"}                                        # WP7.91
 )
 
 _BASELINE_ON = frozenset(
@@ -805,6 +812,7 @@ class HelpConfig:
     person_check: bool | None = None     # WP7.74
     progress_record: bool | None = None  # WP8.60
     local_ledger: bool | None = None     # WP7.81
+    move_record: bool | None = None      # WP7.91
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -965,6 +973,11 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.said_vs_pressed needs help.action_feedback on: the line is shown with the result of "
                 "the last action"
+            )
+        if self.move_record and not (self.ram_facts and self.dialog_text):
+            raise ConfigError(
+                "help: help.move_record needs help.ram_facts and help.dialog_text on: the lines are shown in the "
+                "facts, only on the screens where a move is learned or forgotten, which the text on screen names"
             )
         if self.remedy_record and not self.ram_facts:
             raise ConfigError(
@@ -1187,6 +1200,12 @@ class PromptConfig:
     claim_test_cooldown: int = 100
     """``help.claim_test``: turns before the same claim is offered again, and turns a claim's line carries
     what its test showed ("Tested on turn N: ...")."""
+    move_record_scope: str = "game"
+    """The move record (``help.move_record``, WP7.91): ``game`` counts every battle since the record began,
+    ``recent`` only the Pokémon's last ``move_record_battles`` trainer battles in which it used a move (the user's
+    worry of Dec 14, 2026: a lifetime count may hold on to outgrown moves; the two are to be measured)."""
+    move_record_battles: int = 4
+    """The move record's ``recent`` scope: how many trainer battles."""
     journey_turns: int = 30
     """``help.journey`` (WP8.47): a journey ends after this many model turns with no exit crossed toward it."""
     claim_expiry_turns: int = 0
@@ -1258,6 +1277,9 @@ class PromptConfig:
         _set(self, "claim_test_turns", _int("prompt.claim_test_turns", self.claim_test_turns, 0))
         _set(self, "claim_test_cooldown", _int("prompt.claim_test_cooldown", self.claim_test_cooldown, 1))
         _set(self, "journey_turns", _int("prompt.journey_turns", self.journey_turns, 1))
+        _set(self, "move_record_battles", _int("prompt.move_record_battles", self.move_record_battles, 1))
+        if self.move_record_scope not in ("game", "recent"):
+            raise ConfigError(f'prompt.move_record_scope: must be "game" or "recent", got {self.move_record_scope!r}')
         _bool("prompt.memory_names", self.memory_names)
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')

@@ -236,6 +236,7 @@ gSpecialVar_Result              # event_data.c: VAR_RESULT (0x800D), u16
 VMap                            # fieldmap.c: s32 Xsize, s32 Ysize, u16 *map (the live map grid)
 gSpeciesInfo                    # struct SpeciesInfo[412], 28 bytes each in the ROM
 gBattleMoves                    # struct BattleMove[355], 12 bytes each in the ROM
+gMoveDescriptionPointers        # const u8 *const [MOVES_COUNT - 1]: a move's effect text, index move - 1 (WP7.91)
 gBattlerPartyIndexes            # u16[4]
 gBattlerPositions               # u8[4]
 gAbsentBattlerFlags             # u8

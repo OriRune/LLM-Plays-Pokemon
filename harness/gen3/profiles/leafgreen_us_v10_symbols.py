@@ -226,6 +226,7 @@ SYMBOLS = {
     "VMap":                                                       (0x03005040, 0xC),  # g
     "gSpeciesInfo":                                               (0x08254760, 0x2D10),  # g
     "gBattleMoves":                                               (0x08250BE0, 0x10A4),  # g
+    "gMoveDescriptionPointers":                                   (0x08487FC4, 0x588),  # g
     "gBattlerPartyIndexes":                                       (0x02023BCE, 0x8),  # g
     "gBattlerPositions":                                          (0x02023BD6, 0x4),  # g
     "gAbsentBattlerFlags":                                        (0x02023D70, 0x1),  # g

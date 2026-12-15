@@ -938,6 +938,7 @@ class _Addr:
         self.rom_messages = [(sym(name), profile.symbol_size(name) or 0) for name in ROM_MESSAGES]
         self.battle_type_flags = sym("gBattleTypeFlags")
         self.type_names = sym("gTypeNames")
+        self.move_descriptions = sym("gMoveDescriptionPointers")   # WP7.91: index move - 1
         # The PC (WP2.16)
         self.pc_script = (sym("EventScript_PCMainMenu"), sym("EventScript_ChoosePCMenu"))
         self.pc_texts = {name: sym(name) for name in (
@@ -2881,10 +2882,15 @@ SUMMARY_PP_STR = 11
 
 
 def forget_move_pp(bridge, profile, ms: ModeState) -> ModeState:
-    """The move to forget with each move's PP now and at most, as the screen draws it ("WATER GUN PP 21/25"), from
-    the summary screen's own strings (``BufferMonMoveI``: the move to learn shows its full PP). WP7.75: the list had
-    move names only. Applied by ``facts.read_facts`` and the executor's menu reading, so ``read_mode``'s recorded
-    reads still serve it; ``ms`` as it is for any other screen."""
+    """The move to forget as the screen draws it: each move with its PP now and at most ("WATER GUN  PP 21/25", from
+    the summary screen's own strings, ``BufferMonMoveI``: the move to learn shows its full PP) and its type (the icon
+    ``PokeSum_DrawMoveTypeIcons`` draws beside every move), and, for the move under the cursor, the POWER, ACCURACY
+    and effect text ``PokeSum_PrintSelectedMoveStats`` prints beside and below the list (nothing for the Move
+    Deleter's CANCEL). Under ``menu_choice`` every entry carries its PP as ``info`` and the rest as ``about`` (WP7.91,
+    as WP2.19 and WP2.20 did for items and TMs). WP7.75: the list had move names only; WP7.91: it had no type,
+    power, accuracy or effect text, and models overwrote attacks with field moves on PP alone ("Frenzy Plant has no
+    PP left, so I'll replace it with Cut", Terra T11465). Applied by ``facts.read_facts`` and the executor's menu
+    reading, so ``read_mode``'s recorded reads still serve it; ``ms`` as it is for any other screen."""
     if ms.detail != "forget_move" or ms.text is None:
         return ms
     ptr = bridge.read32(profile.symbol("sMonSummaryScreen"))
@@ -2893,22 +2899,64 @@ def forget_move_pp(bridge, profile, ms: ModeState) -> ModeState:
     cur = bridge.read_range(ptr + SUMMARY_CUR_PP_STRS, 5 * SUMMARY_PP_STR)
     top = bridge.read_range(ptr + SUMMARY_MAX_PP_STRS, 5 * SUMMARY_PP_STR)
     moves = struct.unpack("<5H", bridge.read_range(ptr + SUMMARY_MOVE_IDS, 10))
-    pp = []
+    sig = _MoveSig(bridge, profile)
+    pp, kinds, abouts = [], [], []
     for i in range(5):
         a = gtext.decode(cur[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
         b = gtext.decode(top[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
         pp.append(f"PP {a}/{b}" if moves[i] and a.isdigit() and b.isdigit() else None)
+        kind = _move_type_name(sig, moves[i]) if moves[i] else None
+        kinds.append(f"TYPE {kind}" if kind else None)
+        abouts.append(move_about(sig, moves[i]) if moves[i] else "")
     lines = ms.text.split("\n")
     head, rows = lines[:1], lines[1:]
-    for i, words in enumerate(pp):
-        if words and i < len(rows):
-            rows[i] = f"{rows[i]}  {words}"         # a column of its own: two spaces, as ``cursor_label`` reads them
+    for i in range(min(5, len(rows))):
+        extra = [w for w in (pp[i], kinds[i]) if w]
+        if extra:
+            rows[i] = "  ".join([rows[i], *extra])  # columns of their own: two spaces, as ``cursor_label`` reads them
+    cursor = bridge.read8(sig.a.summary_move_cursor)
+    shown = None
+    if 0 <= cursor < 5 and moves[cursor] and cursor < len(rows):
+        name = profile.move_rom_names.get(moves[cursor], "?%d" % moves[cursor])
+        shown = _described(name, move_about(sig, moves[cursor], with_type=False))
     from dataclasses import replace
     menu = ms.menu
     if menu is not None:
-        menu = replace(menu, choices=tuple(replace(c, info=f"{c.info} {pp[i]}".strip()) if i < 5 and pp[i] else c
-                                           for i, c in enumerate(menu.choices)))
-    return replace(ms, text="\n".join(head + rows), menu=menu)
+        menu = replace(menu, choices=tuple(
+            replace(c, info=f"{c.info} {pp[i]}".strip() if pp[i] else c.info, about=abouts[i] or c.about)
+            if i < 5 else c for i, c in enumerate(menu.choices)))
+    return replace(ms, text="\n".join(head + rows + ([shown] if shown else [])), menu=menu)
+
+
+class _MoveSig:
+    """What the move helpers read through (``bridge``, ``a``, ``profile``), for a reading made outside ``read_mode``."""
+
+    def __init__(self, bridge, profile):
+        self.bridge, self.profile, self.a = bridge, profile, _addresses(profile)
+
+
+def move_description(sig, move: int) -> str:
+    """The effect text the game shows for a move (``gMoveDescriptionPointers[move - 1]``), on one line; "" when it
+    cannot be read."""
+    if not 0 < move < BATTLE_MOVE_COUNT:
+        return ""
+    return _one_line(_string_at(sig, sig.bridge.read32(sig.a.move_descriptions + 4 * (move - 1)),
+                                limit=DESCRIPTION_READ))
+
+
+def move_about(sig, move: int, *, with_type: bool = True) -> str:
+    """What the summary screen shows of a move besides its name and PP (WP7.91): its type (the icon), POWER and
+    ACCURACY ("---" for a power under 2 or an accuracy of 0, ``BufferMonMoveI``) and its effect text:
+    "TYPE GRASS, POWER 55, ACCURACY 95. Leaves are launched to slash at the foe. It has a high critical-hit ratio."
+    Values the game draws only, never a judgement; "" for no move."""
+    if not 0 < move < BATTLE_MOVE_COUNT:
+        return ""
+    raw = sig.bridge.read_range(sig.a.battle_moves + BATTLE_MOVE_SIZE * move, BATTLE_MOVE_PP + 1)
+    power = str(raw[BATTLE_MOVE_POWER]) if raw[BATTLE_MOVE_POWER] >= 2 else "---"
+    accuracy = str(raw[BATTLE_MOVE_ACCURACY]) if raw[BATTLE_MOVE_ACCURACY] else "---"
+    kind = _move_type_name(sig, move) if with_type else None
+    values = ", ".join([*([f"TYPE {kind}"] if kind else []), f"POWER {power}", f"ACCURACY {accuracy}"])
+    return _join(f"{values}.", move_description(sig, move) or None).replace("\n", " ")
 
 
 def _buy_menu(sig: _Signals) -> ModeState:
