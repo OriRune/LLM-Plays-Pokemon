@@ -148,7 +148,7 @@ def gen3_adapter_factory(config: Config, wrap_bridge: Callable[[Any], Any] | Non
     bridge = MgbaBridge(config.run.rom_path)
     return Gen3Adapter(wrap_bridge(bridge) if wrap_bridge is not None else bridge, map_style=config.prompt.map_style,
                        menu_choice=config.help.menu_choice, choice_types=config.prompt.choice_types,
-                       states_dir=config.run.states_dir)
+                       states_dir=config.run.states_dir, naming=config.help.naming)
 
 
 def _err(message: str) -> None:

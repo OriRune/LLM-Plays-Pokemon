@@ -150,3 +150,31 @@ def test_rom_ok_with_no_name_typed(adapter):
     _naming(adapter)
     assert _press(adapter, "START A") == ("Pressed START, A: cursor is now on OK button, then chose OK: the naming "
                                           "screen closed with no name typed, then a message appeared.")
+
+
+@pytest.mark.rom
+@pytest.mark.parametrize("naming", [True, False])
+def test_rom_a_choose_on_the_naming_screen_says_how_a_name_is_entered(rom_path, naming):
+    """The app's first real game (Dec 14, 2026): {"choose": "K"} on the naming screen failed with "this
+    screen's entries cannot be chosen by name", and the model then pressed its way through 10 turns of letters.
+    The reason now names the type action under ``naming``, else the cursor and A."""
+    from harness.core.interfaces import Choose
+    from harness.emu.bridge import MgbaBridge
+    from harness.gen3.adapter import Gen3Adapter
+    adapter = Gen3Adapter(MgbaBridge(rom_path), naming=naming)
+    log = json.loads((FIX / "qwen35_9b_turns_19_33.json").read_text())["turns"]
+    adapter.resume(FIX / "qwen35_9b_turn18.state")
+    for rec in log:
+        o = adapter.observe()
+        if rec["turn"] == 22:
+            break
+        if not rec["skipped"]:
+            adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
+                        walk_around=WalkAround(2, 4))
+    assert o.dialog_text.startswith("BULBASAUR's nickname?")
+    r = adapter.act([Choose("K")], auto_advance_text=True)
+    if naming:
+        assert 'this is the naming screen: letters are typed, not chosen: send {"type": "NAME"} with the whole name' \
+            in r.feedback
+    else:
+        assert "move the cursor to a letter and press A" in r.feedback and '"type"' not in r.feedback

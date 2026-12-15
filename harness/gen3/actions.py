@@ -4894,7 +4894,7 @@ class Executor:
         was pressed for a reason of its own)."""
         ms = self.menu_reading() if cleared else before.mode_state
         if not cleared or ms.menu is None or not ms.idle or kind(ms) not in (MENU_KIND, QUESTION):
-            c.ended, c.reason = "no_menu", _no_menu_reason(ms, cleared)
+            c.ended, c.reason = "no_menu", _no_menu_reason(ms, cleared, getattr(self, "naming", False))
             c.detail = ms.detail
             return before, cleared, CHOICE_FAILED
         menu, c.detail = ms.menu, ms.detail
@@ -5195,10 +5195,16 @@ def _offered(menu: Menu) -> list[str]:
     return [c.label for c in menu.choices]
 
 
-def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
-    """Why nothing on screen can be chosen from, in a few plain words."""
+def _no_menu_reason(ms: ModeState, cleared: bool, naming: bool = False) -> str:
+    """Why nothing on screen can be chosen from, in a few plain words. On the naming screen it says how a
+    name is entered: with the ``naming`` switch the type action, else letter by letter (the app's first real
+    game, Dec 14, 2026: the model sent {"choose": "K"} and then pressed its way through 10 turns of letters)."""
     if not cleared:
         return "the game is busy"
+    if ms.detail == "naming_screen":
+        if naming:
+            return 'this is the naming screen: letters are typed, not chosen: send {"type": "NAME"} with the whole name'
+        return "this is the naming screen: letters are typed, not chosen: move the cursor to a letter and press A"
     k = kind(ms)
     if k == FIELD:
         return "no menu is open"

@@ -393,7 +393,7 @@ class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
     def __init__(self, bridge, map_style: str = "grid", menu_choice: bool = False,
-                 choice_types: bool = True, states_dir: str = ""):
+                 choice_types: bool = True, states_dir: str = "", naming: bool = False):
         if map_style not in MAP_STYLES:
             raise ValueError(f"prompt.map_style: unknown map style {map_style!r}; this adapter knows {MAP_STYLES}")
         self.map_style = map_style
@@ -415,6 +415,7 @@ class Gen3Adapter:
         self.executor.part_of = self._set_part
         self.executor.explore_target = self._explore_target   # an explore walks to this memory's target (WP7.33)
         self.executor.claim_test_step = self._claim_test_step  # a claim's test walks over this memory's ways (WP8.43)
+        self.executor.naming = bool(naming)                    # the type action exists (the ``naming`` switch)
         self.executor.person_names = self.explorer.names      # trainers by name in the notes on the map (WP7.44)
         self._flags = Reader(bridge, self.profile)
         self._ways = WayReader()

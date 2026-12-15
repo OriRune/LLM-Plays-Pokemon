@@ -355,7 +355,7 @@ class Practice:
         config = self.config()
         bridge = MgbaBridge(config.run.rom_path)
         adapter = Gen3Adapter(bridge, map_style=config.prompt.map_style, menu_choice=config.help.menu_choice,
-                              choice_types=config.prompt.choice_types)
+                              choice_types=config.prompt.choice_types, naming=config.help.naming)
         log = RunLog(config)
         model = self.model(config)
         seconds: list[float] = []
