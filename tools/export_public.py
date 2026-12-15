@@ -11,7 +11,7 @@ leave by accident. This script itself is lab-only: it names what it looks for.
 The scan fails (exit 1, one line per finding) on:
 - an e-mail address that is not a noreply address (font licences' author addresses are allowed in their
   licence files only),
-- the lab user's name or home and mount paths (``orion``, ``/home/``, ``/mnt/``),
+- the lab user's name or home and mount paths (``orion``, ``/home/`` but the example ``/home/you/``, ``/mnt/``),
 - API keys (``sk-or-``, ``sk-``, ``ghp_``, ``github_pat_``, AWS, private key blocks) and the key held in
   ``api_key.txt`` if that file exists here,
 - ROM files (by extension and by the GBA header checksum), save states and saves,
@@ -132,7 +132,7 @@ FAKE_KEYS = {
 }
 PRIVATE = (
     (re.compile(rb"orion", re.I), "the lab user's name"),
-    (re.compile(rb"/home/"), "a home path"),
+    (re.compile(rb"/home/(?!you/)"), "a home path"),   # /home/you/... is the pages' own example
     (re.compile(rb"/mnt/"), "a mount path"),
 )
 KEYS = (
