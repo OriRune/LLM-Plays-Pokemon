@@ -125,7 +125,7 @@ def _rec(button, before, after):
 def test_the_game_moving_the_player_after_the_last_move_is_told():
     walked = _rec(Button.UP, _at(36, 12), _at(36, 11))         # the walk's last step, into the door's script
     closed = _rec(Button.A, _at(36, 11), _at(36, 13))          # auto-advance closes the text; the script walks
-    assert _script_moved_sentence([walked, closed], _at(36, 13)) == "The game moved you to (36,13)."
+    assert _script_moved_sentence([walked, closed], _at(36, 13)) == "The game moved you from (36,11) to (36,13)."
     assert _script_moved_sentence([walked], _at(36, 11)) is None
     # the model's own move after it: the feedback tells that move
     down = _rec(Button.DOWN, _at(36, 13), _at(36, 14))
@@ -174,7 +174,7 @@ def test_no_heal_is_told_unless_it_went_from_short_to_full():
 
 def test_the_old_words_drop_the_new_sentences():
     new = ("Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box), and you can "
-           "move again. The game moved you to (36,13). A message appeared after the walk_to, so the action you sent "
+           "move again. The game moved you from (36,11) to (36,13). A message appeared after the walk_to, so the action you sent "
            "after it was not run.")
     assert wp739_old_words(new) == ("Walked 50 steps to (36,11), then a dialog opened. The text was advanced for "
                                     "you (1 box), and you can move again.")
@@ -253,7 +253,7 @@ def test_rom_the_gym_doors_script_moving_the_player_back_is_told(adapter):
     # logged (T4315): "Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box),
     # and you can move again. A message appeared after the walk_to, so the action you sent after it was not run."
     assert r.feedback == ("Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box), "
-                          "and you can move again. The game moved you to (36,13). A message appeared after the "
+                          "and you can move again. The game moved you from (36,11) to (36,13). A message appeared after the "
                           "walk_to, so the action you sent after it was not run.")
     assert _where(adapter) == (36, 13)
     r = _act(adapter, [{"button": "LEFT", "count": 1}])          # the player's own move: nothing more said

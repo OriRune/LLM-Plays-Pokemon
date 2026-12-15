@@ -314,6 +314,12 @@ class Terrain:
         that edge goes on into it (taken to be open ground there). True by default."""
         return True
 
+    def crosses(self, tile: tuple[int, int], side: str, elevation: int) -> bool:
+        """A player on ``elevation`` standing on the edge tile ``tile`` can step over the map's ``side`` into the map
+        connected there, moving as they do now: on foot onto ground, surfing also onto water (WP7.84). True by
+        default (a made-up map, the parts of a place: the edge's other side is not known)."""
+        return True
+
     # -- shared --------------------------------------------------------------------
 
     def inside(self, x: int, y: int) -> bool:
@@ -365,6 +371,9 @@ class GridTerrain(Terrain):
         self.waterfalls: frozenset[int] = frozenset()
         """Behaviours closed for the player's walks (``read_terrain``: ``MB_WATERFALL``, WP7.69); empty for the parts
         of a place."""
+        self.wide: FieldGrid | None = None
+        """The grid with one tile more on every side (``read_terrain``, WP7.84): past an edge the game holds the
+        connected map's first rows there, which its collision check reads for the step across."""
         self._cache: dict[tuple[int, int, int], tuple[str, str | None]] = {}
         self._spins: dict[tuple[int, int], str | None] = {}
         self._ice: dict[tuple[int, int], str | None] = {}
@@ -420,6 +429,13 @@ class GridTerrain(Terrain):
 
     def connects(self, side: str) -> bool:
         return bool(self.grid.connections & _CONNECTION_BITS[side])
+
+    def crosses(self, tile: tuple[int, int], side: str, elevation: int) -> bool:
+        if self.wide is None:
+            return True
+        dx, dy = DIRECTIONS[side]
+        past = (tile[0] + dx, tile[1] + dy)
+        return self.wide.classify(*past, elevation)[0] in _STAND and not self.wide.closed_between(tile, side)
 
 
 def read_bodies(bridge, profile) -> tuple[tuple[Body, ...], int]:
@@ -496,12 +512,16 @@ def map_dimensions(bridge, profile) -> tuple[int, int]:
 def read_terrain(bridge, profile) -> GridTerrain:
     """The whole current map as the planner needs it. About 1 ms; never steps the emulator."""
     width, height = map_dimensions(bridge, profile)
-    grid = FieldGrid(bridge, profile, 0, 0, width, height)
+    wide = FieldGrid(bridge, profile, -1, -1, width + 2, height + 2)
+    grid = copy.copy(wide)                             # the map itself; ``wide`` also the tiles past its edges
+    grid.left, grid.top, grid.width, grid.height = 0, 0, width, height
+    grid.blocks = [row[1:-1] for row in wide.blocks[1:-1]]
     terrain = GridTerrain(grid, width, height, read_bodies(bridge, profile)[0],
                           sign_events(bridge, profile.symbol("gMapHeader")))
     terrain.biking = grid.biking        # the player's walks follow the slopes (WP7.63); a map's parts do not
     terrain.waterfalls = waterfall_behaviors(profile)
     terrain.cracks = True
+    terrain.wide = wide
     return terrain
 
 
@@ -874,6 +894,13 @@ def target_kind(terrain: Terrain, target: tuple[int, int], elevation: int) -> st
     return "beside"          # a spinning arrow too: a step onto it slides on (WP7.60), so it is walked up to
 
 
+def solid(terrain: Terrain, target: tuple[int, int], elevation: int) -> bool:
+    """``target`` is ground nobody can stand on, at its own level too (a wall, a rock face, furniture), with no one on
+    it: a walk to it ends beside it (item 119)."""
+    return terrain.inside(*target) and not terrain.body_at(*target) \
+        and terrain.tile(*target, _target_level(terrain, target, elevation))[0] == BLOCKED
+
+
 def _target_level(terrain: Terrain, target: tuple[int, int], elevation: int) -> int:
     """The level ``target`` is judged on: its own, or on a tile of every level (0, 15) the player's, unless it is a
     warp only on another one (the warp event's): then that (WP7.78, item 72: Ruin Valley's cave door (24,24) is an
@@ -1040,8 +1067,13 @@ def with_surf(terrain: Terrain) -> "GridTerrain | None":
     g.fast_water_closed = True              # the game's blocks: no Surf facing fast water (WP7.74)
     t = GridTerrain(g, terrain.width, terrain.height, terrain.bodies, getattr(terrain, "bgs", None))
     t.soft, t.seen = terrain.soft, terrain.seen
+    t.biking = terrain.biking               # Cycling Road's slopes stay slopes (WP7.82: they had read as plain ground)
     t.waterfalls = getattr(terrain, "waterfalls", frozenset())
     t.cracks = terrain.cracks
+    if getattr(terrain, "wide", None) is not None:
+        # Over an edge the player goes as they arrive there (WP7.84): on water by the plan's level, with no new Surf
+        t.wide = copy.copy(terrain.wide)
+        t.wide.surfing = True
     return t
 
 
@@ -1272,6 +1304,11 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
     terrain.bodies = () if way_out else tuple(b for b in bodies if b.current == target)
     try:
         if _search(terrain, start, elevation, target, None, None) is not None:
+            terrain.bodies = bodies
+            if _search(terrain, start, elevation, target, None, None) is not None:
+                # WP7.92 (item 156): the walk is there with everyone standing where they stand (to the shore beside
+                # a water edge a go_to wants to stand on), so nobody is in its way: every one had been named
+                return None
             # Every one whose absence alone opens the way (WP7.66: on Route 25 the item ball (26,2) is
             # reached past the beaten camper at (28,4) or past the small tree at (30,3); only the camper
             # was named, on 46 walks over 85 turns of the Luna game). Fixed ones (a tree, a rock) first.
@@ -1764,6 +1801,23 @@ class Distances:
         if target not in self._ways:
             self._ways[target] = self._way(target)
         return self._ways[target]
+
+    def edge_way(self, tiles, side: str) -> Way | None:
+        """The walk to a map edge: of its ``tiles`` the player can stand on, the nearest one from which the step over
+        ``side`` is possible the way they arrive there (``Terrain.crosses``), else the nearest (WP7.84: the shortest
+        walk to Route 21 ended on Cinnabar Island's (14,0), with water past it, beside two tiles with land)."""
+        best = rank = None
+        for t in tiles:
+            way = self.way(t)
+            if way is None or way.press is not None or way.stand != t:
+                continue
+            levels = [steps for steps, e in self.tiles.get(t, ()) if self.terrain.crosses(t, side, e)]
+            if t in self.climbs:
+                levels = [way.steps]               # a slope ridden over the top of the map (WP7.63)
+            mine = (not levels, min(levels, default=way.steps))
+            if best is None or mine < rank:
+                best, rank = Way(mine[1], t), mine
+        return best
 
     def _way(self, target: tuple[int, int]) -> Way | None:
         terrain, at = self.terrain, self.tiles

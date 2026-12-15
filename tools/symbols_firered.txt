@@ -236,6 +236,7 @@ gSpecialVar_Result              # event_data.c: VAR_RESULT (0x800D), u16
 VMap                            # fieldmap.c: s32 Xsize, s32 Ysize, u16 *map (the live map grid)
 gSpeciesInfo                    # struct SpeciesInfo[412], 28 bytes each in the ROM
 gBattleMoves                    # struct BattleMove[355], 12 bytes each in the ROM
+gMoveDescriptionPointers        # const u8 *const [MOVES_COUNT - 1]: a move's effect text, index move - 1 (WP7.91)
 gBattlerPartyIndexes            # u16[4]
 gBattlerPositions               # u8[4]
 gAbsentBattlerFlags             # u8
@@ -255,6 +256,7 @@ sCursorOptions                  # party_menu.c (data/party_menu.h): {const u8 *t
 # Summary screen: the move to forget when learning a fifth move
 Task_InputHandler_SelectOrForgetMove
 sMoveSelectionCursorPos         # pokemon_summary_screen.c: u8, 0..3 known moves, 4 the new move
+sMoveSwapCursorPos              # pokemon_summary_screen.c: u8, the move picked up to change places (isSwappingMoves)
 # Bag
 sBagMenuDisplay                 # item_menu.c: struct BagMenuAlloc *; itemOriginalLocation u8 at +4
 sPocketNames                    # item_menu.c: const u8 *const[3]: ITEMS, KEY ITEMS, POKé BALLS
@@ -326,6 +328,12 @@ Task_DexScreen_CharacteristicOrder  # state 6 takes keys
 Task_DexScreen_CategorySubmenu  # a habitat page; state 5 takes keys
 Task_DexScreen_ShowMonPage      # a species' page; states 5 and 9 take keys
 CB2_ClosePokedex                # pokedex_screen.c: leaving the Pokédex
+# The Pokédex's pages in full (harness/gen3/pokedex.py, WP7.84)
+gPokedexEntries                 # pokedex.c: struct PokedexEntry[387] by National Dex number (category, height, weight, description)
+gDexCategories                  # pokedex_screen.c: {struct PokedexCategoryPage *page; u8 count}[9], the habitats
+sDexCategoryNamePtrs            # pokedex_screen.c: const u8 *[9], the habitats' names
+Task_ShowAreaMarkers            # pokedex_area_markers.c: runs while an AREA page is up; data: struct SubspriteTable
+sAreaMarkers                    # pokedex_area_markers.c: s8[80][4] by DEX_AREA_*: marker kind, x, y
 CB2_LoadNamingScreen            # naming_screen.c: builds the naming screen
 ChangePokemonNickname_CB        # field_specials.c: after the starter's naming screen
 
@@ -524,6 +532,7 @@ BattleScript_MoveUsedUnfroze
 # --- WP7.54: what decides a stop (harness/gen3/stopwatch.py) ---
 gSpecials                       # data/specials.inc: the special functions the script command special calls by index
 GetQuestLogState                # src/quest_log.c: the special goto_if_questlog calls (a quest log replay, never the player at a stop)
+IsPlayerLeftOfVermilionSailor   # src/seagallop.c: a special, TRUE at x < 24 of Vermilion City: the sailor then walks the player back up the pier (WP7.83)
 
 # --- WP2.23: who ended a battle with outcome 5, B_OUTCOME_PLAYER_TELEPORTED (harness/gen3/reader.py) ---
 gCurrentMove                    # u16: the move being executed (battle_main.c); kept until the next battle starts
@@ -633,3 +642,17 @@ sEggHatchData
 EventScript_BrailleCursorWaitButton
 FourIsland_LoreleisHouse_EventScript_Doll
 SaffronCity_CopycatsHouse_2F_EventScript_Doll
+Task_ItemfinderResponseSoundsAndAnims   # itemfinder.c: task func: the Itemfinder's dings and arrow; data[5] tDingNum (WP7.82)
+Task_ItemfinderUnderfootSoundsAndAnims  # itemfinder.c: the same with an item underfoot: dings and stars (WP7.82)
+SpriteCallback_Arrow                    # itemfinder.c: the arrow's sprite; data[1], data[2] its way (WP7.82)
+CB2_Credits                             # credits.c: the end credits' main callback (WP7.88)
+sCreditsMgr                             # credits.c: pointer to struct CreditsResources; mainseqno at +0 (WP7.88)
+CB2_DoHallOfFameScreen                  # hall_of_fame.c: the Hall of Fame after the Champion (WP7.88)
+CB2_DoHallOfFameScreenDontSaveData      # hall_of_fame.c: the same without saving (WP7.88)
+CB2_HofIdle                             # hall_of_fame.c: the Hall of Fame's callback while its tasks run (WP7.88)
+Task_Hof_ExitOnKeyPressed               # hall_of_fame.c: "LEAGUE CHAMPION!" box, waits for A (WP7.88)
+gActionsByTurnOrder                     # battle_main.c: the turn's actions in order (WP7.88)
+gBattlerByTurnOrder                     # battle_main.c: the battlers in the turn's order (WP7.88)
+gCurrentTurnActionNumber                # battle_main.c: the index of the action running now (WP7.88)
+Task_Hof_InitMonData                    # hall_of_fame.c: first of the ceremony's tasks in the ROM (WP7.88)
+Task_Hof_HandleExit                     # hall_of_fame.c: last of the ceremony's tasks; the PC viewer's come after (WP7.88)

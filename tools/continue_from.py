@@ -651,16 +651,36 @@ _EVENT = r"- \d+ turns? ago, .*"
 
 
 def _field_scenes(old: str, new: str) -> bool:
-    """The list of events without the scenes of Strength and Flash: such a line gone or another event in its place, a
-    line that moved up into the room, or the count of those not shown."""
-    count = r"\(\d+ other events? (?:is|are) not shown\.\)"
-    if re.fullmatch(count, old) and (not new or re.fullmatch(count, new)):
-        return True
-    was, now = old.splitlines(), new.splitlines()
-    scene = re.compile(_EVENT + r': a scene played\..*(?:use STRENGTH\?|used (?:STRENGTH|FLASH)!).*')
-    gone = [x for x in was if x not in now and not re.fullmatch(count, x)]
-    come = [x for x in now if x not in was and not re.fullmatch(count, x)]
-    return bool(gone or come) and all(scene.fullmatch(x) for x in gone) and all(re.fullmatch(_EVENT, x) for x in come)
+    """The list of events without the scenes of Strength and Flash: such a line gone, others moved up into the room, the
+    count of those not shown, and the quotes, whose room is shared out anew. No other event may leave the list: that is
+    unexplained. The comparison cuts between sentences, so a piece may be a heading or a quote alone."""
+    count = re.compile(r"\(\d+ other events? (?:is|are) not shown\.\)")
+    event = re.compile(r"(- \d+ turns? ago, .*?)(?: (\".*))?")
+    scene = re.compile(r".*(?:use STRENGTH\?|used (?:STRENGTH|FLASH)!|STRENGTH made it possible).*")
+
+    def read(text: str) -> tuple[dict[str, str], list[str]]:
+        heads, words = {}, []
+        for line in text.splitlines():
+            m = event.fullmatch(line)
+            if m:
+                heads[m[1]] = m[2] or ""
+            elif not count.fullmatch(line):
+                words.append(line)
+        return heads, words
+    (was, said), (now, says) = read(old), read(new)
+    if any(not (h.endswith(": a scene played.") and (not q or scene.fullmatch(q))) for h, q in was.items() if h not in now):
+        return False
+    quote = lambda x: x.endswith('"')  # noqa: E731
+    return old != new and all(scene.fullmatch(x) or x.startswith('"') and quote(x) for x in said) and all(map(quote, says))
+
+
+def _exit_words(old: str, new: str) -> bool:
+    """One line in which two or three of these changed at once: "walk_to goes through" (WP7.79), "leaving that way has put
+    moved boulders back" (WP7.77), Route 23 without the name of a part (WP7.64)."""
+    def plain(text: str) -> str:
+        text = re.sub(r" \(walk_to goes through\)|; walk_to goes through|; leaving that way has [^;]*\(last [^()]*\)", "", text)
+        return re.sub(r"Route 23 \([a-z-]+ part\)", "Route 23", text)
+    return old != new and plain(old) == plain(new)
 
 
 def _checked_kinds(old: str, new: str) -> bool:
@@ -672,7 +692,160 @@ def _checked_kinds(old: str, new: str) -> bool:
         and sum(map(int, now)) < sum(map(int, was))
 
 
+_SEA_PLACES = r"Route (?:6|14|15|16|17|18)|Vermilion City|Treasure Beach"
+_RIDE = r"(?:\d+ steps from here(?: to \(\d+,\d+\))?|no way found from here)"
+
+
+def _sea(text: str) -> str:
+    """``text`` without the names of the parts of the places where WP7.82 took away a part nothing leads to."""
+    text = re.sub(rf"({_SEA_PLACES}) \((?:[a-z-]+ part|part around \(\d+,\d+\))\)", r"\1", text)
+    text = re.sub(rf" ?(?:{_SEA_PLACES}) has (?:another part|other parts), [^.]*\.", "", text)
+    return re.sub(r", in the [a-z-]+ part(?=:)", "", text)
+
+
+def _sea_parts(old: str, new: str) -> bool:
+    """The same text but for those names; or the sentence on the parts of such a place is gone or counts one fewer."""
+    if re.match(r"This place is \d+ parts with no walk between them", old):
+        return not new or new.startswith(("This place is ", "Not seen yet"))
+    return old != new and _sea(old) == _sea(new) and (_sea(old) != old or _sea(new) != new)
+
+
+def _sea_list(old: str, new: str) -> bool:
+    """The "Other places you have been" line (or one sentence of it) with a part nothing leads to left out, and the later
+    places moved up into the room."""
+    part = r"(?:[a-z-]+ part|part around \(\d+,\d+\))"
+    if not new:
+        return re.fullmatch(rf"(?:{_SEA_PLACES}) \({part}: none; not reached by any way you have used\);", old) is not None
+
+    def names(text: str) -> list[str]:
+        return [n.strip() for n in re.findall(rf"[A-Z][^();,:]*(?:\({part})?", text)]
+    gone = [n for n in names(old) if n not in names(new)]
+    return old.startswith(("Other places you have been", "and ")) and ("more: " in old or "not used yet" in old) \
+        and any(re.match(_SEA_PLACES, n) for n in gone) and all(re.match(_SEA_PLACES, n) for n in gone[:-2])
+
+
+def _sea_edges(old: str, new: str) -> bool:
+    """The lines of a place's exits without the edges only such ground holds, without the parts' names, and with as many
+    later ones moved up into the room."""
+    plain = [[re.sub(r" \(walk_to goes through\)", "", _sea(x)) for x in text.splitlines()] for text in (old, new)]
+    more = re.compile(r"- and \d+ more further away")
+    gone = [x for x in plain[0] if x not in plain[1] and not more.fullmatch(x)]
+    come = [x for x in plain[1] if x not in plain[0] and not more.fullmatch(x)]
+    return bool(gone) and len(come) <= len(gone) and all(
+        re.fullmatch(r"- \w+ edge at [^:]*: not used yet; no way found from here", x) for x in gone)
+
+
+def _ride_steps(old: str, new: str) -> bool:
+    """The same line but for how far something on the slope is, counted in presses of a ride, or that no ride stops there."""
+    def plain(text: str) -> str:
+        return re.sub(r"[ .;]+(?=[).]|$)", "", re.sub(rf";? ?{_RIDE};?", "", _sea(text)))
+    return old != new and plain(old) == plain(new) and re.search(_RIDE, new) is not None
+
+
+_SIDE_LIST = r"(?:the )?(?:north|south|west|east)(?:(?:, | and )(?:north|south|west|east))*"
+
+
+def _less_left(old: str, new: str) -> bool:
+    """The "Elsewhere" list of the untried text without what WP7.83 says no more: a place whose only thing left was a side
+    nobody can stop in view of, or that lies past a stop that turns everybody back (the S.S. Anne); fewer sides, or the
+    biker on Cycling Road's slope, of a place that stays. Later places move up and the count of the others is lower."""
+    head = r"^Elsewhere, (?:nearest first|no way there known yet \(latest visited first\)): "        # or a piece of the list
+
+    def read(text: str) -> tuple[list[tuple[str, str]], int]:
+        more = re.search(r"(?:; |^)and (\d+) more places?\.$", text)
+        body = re.sub(head, "", text[:more.start()] if more else text.rstrip(".;"))
+        found = [x.removeprefix("in ").partition(": ") for x in re.split(r"; (?=in )", body)]
+        return [(re.sub(r" \((?:through \d+ exits?|no way there known yet|not reached by any way you have used)\)", "", a), b)
+                for a, _, b in found if a], int(more[1]) if more else 0
+
+    def plain(place: str, left: str) -> str:
+        left = re.sub(rf"(?:^|, ){_SIDE_LIST} not seen$", "", left)
+        return re.sub(r"^1 person not talked to(?:, |$)", "", left) if place.startswith("Route 17") else left
+    side = re.compile(r"^How far this place goes to [^.]* not been seen\. ")
+    here = [(m[0].strip() if (m := side.match(x)) else "") for x in (old, new)]
+    old, new = side.sub("", old), side.sub("", new)
+    if here[0] != here[1] and not _fewer_sides(*here):
+        return False
+    if not all(re.match(rf"(?:{head}|in [A-Z])", x) for x in (old, new) if x) or not old:
+        return False
+    (was, n), (now, k) = read(old), read(new) if new else ([], 0)
+    after = dict(now)
+    for place, left in was:
+        if place in after:
+            if plain(place, left) != plain(place, after[place]):
+                return False
+        elif plain(place, left) and not place.startswith("S.S. Anne"):
+            return False
+    return was != now and (n > k or not n)
+
+
+def _fewer_sides(old: str, new: str) -> bool:
+    """A sentence on the sides of this place not seen yet that is gone, or names fewer of them."""
+    line = re.compile(rf"(?:Not seen yet: how|How) far this place goes to ({_SIDE_LIST})(?: \([^()]*\)| has not been seen)?\.")
+    was, now = line.fullmatch(old), line.fullmatch(new)
+    sides = lambda m: set(re.findall("north|south|west|east", m[1]))  # noqa: E731
+    return was is not None and (not new or (now is not None and sides(now) < sides(was)))
+
+
 DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
+    ("shut_goal", "goals|side_goals", (r"", r"\s*\(The way to .* was stopped at \(\d+,\d+\).*\)"),
+     "WP7.83 item 103: a goal that names a place past a stop that turns everybody back says what stopped the player"),
+    ("less_left", "nudge|notice", _less_left,
+     "WP7.83 items 103 to 105: places past such a stop, sides no tile one can stop on shows and sides with nothing on "
+     "them are not listed among what is left elsewhere"),
+    ("blank_side", "explored|nudge|notice", _fewer_sides,
+     "WP7.83 item 105: a side of walls only is not listed once all there is in the place was seen"),
+    ("ride_person", "explored", (r".*Route 17 \(none; 1 person not talked to\);.*", r".*Route 17 \(none\);.*"),
+     "WP7.83 item 104: the slope tiles an older version saved as reached are no ground to stand on"),
+    ("act_start", "history|feedback", lambda old, new: old != new and old.replace(", where you started", "") == new,
+     "WP7.83 item 106: \"where you started\" is said of the tile the act began on only"),
+    ("sealed_parts", ".*", _sea_parts,
+     "WP7.82 item 95: ground that nothing leads to is no part of a place, and a place with one part left has no part name"),
+    ("sealed_list", "explored", _sea_list,
+     "WP7.82 item 95, as sealed_parts: such a part is not listed among the other places, and later ones move up"),
+    ("sealed_edges", "explored", _sea_edges, "WP7.82 item 95: a map edge only such ground holds is no way out"),
+    ("sealed_tile", "history|feedback",
+     (r"\(\d+,\d+\) is in the [a-z-]+ part of this place: no way you have used reaches the [a-z-]+ part\.", r""),
+     "WP7.82 item 95, as sealed_parts"),
+    ("sealed_count", "nudge|notice", lambda old, new: (not new and re.fullmatch(
+        r"\d+ exits? not tried yet here cannot be reached from where you are\.", old) is not None)
+     or (re.fullmatch(r"and \d+ more places?\.", old) is not None and re.sub(r"\d+", "", old) == re.sub(r"\d+", "", new)),
+     "WP7.82 item 95: such edges and parts are not counted among what is left to try; nor what WP7.83 leaves out "
+     "(less_left)"),
+    ("sealed_walk_line", "explored", (r"You can walk by yourself with \{\"go_to\".* to any tile of this place a walk reaches\.",
+                                      r"You can walk by yourself to any place named here with .*"),
+     "WP7.82 item 95: with no ground left that no walk reaches, the line is the plain one"),
+    ("ride_steps", "explored|place_notes|goals|side_goals", _ride_steps,
+     "WP7.82 item 94: with Surf usable too, the steps on Cycling Road's slope count the presses of a ride (WP7.63)"),
+    ("no_surf_there", "history|feedback", (r".*(?:face it and press A to Surf|went between them some other way).*",
+                                           r"(?!.*(?:press A to Surf|some other way)).*"),
+     "WP7.82 items 94 and 95: Surf is not offered on Cycling Road's water, nor Fly to ground only seen from elsewhere"),
+    ("no_surf_said", "history|feedback", (r"", r"Surf cannot be started on this water\."),
+     "WP7.82 item 94: the water of Cycling Road is told as it is"),
+    ("ride_target", "explored", (r"The \w+ side of this place has not been seen: .*", r"Nothing left here\. In .*"),
+     "WP7.82 item 94, as ride_steps: a side no ride stops in view of is not named on Cycling Road"),
+    ("sea_target", "explored", (r"(?:Nothing left here\. )?In (?:Route 1[78]|Vermilion City).*: the \w+ side has not "
+                                r"been seen\.", r"(?:Nothing left here\. )?In .*"),
+     "WP7.82 items 94 and 95, WP7.83 item 104: a side only ground nothing leads to would show is not named from elsewhere"),
+    ("same_sign_again", "history|feedback", (r".*and the text is still going\..*", r".*the same text is open again: .*"),
+     "WP7.82 item 96: a sign the slope rolls the bicycle into again is paged once"),
+    ("slope_sign", "explored|history|feedback|map", (r".*(?:Press A while facing it to read it|A reads it).*",
+                                                     r".*so A does not reach it from this side.*"),
+     "WP7.82 item 97: the slope turns the bicycle down before A reaches a sign beside it"),
+    ("two_battles", "history|feedback", (r".*left the battle and .* came out.*", r".*another battle started.*"),
+     "WP7.82 item 99: a wild battle met while rolling on from another is a battle of its own"),
+    ("itemfinder", "history|feedback", (r"", r"The Itemfinder dinged \d+ times.*"),
+     "WP7.82 item 98: the Itemfinder's dings and its arrow are told"),
+    ("looked_at", "history|feedback", (r".*[Aa] dialog opened.*",
+                                       r".*[Aa] dialog opened from looking at the tile \(\d+,\d+\), where no person stands.*"),
+     "WP7.82: a dialog opened by looking at a tile says so"),
+    ("past_mat", "history|feedback", (r".*no tile next to it can be reached from here.*",
+                                      r".*it is past the (?:exit mat|stairs) you stand on: press \w+ to go out.*"),
+     "WP7.82: the tile past the mat underfoot is the way out"),
+    ("journey_repeats", "nudge|notice", (r".*go to .*\(?\d+ times\)?.*", r".*"),
+     "WP7.82: the legs of one go_to journey are no repeats"),
+    ("led_here", "history|feedback", (r"", r"In [^.]*, \(\d+,\d+\) is .* that leads here\."),
+     "WP7.82 item 91: a refused walk_to to the coordinates of the way just come through names it"),
     ("boulders_now", "knowledge", (r"", _BOULDERS_NOW),
      "WP7.80 item 77: entries that give a boulder of this place a tile are followed by where the boulders were last seen"),
     ("field_scenes", "events", _field_scenes,
@@ -715,6 +888,7 @@ DIFFERENCES: tuple[tuple[str, str, Any, str], ...] = (
      "WP7.77: a map with a boulder says whether Strength is in use"),
     ("place_notes_what", "place_notes", (r"(?:\s*\((?:Here in|In) .*\))?", r"\s*\((?:Here in|In) .*\)"),
      "WP8.59: a place note that names coordinates gets the line of what is there now, as goals do"),
+    ("exit_words", "explored", _exit_words, "WP7.79 item 76, WP7.77 and WP7.64 in one line about an exit"),
     ("leaving_undoes", "explored",
      lambda old, new: old != new and re.sub(r"; leaving that way has [^;]*\(last [^()]*\)", "", new) == old,
      "WP7.77: an exit says that leaving by it put moved boulders back"),

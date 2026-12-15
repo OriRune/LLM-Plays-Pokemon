@@ -194,7 +194,7 @@ def test_rom_leaving_for_route_23_is_told_in_plain_words(adapter, tmp_path):
     adapter.resume(saved, keep_memory=True)
     adapter.observe()
     r = _act(adapter, [{"walk_to": [5, 28]}])
-    assert r.feedback.endswith("While you were away, the boulder you had moved went back to where it started, and "
+    assert r.feedback.endswith("While you were away, the boulder you had moved here went back to where it started, and "
                                "(12,14..15), open when you left, are blocked now."), r.feedback
     text = adapter.observe().explored_reach_text
     assert _line(text, "- exit mat (11,20)").endswith(
@@ -214,7 +214,7 @@ def test_rom_a_boulder_in_the_way_says_which_push_moves_it(adapter, tmp_path):
     assert "Strength: in use on this map" in o.facts_text
     r = _act(adapter, [{"walk_to": [19, 17]}])
     assert r.feedback.startswith("No way to (19,17) was found from here: a boulder at (12,17) is in the way; Strength is "
-                                 "in use: standing at (11,17), RIGHT pushes it."), r.feedback
+                                 "in use: standing at (11,17), which a walk_to reaches from here, RIGHT pushes it."), r.feedback
     r = _act(adapter, [{"walk_to": [11, 17]}, {"button": "RIGHT", "count": 1}])
     assert "ushed the boulder from (12,17) to (13,17)" in r.feedback, r.feedback
 

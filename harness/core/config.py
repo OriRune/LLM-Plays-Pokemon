@@ -146,9 +146,10 @@ while it is open, on every turn the player is free to walk (after a battle, text
 the prompt shows right before the goals "You are on the way to X (go_to sent on turn N, K exits left; next
 through Y). Send {"go_to": "X"} to go on, or send something else to change plan."; and while an exit toward it
 was crossed within ``[stuck] journey_quiet_turns`` model turns the area notice and the escalation are held
-(the level 1 nudge still fires). It ends on arrival, a failed go_to, a go_to elsewhere, or ``[prompt]
-journey_turns`` model turns with no crossing toward it. Computed and logged as ``extra["journey"]`` in every
-run; the switch decides what is shown and whether the stuck detector is told.
+(the level 1 nudge still fires; held in every run since WP7.89, whatever the switch says). It ends on arrival,
+a failed go_to, a go_to elsewhere, or ``[prompt] journey_turns`` model turns with no crossing toward it. Computed
+and logged as ``extra["journey"]`` in every run; the switch decides what is shown (and, until WP7.89, whether the
+stuck detector was told).
 ``catch_facts``, ``said_vs_pressed``, ``remedy_record`` (WP8.53 to WP8.55; opt-in, in no preset; memory, not
 strong help: each shows only what this player saw, did or was told, at the decision it bears on, and is computed
 and logged whatever the switch says). ``catch_facts`` (needs ``ram_facts`` and ``knowledge_base``): in a wild
@@ -170,6 +171,15 @@ opened before by pushing a boulder, blocked again now: the shortest whole run of
 "Standing now because of what you did" (what it opened that is still open in this place, and where it had gone when
 earlier ones were found undone). From the adapter's optional ``progress_record``; logged as ``extra["progress_record"]``
 in every run.
+``obstacle_record`` (opt-in, in no preset, needs ``ram_facts``; WP7.90, P4; memory, not strong help) adds a section
+"Tried before here" right after the result of the last action, while the player is free to walk on the map of an
+obstacle tried at least three times (a walk_to or go_to that found no way, or a step whose message ended with the game
+putting the player back): after an act that tried it again, on arriving on its map, and on coming to a tile it was tried
+from. It counts the tries and says whether anything the game keeps changed since the last one (the boulders here, the
+ground here, the party's moves, the key items and TMs, the story's flags and vars), naming what did. From the adapter's
+optional ``obstacle_record``; logged as ``extra["obstacle_record"]`` in every run. ``obstacle_contrast`` (opt-in, needs
+``obstacle_record``; its own measured arm) adds to that section, once per visit, the openings of the same region the
+player itself made by pushing a boulder ("What has changed such an answer before, in your own record: ...").
 ``matchup_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP8.52, stage 1 of the battle
 evidence feed; memory, not strong help) adds one line to the facts at the battle's action menu and move list, in a
 single battle the player fights: for each move the active Pokémon may choose now, in menu order, the explicit
@@ -204,6 +214,16 @@ names things itself) is help that acts: a reply item ``{"type": "NAME"}`` makes 
 the game's naming screen and confirm it, driving the keyboard itself, and the rules say in one sentence
 that a name the game asks for is the model's to choose. The naming screen and what was typed are read in
 the text on screen, which a type needs; asked for without ``dialog_text`` it is an error.
+
+``turn_action`` (opt-in, in no preset; WP7.82) is help that acts: a reply item ``{"turn": "DOWN"}`` makes the adapter
+turn the player to face that way without a step, which the normal press cannot do on open ground: something hidden on
+grass whose only open neighbour faces it along the way could never be picked up (Terra, Dec 13, 2026, some 250 turns).
+The rules say it in one sentence; where the player cannot turn in place (on a bicycle) the feedback says so.
+
+``move_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP7.91, the user's decision of Dec
+14, 2026) adds the player's own record with the Pokémon's moves to the facts on the screens where a move is learned
+or forgotten: uses and foes that fainted right after each, when its PP last came back to full, how it was learned
+and whether a TM left the bag (``prompt.move_record_scope`` ``game`` or ``recent``). Memory, not game knowledge.
 
 ``tips`` (opt-in, in no preset; WP5.5, the user's decision of Dec 3, 2026: game knowledge is allowed only as
 its own measured help level, never in the defaults) shows the sentences of ``prompt.tips``, as written, in a
@@ -354,6 +374,10 @@ HELP_SWITCHES: tuple[str, ...] = (
     "person_check",     # WP7.74
     "progress_record",  # WP8.60
     "local_ledger",     # WP7.81
+    "turn_action",      # WP7.82
+    "move_record",      # WP7.91
+    "obstacle_record",    # WP7.90
+    "obstacle_contrast",  # WP7.90
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -380,7 +404,10 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "matchup_record",                                     # WP8.52
      "person_check",                                       # WP7.74
      "progress_record",                                    # WP8.60
-     "local_ledger"}                                       # WP7.81
+     "local_ledger",                                       # WP7.81
+     "turn_action",                                        # WP7.82
+     "move_record",                                        # WP7.91
+     "obstacle_record", "obstacle_contrast"}               # WP7.90
 )
 
 _BASELINE_ON = frozenset(
@@ -780,6 +807,7 @@ class HelpConfig:
     tips: bool | None = None
     character: bool | None = None
     naming: bool | None = None
+    turn_action: bool | None = None
     goal_menu: bool | None = None
     recap: bool | None = None
     game_knowledge: bool | None = None
@@ -797,6 +825,9 @@ class HelpConfig:
     person_check: bool | None = None     # WP7.74
     progress_record: bool | None = None  # WP8.60
     local_ledger: bool | None = None     # WP7.81
+    move_record: bool | None = None      # WP7.91
+    obstacle_record: bool | None = None    # WP7.90
+    obstacle_contrast: bool | None = None  # WP7.90
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -958,6 +989,11 @@ class HelpConfig:
                 "help: help.said_vs_pressed needs help.action_feedback on: the line is shown with the result of "
                 "the last action"
             )
+        if self.move_record and not (self.ram_facts and self.dialog_text):
+            raise ConfigError(
+                "help: help.move_record needs help.ram_facts and help.dialog_text on: the lines are shown in the "
+                "facts, only on the screens where a move is learned or forgotten, which the text on screen names"
+            )
         if self.remedy_record and not self.ram_facts:
             raise ConfigError(
                 "help: help.remedy_record needs help.ram_facts on: the line is shown in the facts, and what healed "
@@ -968,6 +1004,15 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.progress_record needs help.ram_facts on: what the player opened and whether it is still "
                 "open is read from the game's memory"
+            )
+        if self.obstacle_record and not self.ram_facts:
+            raise ConfigError(
+                "help: help.obstacle_record needs help.ram_facts on: the tries and what changed between them are read "
+                "from the game's memory"
+            )
+        if self.obstacle_contrast and not self.obstacle_record:
+            raise ConfigError(
+                "help: help.obstacle_contrast needs help.obstacle_record on: it adds a sentence to that record's section"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(
@@ -1179,6 +1224,12 @@ class PromptConfig:
     claim_test_cooldown: int = 100
     """``help.claim_test``: turns before the same claim is offered again, and turns a claim's line carries
     what its test showed ("Tested on turn N: ...")."""
+    move_record_scope: str = "game"
+    """The move record (``help.move_record``, WP7.91): ``game`` counts every battle since the record began,
+    ``recent`` only the Pokémon's last ``move_record_battles`` trainer battles in which it used a move (the user's
+    worry of Dec 14, 2026: a lifetime count may hold on to outgrown moves; the two are to be measured)."""
+    move_record_battles: int = 4
+    """The move record's ``recent`` scope: how many trainer battles."""
     journey_turns: int = 30
     """``help.journey`` (WP8.47): a journey ends after this many model turns with no exit crossed toward it."""
     claim_expiry_turns: int = 0
@@ -1250,6 +1301,9 @@ class PromptConfig:
         _set(self, "claim_test_turns", _int("prompt.claim_test_turns", self.claim_test_turns, 0))
         _set(self, "claim_test_cooldown", _int("prompt.claim_test_cooldown", self.claim_test_cooldown, 1))
         _set(self, "journey_turns", _int("prompt.journey_turns", self.journey_turns, 1))
+        _set(self, "move_record_battles", _int("prompt.move_record_battles", self.move_record_battles, 1))
+        if self.move_record_scope not in ("game", "recent"):
+            raise ConfigError(f'prompt.move_record_scope: must be "game" or "recent", got {self.move_record_scope!r}')
         _bool("prompt.memory_names", self.memory_names)
         if self.recap_source not in ("harness", "model"):
             raise ConfigError(f'prompt.recap_source: must be "harness" or "model", got {self.recap_source!r}')
@@ -1293,8 +1347,9 @@ class StuckConfig:
     """The window of the escalation rule, in turns; also how many of the latest turns the escalated
     notice describes."""
     journey_quiet_turns: int = 5
-    """``help.journey`` (WP8.47): while a journey is open and an exit toward it was crossed within this many
-    model turns, the area notice and the escalation are held (0: never)."""
+    """While a ``go_to`` journey is open (WP8.47) and an exit toward it was crossed within this many model turns, the
+    area notice and the escalation are held (0: never). Under ``help.journey`` only until WP7.89, in every run since
+    (``harness.core.loop``, "A journey")."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))

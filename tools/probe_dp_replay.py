@@ -471,7 +471,7 @@ def parse_like_loop(text: str, truncated: bool, config):
                            side_goals=h.side_goals, pathfinder=h.pathfinder, place_notes=h.place_notes,
                            rescue=config.prompt.reply_rescue, menu_choice=bool(h.menu_choice),
                            explore=bool(h.explore_action), character=bool(getattr(h, "character", False)),
-                           naming=bool(h.naming), intent=bool(getattr(h, "intent", False)),
+                           naming=bool(h.naming), turn_action=bool(getattr(h, "turn_action", False)), intent=bool(getattr(h, "intent", False)),
                            claim_test=bool(getattr(h, "claim_test", False))), None
     except InvalidReply as exc:
         return None, f"{getattr(exc, 'reason', 'invalid')}: {exc}"

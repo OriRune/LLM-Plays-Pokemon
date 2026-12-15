@@ -141,7 +141,7 @@ from harness.gen3.pathfind import (
 from harness.gen3.reader import NUM_FLAG_BYTES, SB1_FLAGS
 from harness.gen3.tilemap import (
     BOULDER_WORD, ICE, SPIN_STOP, DIRECTIONS, DOOR, MAPGRID_UNDEFINED, PRESS_WARP, STEP_WARP, THIN_ICE, CONNECTION_EAST, CONNECTION_NORTH,
-    CONNECTION_SOUTH, CONNECTION_WEST, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
+    CONNECTION_SOUTH, CONNECTION_WEST, BG_EVENT_SIZE, EVENTS_BG, EVENTS_BG_COUNT, EVENTS_WARP_COUNT, EVENTS_WARPS, FieldGrid, HEADER_EVENTS,
     HEADER_LAYOUT, MAP_OFFSET, WARP_EVENT_SIZE, _attributes, _behaviors, _field_tables, _warps,
 )
 
@@ -211,6 +211,26 @@ class MapParts:
     too small for a part and leading into none. Water Labyrinth's (63..65,0..), where the x 15..17 of Resort Gorgeous's
     south edge lands; Cerulean Cave 1F's ledge with the stairs (1,7) and (2,4). Only ground with a way out of its own:
     what the layout shuts in whole is opened by a script (the corridor of Lance's Room, the rooms of the League)."""
+
+    pieces: dict[tuple[int, int], tuple[int, ...]] = field(default_factory=dict)
+    """WP7.82: each standable tile -> the pieces of ground (tiles joined by a walk each way) it lies in, one per level."""
+    leads_in: dict[int, frozenset[int]] = field(default_factory=dict)
+    """WP7.82: piece -> the other pieces a walk leads into it from (a ledge, a shore landed on)."""
+
+    def walked_from(self, starts) -> set[tuple[int, int]]:
+        """Every tile a walk from one of the tiles ``starts`` comes to (``pieces``, ``leads_in``; WP7.83)."""
+        into: dict[int, set[int]] = {}
+        for c, sources in self.leads_in.items():
+            for s in sources:
+                into.setdefault(s, set()).add(c)
+        seen = {c for t in starts for c in self.pieces.get(tuple(t), ())}
+        todo = list(seen)
+        while todo:
+            for c in into.get(todo.pop(), ()):
+                if c not in seen:
+                    seen.add(c)
+                    todo.append(c)
+        return {t for t, cs in self.pieces.items() if not seen.isdisjoint(cs)}
 
     def nook(self, kind: str | None, tile: tuple[int, int]) -> int | None:
         """The piece of ``nooks`` that ``tile`` lies in (a way out of ``kind``: that it is used from), else None. A wall
@@ -384,7 +404,15 @@ def compute_parts(key: str, terrain: Terrain, fixed: frozenset[tuple[int, int]] 
     iced = [r - reached(o, dry) if slid else frozenset() for o, r in zip(order, reach)]
     words = _words([frozenset(t) for t in tiles])
     parts = tuple(Part(i, frozenset(t), words[i], reach[i], iced[i]) for i, t in enumerate(tiles))
-    return MapParts(key, w, h, parts, tile_part, pockets=pockets, nooks=nooks)
+    pieces: dict[tuple[int, int], tuple[int, ...]] = {}
+    leads_in: dict[int, set[int]] = {}
+    for c in range(count):
+        for t in {(x, y) for x, y, _ in members[c]}:
+            pieces[t] = (*pieces.get(t, ()), c)
+        for n in outs[c]:
+            leads_in.setdefault(n, set()).add(c)
+    return MapParts(key, w, h, parts, tile_part, pockets=pockets, nooks=nooks, pieces=pieces,
+                    leads_in={n: frozenset(cs) for n, cs in leads_in.items()})
 
 
 def _components(graph: dict) -> dict:
@@ -657,6 +685,22 @@ def rom_counters(bridge, profile, key: str) -> frozenset[tuple[int, int]] | None
     return _COUNTERS[ck]
 
 
+_SLOPES: dict[tuple[str, str], frozenset[tuple[int, int]]] = {}
+
+
+def rom_slopes(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
+    """The Cycling Road slope tiles of map ``key`` (``MB_CYCLING_ROAD_PULL_DOWN``, WP7.63) below its top row, from the
+    ROM, cached for the process: the bicycle rolls off them when the pad is let go, so no walk ends there. From the top
+    row the bicycle goes on over the map's edge (``pathfind``, "Cycling Road slopes")."""
+    ck = (profile.game_code, key)
+    if ck not in _SLOPES:
+        ground = _ground(bridge, profile, key)
+        _SLOPES[ck] = frozenset() if ground is None else frozenset(
+            (x, y) for y in range(1, ground[0].grid.height) for x in range(ground[0].grid.width)
+            if ground[0].grid.behavior(x, y) in ground[0].grid.mb.pull_down)
+    return _SLOPES[ck]
+
+
 def rom_parts(bridge, profile, key: str, blocking: frozenset[tuple[int, int]] = frozenset(),
               live: tuple[tuple[int, ...], ...] | None = None, surf: bool = False,
               held: bool = False) -> MapParts | None:
@@ -738,6 +782,25 @@ def rom_templates(bridge, header: int) -> tuple[Template, ...]:
     if not count:
         return ()
     return parse_templates(bridge.read_range(bridge.read32(events + EVENTS_OBJECTS), count * TEMPLATE_SIZE), count)
+
+
+_THINGS: dict[tuple[str, str], frozenset[tuple[int, int]]] = {}
+
+
+def rom_things(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
+    """The tiles of map ``key`` the ROM puts anything on: its object templates (whatever their flags), its signs and
+    other bg events and its warps (WP7.83, ``Explorer.blank_sides``), cached for the process."""
+    ck = (profile.game_code, key)
+    if ck not in _THINGS:
+        header = header_of(bridge, profile, key)
+        events = bridge.read32(header + HEADER_EVENTS)
+        tiles = {(t.x, t.y) for t in rom_templates(bridge, header)} | {tile for tile, _ in _map_warps(bridge, profile, key)}
+        count = bridge.read8(events + EVENTS_BG_COUNT)
+        if count:
+            data = bridge.read_range(bridge.read32(events + EVENTS_BG), count * BG_EVENT_SIZE)
+            tiles |= {struct.unpack_from("<HH", data, i * BG_EVENT_SIZE) for i in range(count)}
+        _THINGS[ck] = frozenset(tiles)
+    return _THINGS[ck]
 
 
 def blocking(templates, flags: bytes, temp_clear: bool) -> frozenset[tuple[int, int]]:
@@ -949,6 +1012,16 @@ class ObjectState:
             self._rom[key] = rom_templates(self.bridge, header_of(self.bridge, self.profile, key))
         return {t.local_id: (now[t.local_id], (t.x, t.y)) for t in self._rom[key] if t.local_id in now}
 
+    def loaded(self, local_id: int) -> bool:
+        """Object ``local_id`` of the current map is loaded now (item 129): the game drops one that is out of view."""
+        from harness.gen3.tilemap import OBJ_FLAGS0, OBJ_LOCAL_ID, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJECT_EVENT_SIZE
+        from harness.gen3.tilemap import OBJECT_EVENTS_COUNT
+        group, num = (int(n) & 0xFF for n in self._snapshot()[0].split("."))
+        objects = self.bridge.read_range(self.profile.symbol("gObjectEvents"), OBJECT_EVENT_SIZE * OBJECT_EVENTS_COUNT)
+        return any(objects[o + OBJ_FLAGS0] & 1 and objects[o + OBJ_LOCAL_ID] == local_id
+                   and (objects[o + OBJ_MAP_GROUP], objects[o + OBJ_MAP_NUM]) == (group, num)
+                   for o in range(0, len(objects), OBJECT_EVENT_SIZE))
+
     def home_of(self, key: str, local_id: int) -> tuple[int, int] | None:
         """The tile the ROM's template starts object ``local_id`` of map ``key`` on (WP8.60)."""
         if key not in self._rom:
@@ -1065,6 +1138,58 @@ def dynamic_warps(bridge, profile, key: str) -> frozenset[tuple[int, int]]:
     return frozenset(tuple(tile) for tile, dest in _map_warps(bridge, profile, key) if dest is None)
 
 
+MAX_SEALED = 40
+"""Ground more pieces than this lead into is never taken for sealed (``_sealed``)."""
+
+
+def _sealed(source, key: str) -> frozenset[tuple[int, int]]:
+    """The tiles of map ``key`` that no way leads to (``PartsBook.sealed``), from ``source`` (a map's ``MapParts`` with
+    Surf and no objects). From each piece of ground (``MapParts.pieces``) the ways into it are followed back: the walks
+    that lead into it (``leads_in``) and the tiles across the map edges around it. It is sealed when they end after at most
+    ``MAX_SEALED`` pieces with no warp event on or beside any of them (a warp's arrival is a warp event of its own, so
+    none leads in). Conservative: one door beside any of them is enough for "not sealed"."""
+    pieces: dict[str, dict[int, list[tuple[int, int]]]] = {}
+
+    def tiles_of(k: str, c: int) -> list[tuple[int, int]]:
+        if k not in pieces:
+            found: dict[int, list[tuple[int, int]]] = {}
+            for t, cs in source(k).pieces.items():
+                for n in cs:
+                    found.setdefault(n, []).append(t)
+            pieces[k] = found
+        return pieces[k].get(c, [])
+
+    home = source(key)
+    if home is None or not home.connections:
+        return frozenset()
+    known: dict[tuple[str, int], bool] = {}
+    for start in sorted({(key, c) for cs in home.pieces.values() for c in cs}):
+        if start in known:
+            continue
+        seen, todo, shut = {start}, [start], True
+        while todo and shut:
+            k, c = todo.pop()
+            mp = source(k)
+            ways = {(k, n) for n in mp.leads_in.get(c, ())}
+            for x, y in tiles_of(k, c):
+                if any(t in mp.warps for t in ((x, y), *((x + dx, y + dy) for dx, dy in _NEIGHBOURS))):
+                    shut = False
+                    break
+                for side, at_rim in (("left", x == 0), ("right", x == mp.width - 1), ("up", y == 0),
+                                     ("down", y == mp.height - 1)):
+                    over = mp.across(side, (x, y), source) if at_rim and side in mp.connections else None
+                    if over is not None:
+                        ways |= {(over[0], n) for n in source(over[0]).pieces.get(tuple(over[1]), ())}
+            shut = shut and not any(known.get(w) is False for w in ways)
+            new = ways - seen
+            seen |= new
+            todo += new
+            shut = shut and len(seen) <= MAX_SEALED
+        known.update(dict.fromkeys(seen, True) if shut else {start: False})
+    open_ = {c for (k, c), shut in known.items() if k == key and not shut}
+    return frozenset(t for t, cs in home.pieces.items() if not open_.intersection(cs))
+
+
 # --- the book the exploration memory and go_to read -------------------------------------------
 
 class PartsBook:
@@ -1082,8 +1207,20 @@ class PartsBook:
                  without: Callable[[str, frozenset], MapParts | None] | None = None,
                  thing: Callable[[str, tuple[int, int]], str | None] | None = None,
                  moved: Callable[[str, frozenset], MapParts | None] | None = None,
-                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None):
+                 warp_to: Callable[[str, tuple[int, int]], str | None] | None = None,
+                 swum: Callable[[str], MapParts | None] | None = None,
+                 slopes: Callable[[str], frozenset] | None = None,
+                 things: Callable[[str], frozenset] | None = None):
         self._source = source
+        self._slopes = slopes
+        """Map key -> its slope tiles (``rom_slopes``, WP7.83), or None (made-up parts)."""
+        self._things = things
+        """Map key -> the tiles something is put on (``rom_things``, WP7.83), or None (made-up parts)."""
+        self._swum = swum
+        """Map key -> its ground with every shore open to Surf and no object closing a tile (WP7.82, ``sealed``), or
+        None (made-up parts)."""
+        self._seals: dict[str, tuple[dict[str, tuple], frozenset[tuple[int, int]]]] = {}
+        """Map key -> (the blocks of each map read for it, ``sealed_tiles``)."""
         self._warp_to = warp_to
         """(map key, warp tile) -> the map that warp leads to (``warp_dest``, WP7.78)."""
         self._moved = moved
@@ -1164,7 +1301,11 @@ class PartsBook:
         book = cls(source, lead, objects, lambda key: same_map_warps(bridge, profile, key),
                    lambda key: dynamic_warps(bridge, profile, key), lambda key: rom_counters(bridge, profile, key),
                    ground=ground, standing=objects.standing, without=without, thing=thing, moved=moved,
-                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile))
+                   warp_to=lambda key, tile: warp_dest(bridge, profile, key, tile),
+                   swum=lambda key: rom_parts(bridge, profile, key, frozenset(), objects.live(key), surf=True,
+                                              held=objects.held(key)),
+                   slopes=lambda key: rom_slopes(bridge, profile, key),
+                   things=lambda key: rom_things(bridge, profile, key))
         return book
 
     @classmethod
@@ -1217,6 +1358,60 @@ class PartsBook:
         mp = self._source(key)
         return mp if mp is not None and mp.many else None
 
+    # -- ground nothing leads to (WP7.82) ---------------------------------------------------------
+
+    def sealed(self, key: str, tile: tuple[int, int]) -> bool:
+        """``tile`` of map ``key`` is ground that no way from anywhere leads to, by walking or by Surf, with every object
+        gone (``_sealed``), or a tile beside only such ground. The sea past the rocks of Vermilion City, Routes 6, 11, 16, 17 and 18,
+        which the screen shows and the parts line had named as places to reach (Terra T24465 to T25150: "Route 17 has
+        another part, the east part, that no way you have used reaches" 25 times, and a goal to explore Vermilion City's
+        "west part"). False for made-up parts."""
+        found = self.sealed_tiles(key)
+        if not found or tuple(tile) in found:
+            return bool(found)
+        ground = self._swum(key).pieces
+        x, y = tile
+        beside = [t for dx, dy in _NEIGHBOURS if (t := (x + dx, y + dy)) in ground]
+        return (x, y) not in ground and bool(beside) and all(t in found for t in beside)
+
+    def sealed_tiles(self, key: str) -> frozenset[tuple[int, int]]:
+        """``_sealed`` of map ``key``, kept while the blocks of the maps it was found from stay the same."""
+        if self._swum is None:
+            return frozenset()
+
+        def state(k: str) -> tuple:
+            return (self.objects.live(k), self.objects.held(k)) if self.objects is not None else ()
+        kept = self._seals.get(key)
+        if kept is not None and all(state(k) == was for k, was in kept[0].items()):
+            return kept[1]
+        read: dict[str, tuple] = {}
+
+        def source(k: str) -> MapParts | None:
+            if k not in read:
+                read[k] = state(k)
+            return self._swum(k)
+        tiles = _sealed(source, key)
+        self._seals[key] = (read, tiles)
+        return tiles
+
+    def no_stop(self, key: str) -> frozenset[tuple[int, int]]:
+        """The tiles of map ``key`` no walk ends on though the ground looks walkable: those nothing leads to
+        (``sealed_tiles``) and the Cycling Road's slope (``rom_slopes``), WP7.83."""
+        return self.sealed_tiles(key) | (self._slopes(key) if self._slopes is not None else frozenset())
+
+    def anything(self, key: str) -> frozenset[tuple[int, int]] | None:
+        """Every tile of map ``key`` that is ground to stand on (also by Surf, with no object closing one) or that the
+        ROM puts something on (``rom_things``); None when that cannot be told (made-up parts), WP7.83."""
+        if self._things is None or self._swum is None:
+            return None
+        mp = self._swum(key)
+        return None if mp is None else frozenset(mp.pieces) | self._things(key)
+
+    def ground_of(self, key: str, part: int) -> frozenset[tuple[int, int]]:
+        """The tiles of ``part`` of map ``key`` (of the parts of the moment) but the sealed ones (WP7.82): the sea beside
+        Route 18's road, from which one could land on it, is counted to that part and nobody ever swims there."""
+        return self.raw(key).parts[part].tiles - self.sealed_tiles(key)
+
     # -- what the objects standing now close (WP7.71) -------------------------------------------
 
     def raw(self, key: str) -> MapParts | None:
@@ -1255,6 +1450,19 @@ class PartsBook:
         if self._lead is None:
             return None
         return self._lead(key, tuple(tile), direction if kind == "edge" else None)
+
+    def past(self, key: str, stops: frozenset[tuple[int, int]], front) -> frozenset[tuple[int, int]]:
+        """The ground of map ``key`` that a walk from the tiles ``front`` comes to only over ``stops`` (a scripted stop
+        that turns everybody back, ``stopwatch.turns_back``, WP7.83), with the objects standing now, however small:
+        Vermilion City's pier is 3 tiles, (22..24,34). Empty for made-up parts with no ground of their own."""
+        raw = self.raw(key)
+        if raw is None or self._moved is None or not raw.pieces:
+            return frozenset()
+        things = frozenset(self._standing(key)) if self._standing is not None else frozenset()
+        cut = self._moved(key, things | frozenset(stops))
+        if cut is None:
+            return frozenset()
+        return frozenset(raw.walked_from(front) - cut.walked_from(front) - frozenset(stops))
 
     def use_tile(self, key: str, tile: tuple[int, int], kind: str | None = None) -> tuple[int, int] | None:
         """The ground tile a way out at ``tile`` is used from (the tile below a door; the tile, or a neighbour that is
@@ -1394,11 +1602,12 @@ class PartsBook:
 
     def known(self, memory, key: str) -> list[int]:
         """The parts of map ``key`` with a tile the memory has seen (``MapMemory``), in order; [] when the
-        map is one place."""
+        map is one place. A part nothing leads to (``sealed``, WP7.82) is none unless the player stood in it."""
         mp = self.of(key)
         if mp is None or memory is None:
             return []
-        return [p.index for p in mp.parts if not p.tiles.isdisjoint(memory.seen)]
+        return [p.index for p in mp.parts if not p.tiles.isdisjoint(memory.seen)
+                and not (p.tiles <= self.sealed_tiles(key) and p.tiles.isdisjoint(memory.stood))]
 
     def shown(self, memory, key: str) -> MapParts | None:
         """The map's parts when two or more of them are known (the texts speak of parts), else None."""
@@ -1472,9 +1681,38 @@ def unit_hops(ex, here: str, o, part: int | None) -> int | None:
     return found.get(part)
 
 
-def far_words(n: int | None) -> str:
-    """How a part of a place is reached: ``through 2 exits``, ``a walk from here leads into it``, ``not
-    reached by any way you have used``."""
+def past_reached(ex, here: str, key: str, i: int) -> bool:
+    """The ways used lead, from where the player stands (map ``here``), to the ground past row ``i`` of
+    ``Explorer.shut_ground[key]`` by another side (WP7.83)."""
+    from harness.gen3.places import PAST
+    return PAST - i in _guide(ex).reached_parts(here).get(key, {})
+
+
+def shut_off(ex, here: str, o, part: int | None) -> bool:
+    """No way used leads from where the player stands to ``part`` of ``o`` (any part when None) except past a stop that
+    turns everybody back now (``Explorer.shut_ground``, WP7.83): the S.S. Anne once it has sailed."""
+    return bool(ex.shut_ground) and unit_hops(ex, here, o, part) is None \
+        and bool(_guide(ex).past_shut_to(here, {(o.key, part)} if part is not None else _guide(ex).nodes_of(o.key)))
+
+
+BEEN_THERE = "you have been there, but no way you have used reaches it from here now"
+"""Of a part of a place the player stood in that the ways used do not lead to as things are now (item 121). Holds the
+words ``prompt._UNREACHED`` looks for."""
+
+
+def stood_in(ex, key: str, part: int) -> bool:
+    """The player has stood in ``part`` of map ``key`` (item 121)."""
+    book, m = getattr(ex, "parts", None), ex.maps.get(key)
+    mp = book.of(key) if book is not None and m is not None else None
+    return mp is not None and 0 <= part < len(mp.parts) and not mp.parts[part].tiles.isdisjoint(getattr(m, "stood", ()))
+
+
+def far_words(n: int | None, been: bool = False) -> str:
+    """How a part of a place is reached: ``through 2 exits``, ``a walk from here leads into it``, ``not reached by any
+    way you have used``, or ``BEEN_THERE`` for one the player stood in (item 134: "Elsewhere" said "not reached" of
+    Icefall Cave - B1F's south-east part, T30236, beside "though you have been there" in the same game)."""
+    if n is None and been:
+        return BEEN_THERE
     if n is None:
         return "not reached by any way you have used"
     if n == 0:
@@ -1625,6 +1863,10 @@ def changed_words(ex, key: str, mp: MapParts, here: int | None, p: int) -> str |
     when the player stood in part ``p`` and an earlier reading's ground joined it to part ``here``
     (``Explorer.walked_joined``), else None."""
     if here is None or not hasattr(ex, "walked_joined"):
+        return None
+    if any(q.iced for q in mp.parts):
+        # readings from before WP7.78 took sliding ice for ground to walk over: Icefall Cave B1F never changed, and
+        # "until 12606 turns ago a walk joined it to this part" was false (item 148, Terra T31700 to T31704)
         return None
     act = ex.walked_joined(key, mp.parts[here].tiles, mp.parts[p].tiles)
     if act is None:

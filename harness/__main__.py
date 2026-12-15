@@ -204,7 +204,7 @@ def _parser() -> argparse.ArgumentParser:
 
     operator = sub.add_parser("operator", help="send a command to a running trial (pause, resume, step, press, hint, goals, ...)")
     operator.add_argument("trial_dir", type=Path, help="the running trial's folder, or its run folder (the newest trial)")
-    operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "goals", "side_goals", "set_aside", "pinned", "command",
+    operator.add_argument("kind", choices=("pause", "resume", "step", "release", "press", "hint", "hint_end", "goals", "side_goals", "set_aside", "pinned", "command",
                                            "load", "save", "quit", "status", "tip", "tip_edit", "tip_on", "tip_off", "tip_remove",
                                            "cards", "inspect_start", "inspect_press", "inspect_end"))
     operator.add_argument("text", nargs="*", help="buttons for press; the text for hint and command; one goal per argument "

@@ -142,9 +142,9 @@ def test_a_newer_request_replaces_one_that_handed_nothing_over_and_an_item_reque
     game.location = "Pallet Town"
 
     def grass():
-        game.say(GRASS[0])
+        game.say(GRASS[-1])                             # still on screen: no more of the scene yet (WP7.86)
         game.vars[2] = 1
-    _act(log, game, GRASS[1:], grass)
+    _act(log, game, GRASS[:-1], grass)
     assert log.asked_text().endswith('Here, come with me!"')       # newer, though the parcel is held
     _act(log, game, (), lambda: game.say(None))
     _idle(log, game, ev.LAPSE_ACTS)

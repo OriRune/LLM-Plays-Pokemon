@@ -163,6 +163,14 @@ such an item is rejected exactly as before (``missing_field``).
     field may go with it (``extra_field``). Whether an offer is open is not the parser's to say: a test sent
     with no offer open is a valid reply (the adapter presses nothing and says so). It counts as one press.
 
+With the turn action on (``parse_reply(..., turn_action=True)``, the ``turn_action`` switch, WP7.82) an action
+may also be ``{"turn": "DOWN"}``: turn to face that way without a step (``Turn``). With the switch off such an item
+is rejected exactly as before (``missing_field``).
+
+20. ``turn``: UP, DOWN, LEFT or RIGHT in any case (anything else is ``bad_type``). Like a walk it may also carry
+    ``button`` (and ``count``), read as the turn followed by the press (rule 15). Any other field is ``extra_field``.
+    Whether the player can turn in place is the adapter's to say. It counts as one press.
+
 With the knowledge base on, a reply (and a reflection) may also carry ``done``: the goals that are
 finished or no longer make sense, as a list of text (at most ``MAX_GOALS + MAX_SIDE_GOALS``). It is
 parsed like ``side_goals``: never a reason to reject the reply; a value that cannot be used is dropped
@@ -205,7 +213,8 @@ Character (``parse_reply(..., character=True)`` and ``parse_reflection(..., char
 is dropped, never an invalid reply, and ``character_problem`` says so. A reflection may carry ``character``:
 the whole new sheet as text (an object of parts or a list of lines is read too, ``memory.sheet_from_value``);
 one that cannot be used is dropped (``character_problem``). With the switch the reply schema makes
-``comment`` required, since the comment is asked for every turn; a reply without one is still valid.
+``comment`` required (from WP8.21, when the comment was asked for every turn); a reply without one is still
+valid. Since WP8.66 the schema lists it right after ``actions``, as the rules do; the parser takes any order.
 
 Standard library only, apart from ``harness.core.interfaces`` and
 ``harness.core.memory``.
@@ -219,7 +228,7 @@ from dataclasses import dataclass
 from typing import Any, Iterable, Mapping
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, Action, Button, Choose, ClaimTest, Explore, GoTo,
-                                     Press, TypeName, WalkTo)
+                                     Press, Turn, TypeName, WalkTo)
 from harness.core.intent import STATUSES, StepInput, parse_step
 from harness.core.memory import MAX_GOALS, MAX_SET_ASIDE, MAX_SIDE_GOALS, clean_line, parse_basis, sheet_from_value
 
@@ -363,6 +372,12 @@ _EXPLORE_ITEM_SCHEMA: dict[str, Any] = {
     "required": ["explore"],
     "additionalProperties": False,
 }
+_TURN_ITEM_SCHEMA: dict[str, Any] = {
+    "type": "object",
+    "properties": {"turn": {"type": "string", "enum": ["UP", "DOWN", "LEFT", "RIGHT"]}},
+    "required": ["turn"],
+    "additionalProperties": False,
+}
 _TEST_ITEM_SCHEMA: dict[str, Any] = {
     "type": "object",
     "properties": {"test": {"type": "integer", "enum": [1]}},
@@ -374,22 +389,24 @@ _TEST_ITEM_SCHEMA: dict[str, Any] = {
 def reply_schema(
     *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False, pathfinder: bool = False,
     place_notes: bool = False, menu_choice: bool = False, explore: bool = False, character: bool = False,
-    naming: bool = False, intent: bool = False, claim_test: bool = False,
+    naming: bool = False, intent: bool = False, claim_test: bool = False, turn_action: bool = False,
 ) -> dict[str, Any]:
     """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
     ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
-    comes first, as it is written first. ``explore`` adds the explore item: the loop passes it only on a
+    comes first, as it is written first; under ``character`` it comes right after ``actions`` (WP8.66). ``explore`` adds the explore item: the loop passes it only on a
     turn the explore action is offered (WP7.33), so the schema never names it otherwise. ``naming`` adds the
     type item (WP7.40). ``intent`` (with ``knowledge``) adds ``step`` after ``next`` (WP8.37). ``claim_test``
-    adds the test item: the loop passes it only while a claim's test is offered (WP8.43)."""
+    adds the test item: the loop passes it only while a claim's test is offered (WP8.43). ``turn_action``
+    adds the turn item (WP7.82)."""
     if not knowledge and not commentary and not pathfinder and not menu_choice and not explore and not naming \
-            and not claim_test:
+            and not claim_test and not turn_action:
         return REPLY_SCHEMA
     properties = dict(REPLY_SCHEMA["properties"])
-    if pathfinder or menu_choice or explore or naming or claim_test:
+    if pathfinder or menu_choice or explore or naming or claim_test or turn_action:
         actions = dict(properties["actions"])
         items = [actions["items"]] + ([_WALK_ITEM_SCHEMA, _GO_ITEM_SCHEMA] if pathfinder else []) \
             + ([_CHOOSE_ITEM_SCHEMA] if menu_choice else []) + ([_TYPE_ITEM_SCHEMA] if naming else []) \
+            + ([_TURN_ITEM_SCHEMA] if turn_action else []) \
             + ([_EXPLORE_ITEM_SCHEMA] if explore else []) + ([_TEST_ITEM_SCHEMA] if claim_test else [])
         actions["items"] = {"anyOf": items}
         properties["actions"] = actions
@@ -404,11 +421,17 @@ def reply_schema(
         properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
         if place_notes:
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
+    if commentary and character:
+        # written after the actions are chosen (WP8.66); not required: since WP8.23 a comment is sent only at a
+        # moment, and a required field would force one on every turn under strict schema decoding
+        ordered: dict[str, Any] = {}
+        for key, value in properties.items():
+            ordered[key] = value
+            if key == "actions":
+                ordered["comment"] = {"type": "string"}
+        return {**REPLY_SCHEMA, "properties": ordered}
     if commentary:
         properties = {"comment": _COMMENT_SCHEMA, **properties}
-        if character:   # the comment is asked for every turn (WP8.21)
-            return {**REPLY_SCHEMA, "properties": {**properties, "comment": {"type": "string"}},
-                    "required": ["comment", *REPLY_SCHEMA["required"]]}
     return {**REPLY_SCHEMA, "properties": properties}
 
 
@@ -715,6 +738,16 @@ def _parse_explore(item: dict[str, Any], index: int) -> Explore:
     return Explore()
 
 
+def _parse_turn(item: dict[str, Any], index: int) -> Turn:
+    where = f"action {index}"
+    _check_keys(item, required=("turn",), optional=_WALK_THEN_PRESS if "button" in item else (), where=where)
+    raw = item["turn"]
+    way = raw.strip().upper() if isinstance(raw, str) else None
+    if way not in ("UP", "DOWN", "LEFT", "RIGHT"):
+        raise InvalidReply("bad_type", f"{where} turn must be UP, DOWN, LEFT or RIGHT, not {_describe(raw)}")
+    return Turn(Button(way))
+
+
 def _parse_test(item: dict[str, Any], index: int) -> ClaimTest:
     where = f"action {index}"
     _check_keys(item, required=("test",), optional=(), where=where)
@@ -725,7 +758,8 @@ def _parse_test(item: dict[str, Any], index: int) -> ClaimTest:
 
 
 def _parse_item(item: Any, index: int, pathfinder: bool = False, menu_choice: bool = False,
-                explore: bool = False, naming: bool = False, claim_test: bool = False) -> tuple[Action, ...]:
+                explore: bool = False, naming: bool = False, claim_test: bool = False,
+                turn_action: bool = False) -> tuple[Action, ...]:
     """One item of ``actions`` as the actions it stands for: one, or a walk and then a press (rule 15)."""
     if not isinstance(item, dict):
         raise InvalidReply("bad_type", f"action {index} must be an object, not {_kind(item)}")
@@ -736,9 +770,10 @@ def _parse_item(item: Any, index: int, pathfinder: bool = False, menu_choice: bo
         return (_parse_choose(item, index),)
     if naming and "type" in item:
         return (_parse_type(item, index),)
-    if (pathfinder and ("walk_to" in item or "go_to" in item)) or (explore and "explore" in item):
+    if (pathfinder and ("walk_to" in item or "go_to" in item)) or (explore and "explore" in item) \
+            or (turn_action and "turn" in item):
         walk = (_parse_walk(item, index) if "walk_to" in item else _parse_go(item, index) if "go_to" in item
-                else _parse_explore(item, index))
+                else _parse_turn(item, index) if "turn" in item and turn_action else _parse_explore(item, index))
         if "button" not in item:
             return (walk,)
         return walk, Press(button=_parse_button(item["button"], index, menu_choice),
@@ -974,7 +1009,8 @@ _REPLY_FIELDS = ("reasoning", "goals", "done", "next", "remember", "recall", "no
 
 
 _ALL_SWITCHES = {"knowledge": True, "commentary": True, "side_goals": True, "pathfinder": True, "place_notes": True,
-                 "menu_choice": True, "explore": True, "naming": True, "character": True, "intent": True}
+                 "menu_choice": True, "explore": True, "naming": True, "character": True, "intent": True,
+                 "turn_action": True}
 """The switches ``reply_problem`` parses with when it is not given the trial's own (a log read afterwards)."""
 
 
@@ -1396,7 +1432,7 @@ def parse_reply(
     text: str, truncated: bool = False, *, knowledge: bool = False, commentary: bool = False, side_goals: bool = False,
     pathfinder: bool = False, place_notes: bool = False, rescue: bool = False, menu_choice: bool = False,
     explore: bool = False, character: bool = False, naming: bool = False, intent: bool = False,
-    claim_test: bool = False,
+    claim_test: bool = False, turn_action: bool = False,
 ) -> ParsedReply:
     """Validate a model reply and return its parts, or raise ``InvalidReply``.
 
@@ -1410,6 +1446,7 @@ def parse_reply(
     ``explore`` is the ``explore_action`` switch: on, an action may be an ``explore`` (rule 17).
     ``naming`` is the ``naming`` switch: on, an action may be a ``type`` (rule 18).
     ``claim_test`` is the ``claim_test`` switch: on, an action may be a ``test`` (rule 19).
+    ``turn_action`` is the ``turn_action`` switch: on, an action may be a ``turn`` (rule 20).
     ``rescue`` (``prompt.reply_rescue``) accepts one complete object found inside other text; see rule 2.
     ``character`` is the ``character`` switch: a ``character`` field is then dropped, not refused, and
     ``character_problem`` says so (only a reflection changes the sheet).
@@ -1455,7 +1492,7 @@ def parse_reply(
         data = dict(data)
         data["recall"] = list(data.get("recall") or []) + [
             name for index in moved for name in _as_names(actions[index - 1]["recall"])]
-    items = [(index, _parse_item(item, index, pathfinder, menu_choice, explore, naming, claim_test))
+    items = [(index, _parse_item(item, index, pathfinder, menu_choice, explore, naming, claim_test, turn_action))
              for index, item in enumerate(actions, start=1) if index not in moved]
     presses = tuple(action for _, parts in items for action in parts)
     split_items = tuple(index for index, parts in items if len(parts) > 1)
@@ -1645,12 +1682,12 @@ def recall_cut_text(sent: int, kept: int) -> str:
 
 def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: bool = False, pathfinder: bool = False,
                   menu_choice: bool = False, naming: bool = False, reply: str | None = None,
-                  thinking: str | None = None) -> str:
+                  thinking: str | None = None, turn_action: bool = False) -> str:
     """Two plain sentences to send back to the model on its single retry. ``reply`` and ``thinking`` (the
     refused call's) let a cut-off reply be told what was long (``cut_off_problem``).
     With ``knowledge`` the shape names the knowledge-base fields instead of ``note``
     (and ``side_goals`` with that switch); with ``pathfinder`` it names the ``walk_to`` and ``go_to``
-    items too; with ``naming`` the ``type`` item."""
+    items too; with ``naming`` the ``type`` item; with ``turn_action`` the ``turn`` item."""
     shape = _SHAPE_KNOWLEDGE if knowledge else _SHAPE
     if knowledge and side_goals:
         shape = shape.replace(', "remember"', _SHAPE_SIDE_GOALS + ', "remember"', 1)
@@ -1660,6 +1697,8 @@ def retry_message(error: InvalidReply, *, knowledge: bool = False, side_goals: b
             else ', {"choose": "NAME"} items'
     if naming:
         walk = (walk.removesuffix(" items") + ' or {"type": "NAME"} items') if walk else ', {"type": "NAME"} items'
+    if turn_action:
+        walk = (walk.removesuffix(" items") + ' or {"turn": "DOWN"} items') if walk else ', {"turn": "DOWN"} items'
     return (
         f"{_first_sentence(error, reply, thinking)}. Reply again with only one JSON object shaped like {shape}, "
         f"using buttons A, B, UP, DOWN, LEFT, RIGHT, START or SELECT{walk} and at most "
@@ -1694,6 +1733,8 @@ def action_text(action: Action | Button) -> str:
         return "test"
     if isinstance(action, TypeName):
         return f'type "{action.text}"'
+    if isinstance(action, Turn):
+        return f"turn {Button(action.direction).value}"
     if isinstance(action, WalkTo):
         return f"walk to ({action.x},{action.y})"
     if isinstance(action, GoTo):
@@ -1727,6 +1768,8 @@ def action_json(action: Action | Button) -> Any:
         return {"choose": action.name}
     if isinstance(action, TypeName):
         return {"type": action.text}
+    if isinstance(action, Turn):
+        return {"turn": Button(action.direction).value}
     if isinstance(action, Button):
         return action.value
     return {"button": Button(action.button).value, "count": action.count}
@@ -1752,6 +1795,9 @@ def action_from_json(obj: Any, where: str) -> Action | Button:
     elif isinstance(obj, dict) and set(obj) == {"test"}:
         if obj["test"] == 1:
             return ClaimTest()
+    elif isinstance(obj, dict) and set(obj) == {"turn"}:
+        if obj["turn"] in ("UP", "DOWN", "LEFT", "RIGHT"):
+            return Turn(Button(obj["turn"]))
     elif isinstance(obj, dict) and set(obj) == {"type"}:
         if isinstance(obj["type"], str):
             return TypeName(obj["type"])

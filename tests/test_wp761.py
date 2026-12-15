@@ -247,7 +247,7 @@ def test_rom_a_push_is_told_and_the_act_goes_on(bridge):
 def test_rom_a_boulder_falls_through_a_hole(bridge):
     a = _adapter(bridge, HOLE)
     r = _press(a, Button.DOWN)                             # sol T2623: "Could not move down from (6,16) into (6,17)."
-    assert r.feedback == "Pushed the boulder from (6,17) onto the hole at (6,18), and it fell through."
+    assert r.feedback == "Pushed the boulder from (6,17) onto the hole at (6,18), and it fell through, and you stayed at (6,16)."
 
 
 @pytest.mark.rom
@@ -255,7 +255,7 @@ def test_rom_no_walk_around_a_pushed_boulder(bridge):
     a = _adapter(bridge, PUSH_RUN)
     r = _press(a, Button.LEFT, 3, walk_around=WalkAround(2, 4))   # astra T2115: walked round it to (28,8)
     assert r.feedback == ("Pushed the boulder from (30,8) to (29,8), then moved 1 step left, "
-                          "then pushed the boulder from (29,8) to (28,8).")
+                          "then pushed the boulder from (29,8) to (28,8), and you stayed at (30,8).")
     assert _pos(a) == (30, 8) and not r.details.get("detours")
 
 

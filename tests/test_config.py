@@ -42,7 +42,8 @@ def test_switch_names_match_spec():
         "goal_tie",
         "journey",
         "catch_facts", "said_vs_pressed", "remedy_record",   # WP8.53 to WP8.55
-        "matchup_record", "person_check", "progress_record", "local_ledger",
+        "matchup_record", "person_check", "progress_record", "local_ledger", "turn_action", "move_record",
+        "obstacle_record", "obstacle_contrast",   # WP7.90
     }
     assert NOT_IMPLEMENTED_SWITCHES <= set(HELP_SWITCHES)
 

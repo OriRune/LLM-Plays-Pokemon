@@ -229,3 +229,51 @@ def test_ask_retry_builds_the_follow_up_messages(coach, monkeypatch):
     assert decision_ == {"action": "none"}
     assert [m["role"] for m in got["messages"]] == ["system", "user", "assistant", "user"]
     assert got["messages"][3]["content"] == "too long"
+
+
+def with_hint(turn, **kw):
+    r = record(turn, **kw)
+    r["extra"]["hints_shown"] = [{"turn": turn - 5, "text": "Push the boulder at (12,17) right.", "nth": 6}]
+    return r
+
+
+@pytest.mark.parametrize("why, decision, ended", [
+    ("ground opened", {"action": "none"}, True),
+    ("ground opened", {"action": "pinned", "pinned": {"goals": []}}, True),
+    ("ground opened", {"action": "none", "old_hint": "keep"}, False),
+    ("interval", {"action": "none"}, False),
+    ("interval", {"action": "none", "old_hint": "end"}, True),
+    ("stall", {"action": "hint", "hint": {"text": "Take the stairs.", "turns": 10}}, True),
+    ("stall", {"action": "hint", "hint": {"text": "And heal first.", "turns": 10}, "old_hint": "keep"}, False),
+])
+def test_an_old_hint_is_taken_off_when_it_is_over(coach, tmp_path, why, decision, ended):
+    make_trial(tmp_path, [with_hint(t) for t in range(100, 110)])
+    coach.read_new()
+    assert 'Still on show, your hint of T104 (shown 6 times so far): "Push the boulder' in coach.briefing(why)
+    coach.act(decision, why)
+    assert (("hint_end",) in coach.sent) is ended
+    if ended and decision["action"] == "hint":
+        assert [s[0] for s in coach.sent] == ["hint_end", "hint"]
+
+
+def test_no_hint_on_show_ends_nothing(coach, tmp_path):
+    make_trial(tmp_path, [record(t) for t in range(100, 110)])
+    coach.read_new()
+    assert "Still on show" not in coach.briefing("ground opened")
+    coach.act({"action": "none", "old_hint": "end"}, "ground opened")
+    assert coach.sent == []
+
+
+def test_the_coach_reads_the_games_own_text_of_a_turn(coach_mod):
+    """"Choosing STRENGTH reports only that a message appeared": the player was shown "Can't use that here." """
+    r = record(7, feedback="Chose STRENGTH: a message appeared.")
+    r.setdefault("extra", {})["seen_text"] = ["Can't use\nthat here."]
+    assert 'text on screen: "Can\'t use that here."' in coach_mod.digest_line(coach_mod.compact(r))
+    assert "text on screen" not in coach_mod.digest_line(coach_mod.compact(record(8)))
+
+
+def test_the_coach_reads_what_stood_in_the_way(coach_mod):
+    r = record(9, feedback="Could not move right from (18,17) into (19,17).")
+    r.setdefault("extra", {})["blocked_note"] = "A boulder is in the way at (19,17): (20,17) past it is not free."
+    assert coach_mod.compact(r)["result"].endswith("into (19,17). A boulder is in the way at (19,17): (20,17) past it is not free.")
+    assert coach_mod.compact(record(8))["result"] == "ok"

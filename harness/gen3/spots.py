@@ -93,9 +93,11 @@ import re
 import unicodedata
 from dataclasses import dataclass
 
-from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in
+from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in, tied_place
+from harness.gen3.explore import _named_before, _named_in, floor_named
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
+from harness.gen3.progress import tiles_words
 from harness.gen3.tilemap import (ANOTHER_LEVEL, BLOCKED, COUNTER, DARK, DOOR, GRASS, LEDGE, LOOK, OPEN, PERSON,
                                   BOULDER_WORD, PRESS_WARP, SIGN, STEP_WARP, THING, WATER, TileMap, _field_tables)
 
@@ -113,7 +115,9 @@ down) of the goal's tile: farther, it may be another one with the same word."""
 
 _GROUND = {OPEN: "open ground", GRASS: "tall grass"}
 _PLAIN = {WATER: "water", COUNTER: "a counter", BLOCKED: f"blocked ({BLOCKED} on the map)"}
-_GROUPED_GROUND = frozenset({"open ground", "tall grass", "water", f"blocked ({BLOCKED} on the map)",
+SWIM = "water you can surf on"
+"""An open tile of water while the player surfs (``TileMap.swims``)."""
+_GROUPED_GROUND = frozenset({"open ground", "tall grass", "water", SWIM, f"blocked ({BLOCKED} on the map)",
                              "open ground with nobody on it", "open ground with nothing on it",
                              "tall grass with nobody on it", "tall grass with nothing on it"})
 """Plain descriptions that coordinates side by side in a goal may share ("(3,4) and (4,4) are open
@@ -432,6 +436,10 @@ class Spotter:
             if e is not None and e.direction in FALLS:
                 return _Spot(tile, self._exit_words(tile, self.tm.ice[tile]), True)
             desc = self.tm.ice[tile]
+        elif cell == OPEN and tile in self.tm.swims:       # item 120
+            desc = SWIM
+            if named:
+                desc += " with nobody on it" if named == "person" else " with nothing on it"
         else:
             desc = _GROUND.get(cell) or _PLAIN.get(cell, _PLAIN[BLOCKED])
             if cell in _GROUND and named:
@@ -576,6 +584,10 @@ class Spotter:
         if here:
             p = here[0]
             return _Spot(tile, f"where you saw the {p.word}, " + ("which is gone" if p.category == "thing" else "who has left"))
+        if tile in o.switches:      # item 140: seen from outside, the switch of the goal was "ground you have walked on"
+            opened = o.switches[tile].opened
+            return _Spot(tile, "a floor switch" + (f"; when it was pressed, {tiles_words(opened)} opened" if opened else ""),
+                         True)
         if tile in o.stood:
             return _Spot(tile, "ground you have walked on", group=("ground", "ground you have walked on"))
         if tile in o.seen:
@@ -673,8 +685,26 @@ class Spotter:
             # another place the goal surely means, whose ground holds every coordinate, while the current place
             # holds nothing at them (WP7.67)
             return (o is not None and o.key != self.key and all(o.inside(*t) for t in coords)
-                    and not any(s.feature for s in here))
+                    and not any(s.feature for s in here) and not never_there(o))
 
+        def never_there(o: MapMemory) -> bool:
+            # none of the tiles was ever seen there and all of them were seen here: the numbers are this place's, and the
+            # other place is only mentioned (item 111: "Leaving for Route 23 resets moved boulders; the switch at (20,16)
+            # ...", a note on Victory Road - 1F, read "In Route 23, (20,16) ... tiles you have not seen yet", LUNA T52983 on)
+            seen = lambda m, t: t in m.seen or t in m.stood  # noqa: E731
+            return not any(seen(o, t) for t in coords) and all(seen(self.m, t) for t in coords)
+
+        tied = tied_place(text, self.ex.maps.values())
+        if tied is not None and any(tied.inside(*t) for t in coords):      # "at (20,16) on Victory Road - 1F" (item 109)
+            return (None, True) if tied.key == self.key else (tied, False)
+        floor = floor_named(text, self.ex.maps.values(), self.m.name)      # "the 2F floor switch at (2,19)" (item 131)
+        if floor is not None:
+            return (None, True) if floor.key == self.key else (floor, False)
+        named = _named_in(text, self.ex.maps.values())
+        before = _named_before(text, named) if len(named) > 1 else None
+        if before is not None and before.name == about and before.key != self.key:
+            # "from Route 22 ... through Route 23 to Victory Road - 3F, then press the switch at (7,7)", on Route 23
+            return before, False                                        # (item 122)
         tagged = None
         if about:
             if about == self.m.name:
@@ -781,8 +811,12 @@ class Spotter:
                 lead = False
                 i = j
             for s in run:
-                if guess and not s.feature:
-                    other = self.ex.where_else(self.key, s.tile, limit=1, named=named)
+                if s.feature:
+                    continue
+                if guess or (s.inside and s.tile not in self.m.seen):
+                    # item 139: a tile never seen here, though the note was written here, when another place has a way
+                    # that leads here at it ("the exit at (11,20) leads back to Route 23", a note on Route 23)
+                    other = self.ex.where_else(self.key, s.tile, limit=1, named=named if guess else None)
                     if other:
                         sentences.append(other)
         return sentences

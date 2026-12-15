@@ -862,7 +862,7 @@
    [
     "pokedex",
     "advance_text",
-    "POKéDEX page: PIDGEY (new entry)"
+    "POKéDEX data page: No. 016 PIDGEY (new entry)\nTINY POKéMON\nHT 1'00\"\nWT 4.0 lbs.\nDoes not like to fight. It hides in\ntall grass and so on, foraging for food\nsuch as small bugs.\nA: NEXT."
    ],
    [
     "battle_yes_no",
@@ -4486,17 +4486,17 @@
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT turns the page. A puts a cursor on the moves. B goes back."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL\nB goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\n> SCRATCH\n  GROWL\n  EMBER\n  -\n  CANCEL\nA picks up the move under the cursor, to change its place in the list. B, or A on CANCEL, goes back to the page without a cursor."
    ],
    [
     "summary",
     "menu",
-    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT and RIGHT turn the page. B goes back."
+    "CHARMANDER Lv7\nKNOWN MOVES\nSCRATCH\nGROWL\nEMBER\n-\nLEFT turns the page. A puts a cursor on the moves. B goes back."
    ],
    [
     "summary",
@@ -4782,27 +4782,27 @@
    [
     "pokedex",
     "menu",
-    null
+    "POKéDEX habitat page: Grassland POKéMON, PAGE 1/1\n> No. 019 RATTATA\nLEFT and RIGHT pick, and at the ends turn the page (past the first or the last page the habitat closes). A: CHECK. B: CANCEL."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX page: RATTATA"
+    "POKéDEX data page: No. 019 RATTATA\n??????????? POKéMON\nHT ??'??\"\nWT ????.? lbs.\nSTART: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to the habitat's page)."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX page: RATTATA"
+    "POKéDEX AREA page: No. 019 RATTATA\nMarked on the map: POKéMON MANSION, ROUTE 1, ROUTE 2, ROUTE 4, ROUTE 9, ROUTE 16, ROUTE 17, ROUTE 18, ROUTE 22\nSTART: CRY. A: CANCEL (back to the habitat's page). B: PREVIOUS DATA (the data page)."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX page: RATTATA"
+    "POKéDEX data page: No. 019 RATTATA\n??????????? POKéMON\nHT ??'??\"\nWT ????.? lbs.\nSTART: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to the habitat's page)."
    ],
    [
     "pokedex",
     "menu",
-    null
+    "POKéDEX habitat page: Grassland POKéMON, PAGE 1/1\n> No. 019 RATTATA\nLEFT and RIGHT pick, and at the ends turn the page (past the first or the last page the habitat closes). A: CHECK. B: CANCEL."
    ],
    [
     "pokedex",
@@ -4817,37 +4817,37 @@
    [
     "pokedex",
     "menu",
-    "POKéDEX\n> -----\n  -----\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n> No. 001 -----\n  No. 002 -----\n  No. 003 -----\n  No. 004 CHARMANDER (caught)\n  No. 005 -----\n  No. 006 -----\n  No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n(more below)\nLEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n> -----\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  No. 001 -----\n> No. 002 -----\n  No. 003 -----\n  No. 004 CHARMANDER (caught)\n  No. 005 -----\n  No. 006 -----\n  No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n(more below)\nLEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n  -----\n> -----\n  CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  No. 001 -----\n  No. 002 -----\n> No. 003 -----\n  No. 004 CHARMANDER (caught)\n  No. 005 -----\n  No. 006 -----\n  No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n(more below)\nLEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n  -----\n  -----\n  -----\n> CHARMANDER (caught)\n  -----\n  -----\n  SQUIRTLE\n  -----\n  -----\n(more below)"
+    "POKéDEX\n  No. 001 -----\n  No. 002 -----\n  No. 003 -----\n> No. 004 CHARMANDER (caught)\n  No. 005 -----\n  No. 006 -----\n  No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n(more below)\nLEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX page: CHARMANDER"
+    "POKéDEX data page: No. 004 CHARMANDER\nLIZARD POKéMON\nHT 2'00\"\nWT 18.7 lbs.\nFrom the time it is born, a flame burns\nat the tip of its tail. Its life would end\nif the flame were to go out.\nSTART: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to the list). UP and DOWN turn to the Pokémon seen before and after it."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX page: SQUIRTLE"
+    "POKéDEX data page: No. 007 SQUIRTLE\n??????????? POKéMON\nHT ??'??\"\nWT ????.? lbs.\nSTART: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to the list). UP and DOWN turn to the Pokémon seen before and after it."
    ],
    [
     "pokedex",
     "menu",
-    "POKéDEX\n(more above)\n  -----\n  CHARMANDER (caught)\n  -----\n  -----\n> SQUIRTLE\n  -----\n  -----\n  -----\n  -----\n(more below)"
+    "POKéDEX\n(more above)\n  No. 003 -----\n  No. 004 CHARMANDER (caught)\n  No. 005 -----\n  No. 006 -----\n> No. 007 SQUIRTLE\n  No. 008 -----\n  No. 009 -----\n  No. 010 -----\n  No. 011 -----\n(more below)\nLEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
    ],
    [
     "pokedex",

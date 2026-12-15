@@ -91,7 +91,8 @@ def test_rom_turns_19_to_33_say_what_each_press_typed(adapter):
                         walk_around=WalkAround(2.0, 4))
         now[rec["turn"]] = r.feedback
         if rec["feedback"] != "Pressed A: the screen changed." and rec["turn"] not in (32, 33):
-            assert wp739_old_words(r.feedback) == rec["feedback"], rec["turn"]   # WP7.39 words
+            said = wp739_old_words(r.feedback).replace("a menu is open: the naming screen", "a menu is open")     # WP7.86
+            assert said == rec["feedback"], rec["turn"]   # WP7.39 words
     assert now[22] == 'Pressed A: typed "A": the name is now "A" (1 of 10 letters).'
     assert now[31] == 'Pressed A: typed "A": the name is now "AAAAAAAA" (8 of 10 letters).'
     assert now[32] == ('Pressed A, DOWN x2, A: typed "A", then cursor is now on M, then typed "M": the name is now '

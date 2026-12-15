@@ -120,7 +120,7 @@ class LocalLedger:
             new = kind == "exit" or (kind in ("side", "ground") and target.tile not in self.opening.before)
             if not new:
                 out = {"why": "opened", "target": pick[0], "untried": pick[1]}
-        elif kind == "elsewhere":             # else the plain target is of this place already
+        elif kind in ("elsewhere", "nothing"):     # else the plain target is of this place already (WP7.89: nothing)
             from harness.gen3.explore import Target
             steps = ways.tiles.get(left.tile)
             out = {"why": "left", "target": Target(f"Left here: {left.words(ex.acts)}.", m.key, left.tile,

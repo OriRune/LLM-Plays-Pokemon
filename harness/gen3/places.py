@@ -75,8 +75,9 @@ import heapq
 import re
 import unicodedata
 from collections import deque
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
+from harness.gen3 import parts as _parts
 from harness.gen3.explore import (
     K_EDGE, RETIRED_ACTS, Explorer, MapMemory, _groups, _shortener, _town_shortener,
 )
@@ -98,6 +99,23 @@ K_WALK = "walk"
 
 NOOK = -2
 """``Link.part`` / ``dest_part`` of ground in no part of its map: ``NOOK - n`` for piece n (``PlaceGuide._nook``)."""
+
+
+PAST = -1_000_000
+"""``Link.part`` / ``dest_part`` of ground past a stop that turns everybody back as the story stands now
+(``Explorer.shut_ground``, WP7.83): ``PAST - i`` for the map's row i. No walk leads there from the rest of the map; the
+other way round the stop's scene itself puts the player back on its near side."""
+
+
+SHUT_IN = -2_000_000
+"""``Link.dest_part`` of ground that still objects standing now shut in (WP7.87, item 143): the way in is open and the
+player arrives on the place, but no known way goes on from there. Mt. Ember's summit is entered at (9,15), under four
+boulders that stand again on every visit: from its Summit Path, go_to "Mt. Ember - Summit" was refused 9 times ("things
+standing now in Mt. Ember - Exterior shut off its exit mat (29,7)"), and each time Terra then walked there."""
+
+
+def _in_nook(part: int | None) -> bool:
+    return part is not None and PAST < part <= NOOK
 
 
 def _order(node: tuple[str, int | None]) -> tuple[str, int]:
@@ -262,7 +280,11 @@ class PlaceGuide:
         every = [link for link in every if raw is None or link.kind == K_EDGE
                  or not all(raw.pocket_exit(link.kind, t) is not None for t in link.tiles) or self._at_hand(book, link)]
         shut = [link for link in every if self._shut(book, link) and not self._at_hand(book, link)]
-        return [link for link in every if link not in shut], shut
+        # shut only where it arrives: a way to the place itself, not through it (``SHUT_IN``); it stays among the shut ones
+        # too, for ``blocked_note``'s words on the ways that go on
+        ends = [replace(link, dest_part=SHUT_IN) for link in shut
+                if not all(book.closed(link.source, t, link.kind) for t in link.tiles)]
+        return [link for link in every if link not in shut] + ends, shut
 
     def _at_hand(self, book, link: Link) -> bool:
         """The player stands on map ``link.source`` and the planner's walks of the last reading reach the ground the
@@ -312,6 +334,8 @@ class PlaceGuide:
                 parts = [mp.exit_part(g.kind, t) for t in tiles] if mp is not None else [None] * len(tiles)
                 parts = [(self._nook(book, key, g.kind, t) if p is None else p, self._lands(book, key, g, t, dest))
                          for t, p in zip(tiles, parts)]
+                parts = [(p if (q := self._past(key, t, g.kind)) is None else q, there)        # WP7.83
+                         for t, (p, there) in zip(tiles, parts)]
                 for p, nook in dict.fromkeys(parts):
                     mine = tuple(t for t, q in zip(tiles, parts) if q == (p, nook))
                     there = nook if nook is not None else \
@@ -335,12 +359,26 @@ class PlaceGuide:
         n = book.nook(key, kind, tile) if book is not None and hasattr(book, "nook") else None
         return None if n is None else NOOK - n
 
+    def _past(self, key: str, tile, kind: str | None = None) -> int | None:
+        """The node part of ground past a stop of map ``key`` that turns everybody back now (``PAST``, WP7.83): of
+        ``tile``, or of the ground a way out of ``kind`` there is used from; else None."""
+        rows = getattr(self.explorer, "shut_ground", None)
+        if not rows or key not in rows:
+            return None
+        book = self._book()
+        use = book.use_tile(key, tile, kind) if kind is not None and hasattr(book, "use_tile") else None
+        i = self.explorer.past_shut(key, use if use is not None else tile)
+        return None if i is None else PAST - i
+
     def _lands(self, book, key: str, g, tile, dest: str) -> int | None:
-        """``_nook`` of the tile that the way out at ``tile`` of group ``g`` leads onto."""
+        """``_past`` or ``_nook`` of the tile that the way out at ``tile`` of group ``g`` leads onto."""
         if book is None or not hasattr(book, "nook"):
             return None
         found = book.arrival(key, tile, g.kind, g.direction)
-        return self._nook(book, dest, None, found[1]) if found is not None and found[0] == dest else None
+        if found is None or found[0] != dest:
+            return None
+        past = self._past(dest, found[1], "mat")
+        return past if past is not None else self._nook(book, dest, None, found[1])
 
     def links(self) -> list[Link]:
         return [link for key in sorted(self.explorer.maps) for link in self.links_of(key)]
@@ -357,6 +395,9 @@ class PlaceGuide:
         last = getattr(self.explorer, "_last", None)
         if last is None or last[0] != key:
             return (key, None)
+        past = self._past(key, (last[1], last[2]))
+        if past is not None:
+            return (key, past)
         nook = self._nook(book, key, None, (last[1], last[2]))      # WP7.80
         if nook is not None:
             return (key, nook)
@@ -371,7 +412,17 @@ class PlaceGuide:
         mp = book.of(key) if book is not None else None
         raw = book.raw(key) if book is not None and hasattr(book, "raw") else None
         return frozenset({(key, None)} | ({(key, p.index) for p in mp.parts} if mp is not None else set())
-                         | ({(key, NOOK - n) for n in raw.nooks.values()} if raw is not None else set()))
+                         | ({(key, NOOK - n) for n in raw.nooks.values()} if raw is not None else set())
+                         | {(key, PAST - i) for i in range(len(self._shut_rows(key)))} | {(key, SHUT_IN)})
+
+    def _shut_rows(self, key: str) -> list:
+        return getattr(self.explorer, "shut_ground", {}).get(key, [])
+
+    def _front(self, key: str, i: int) -> tuple[str, int | None]:
+        """The node on the near side of row ``i`` of ``Explorer.shut_ground[key]``: where its scene puts the player."""
+        book = self._book()
+        mp = book.of(key) if book is not None else None
+        return (key, mp.near(self._shut_rows(key)[i][2]) if mp is not None else None)
 
     def _sig(self) -> tuple:
         """What the links depend on, cheaply: kept results are used while it stays the same."""
@@ -381,7 +432,9 @@ class PlaceGuide:
         here = getattr(self.explorer, "here_reach", None)
         return (id(maps), len(maps), known, getattr(self.explorer, "visits", 0), getattr(self.explorer, "acts", 0),
                 id(book), getattr(book, "version", 0),     # the objects standing (WP7.55)
-                None if here is None else (here[0], here[1], here[2], len(here[3])))       # WP7.76
+                None if here is None else (here[0], here[1], here[2], len(here[3])),       # WP7.76
+                tuple((k, r[0], r[1]) for k, rows in sorted(getattr(self.explorer, "shut_ground", {}).items())
+                      for r in rows))                                                      # WP7.83
 
     def _edges(self) -> dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]]:
         """Node -> (node, exits) of each link (1) and each walk over a ledge into another part (0)."""
@@ -392,6 +445,9 @@ class PlaceGuide:
         out: dict[tuple[str, int | None], list[tuple[tuple[str, int | None], int]]] = {}
         for link in self.links():
             out.setdefault(link.node, []).append((link.dest_node, 1))
+        for key, rows in sorted(getattr(self.explorer, "shut_ground", {}).items()):
+            for i in range(len(rows)):           # the stop's scene puts whoever comes from the far side back here
+                out.setdefault((key, PAST - i), []).append((self._front(key, i), 0))
         book = self._book()
         if book is not None:
             for key in sorted(self.explorer.maps):
@@ -497,8 +553,10 @@ class PlaceGuide:
         mine = g.near((last[1], last[2])) if g is not None else None
 
         def shut(link: Link) -> bool:
-            if link.part is not None and link.part <= NOOK:
+            if _in_nook(link.part):
                 return True
+            if link.part is not None and link.part <= PAST:        # a stop, not a thing: ``why_no_route`` says it
+                return False
             return mine is not None and link.part is not None and any(
                 g.exit_part(link.kind, t) == mine for t in link.tiles)
 
@@ -580,6 +638,15 @@ class PlaceGuide:
             renamed = self._renamed(q, town, by_name, short)
             if renamed is not None:
                 found, note = [renamed[0]], renamed[1]
+        if not found:
+            node = self._unspoken(q, town, names)
+            if node is not None and not self._sealed_node(node):
+                found = [names[node[0]]]
+            elif node is not None:
+                goal, nodes = query.strip(), frozenset([node])
+                return Resolution(query, here, "no_route", goal=goal, goal_keys=frozenset([node[0]]), goal_nodes=nodes,
+                                  goal_tiles=self._ground(nodes),
+                                  why=f"{goal} can only be seen from elsewhere: nothing leads onto that ground")
         if len(found) == 1 and found[0] in split:
             chosen = self._choose_part(found[0], split[found[0]], nodes_by_name, short, here)
             if chosen is None:          # no part is reachable by the ways used: list them all
@@ -612,6 +679,28 @@ class PlaceGuide:
                               goal_tiles=tiles, note=note, why=self.why_no_route(here, nodes, short(goal), short))
         return Resolution(query, here, "go", goal=goal, goal_keys=goals, goal_nodes=nodes, goal_tiles=tiles,
                           options=options, note=note)
+
+    def _unspoken(self, q: str, town, names: dict[str, str]) -> tuple[str, int] | None:
+        """The node of a part the texts do not name (any more), sent as ``q`` (folded): its ground was on screen, but the
+        map is spoken of as one place, or the part is one nothing leads to (WP7.82: until then Route 17 was "Route 17
+        (west part)" and "(east part)", as goals and memory entries still have it). None for any other name."""
+        book = self._book()
+        if book is None:
+            return None
+        for key, name in names.items():
+            mp, m = book.of(key), self.explorer.maps.get(key)
+            known = self._known(key)
+            for p in mp.parts if mp is not None and m is not None else ():
+                full = f"{name} ({p.word})"
+                if p.index not in known and q in (fold(full), fold(town(full))) and not p.tiles.isdisjoint(m.seen):
+                    return (key, p.index)
+        return None
+
+    def _sealed_node(self, node: tuple[str, int]) -> bool:
+        """No way leads to the ground of ``node``, and the player never stood there (``PartsBook.sealed``)."""
+        book, m = self._book(), self.explorer.maps.get(node[0])
+        tiles = book.of(node[0]).parts[node[1]].tiles
+        return tiles <= book.sealed_tiles(node[0]) and tiles.isdisjoint(m.stood)
 
     def _renamed(self, q: str, town, by_name: dict, short) -> tuple[str, str] | None:
         """A part name the texts gave and give no more (``Explorer.retired``, within ``RETIRED_ACTS`` acts), sent as
@@ -654,6 +743,9 @@ class PlaceGuide:
         way that objects standing now close (``blocked_note``: named when each was seen, else said to be there);
         that no chain of exits used joins here to the place (the one case for Fly and boats); else that the ways
         used go one way."""
+        stop = self.past_shut_to(here, goals)
+        if stop is not None:
+            return self.shut_words(stop, short)
         blocked = self.blocked_note(here, goals, short, generic=True)
         if blocked:
             return blocked[0].lower() + blocked[1:]
@@ -678,6 +770,9 @@ class PlaceGuide:
                 if m not in seen:
                     seen.add(m)
                     todo.append(m)
+        if not seen & set(goals) and not self._been(goals):
+            # WP7.82: ground the screen showed and no visit reached (Terra T24531, T25064, T25077, T25150)
+            return f"you have only seen {goal} from elsewhere, and no way you have used reaches it"
         if not seen & set(goals):
             return (f"no exits you have used join this place to {goal}: you went between them some other way, such as "
                     "Fly or a boat, and go_to only follows exits and the ground between them")
@@ -691,13 +786,90 @@ class PlaceGuide:
                 "only follows exits whose other end you know (ones you went through or came out of) and the ground "
                 "between them")
 
+    def past_shut_to(self, here: str, goals) -> tuple[str, tuple[int, int]] | None:
+        """(map, the tile the player was stopped on last) of the first stop that turns everybody back now on the way
+        with the fewest exits from map ``here`` to the nodes ``goals``, when every known way leads past one; None when a
+        way is known, or none would be without the stops (WP7.83)."""
+        rows = getattr(self.explorer, "shut_ground", None)
+        if not rows:
+            return None
+        sig = (self._sig(), here, self.node(here))
+        memo = getattr(self.explorer, "_past_memo", None)
+        if memo is None or memo[0] != sig:
+            edges = {n: list(outs) for n, outs in self._edges().items()}
+            for key in rows:
+                for i in range(len(rows[key])):
+                    edges.setdefault(self._front(key, i), []).append(((key, PAST - i), 0))
+            start = self.node(here)
+            plain, hops, back = self.node_hops_from(start), {start: 0}, {}
+            queue = deque([start])
+            while queue:
+                n = queue.popleft()
+                for m, cost in edges.get(n, ()):
+                    h = hops[n] + cost
+                    if m not in hops or h < hops[m]:
+                        hops[m], back[m] = h, n
+                        queue.append(m) if cost else queue.appendleft(m)
+            memo = self.explorer._past_memo = (sig, plain, hops, back)
+        _, plain, hops, back = memo
+        goals = set(goals)
+        if any(g in plain for g in goals):
+            return None
+        found = [g for g in goals if g in hops]
+        if not found:
+            return None
+        n, crossed = min(found, key=lambda g: (hops[g], _order(g))), []
+        while n in back:
+            if n[1] is not None and n[1] <= PAST and back[n][0] == n[0]:
+                crossed.append(n)
+            n = back[n]
+        if not crossed:
+            return None
+        key, part = crossed[-1]
+        m = self.explorer.maps[key]
+        row = [t for t in rows[key][PAST - part][0] if t in m.stops]
+        return key, max(row, key=lambda t: (m.stops[t], t in m.stood, -t[1], -t[0]))
+
+    def shut_words(self, stop: tuple[str, tuple[int, int]], short=lambda n: n) -> str:
+        """``the way there was stopped at (23,33) in Vermilion City by "Ah, you have a RAINBOW PASS." (3 times, last 12
+        turns ago)`` for a stop of ``past_shut_to``."""
+        key, (x, y) = stop
+        place = short(self.names().get(key, key))
+        return f"the way there was stopped at ({x},{y}) in {place} {self.explorer.stop_words(key, (x, y))}"
+
+    def shut_place_note(self, text: str, here: str) -> str | None:
+        """"The way to S.S. Anne - B1F Room 4 was stopped at (23,33) in Vermilion City by "..." (3 times, last 12 turns
+        ago)." for a goal that names a place (its full label, the longest one named) with no known way from map ``here``
+        but past a stop that turns everybody back as the story stands now (``past_shut_to``), else None."""
+        if not getattr(self.explorer, "shut_ground", None):
+            return None
+        said = fold(text)
+        named = sorted(((k, n) for k, n in self.names().items() if k != here and re.search(rf"(?<!\w){re.escape(fold(n))}(?!\w)", said)),
+                       key=lambda kn: -len(kn[1]))
+        if not named:
+            return None
+        name = named[0][1]
+        stop = self.past_shut_to(here, {n for k, m in named if m == name for n in self.nodes_of(k)})
+        return None if stop is None else f"The way to {name} {self.shut_words(stop).removeprefix('the way there ')}."
+
+    def _been(self, goals) -> bool:
+        """The player has stood on the ground of one of the nodes ``goals`` (WP7.82). A node with no part, or one not
+        known to be ground of its own, counts as stood on: its map is in the memory because the player was there."""
+        book = self._book()
+        for key, part in goals:
+            mp = book.of(key) if book is not None and part is not None and part >= 0 else None
+            m = self.explorer.maps.get(key)
+            if mp is None or m is None or part >= len(mp.parts) or not mp.parts[part].tiles.isdisjoint(m.stood):
+                return True
+        return False
+
     def _shut_in(self, here: str, goals, goal: str, short) -> str:
         """For ``why_no_route``: when the known way to ``goals`` leaves a map that the ways used reach from a piece of
         ground of its own there that they do not reach (``_nook``, WP7.80), a clause naming that way out; else ""."""
         hops = self.node_hops_to(goals)
         reached = {n[0] for n in self.node_hops_from(self.node(here))}
         found = [(hops[link.dest_node], link) for link in self.links()
-                 if link.part is not None and link.part <= NOOK and link.source in reached - {here}
+                 if _in_nook(link.part) and link.source in reached - {here}
                  and link.dest_node in hops and link.source not in {n[0] for n in goals}]
         if not found:
             return ""
@@ -903,11 +1075,19 @@ class PlaceGuide:
         # the part's word is what follows "<map> (": "part around (14,13)" holds a bracket of its own (WP7.64)
         others = [(pn[len(plain) + 2:-1], reach(pn)) for pn in parts if pn != best]
         name = short(plain)
-        if len(others) == 1 and others[0][1] is None:
+        if len(others) == 1 and others[0][1] is None and not self._stood([node_of(f"{plain} ({others[0][0]})")]):
             return best, f"{name} has another part, the {others[0][0]}, that no way you have used reaches"
-        bits = [f"the {w} ({'no way you have used reaches it' if n is None else self._exits_words(n)})"
-                for w, n in others]
+        been = {w: self._stood([node_of(f"{plain} ({w})")]) for w, n in others if n is None}
+        bits = [f"the {w} ({self._unreached(been[w]) if n is None else self._exits_words(n)})" for w, n in others]
         return best, f"{name} has {'another part' if len(bits) == 1 else 'other parts'}: " + ", ".join(bits)
+
+    def _stood(self, nodes) -> bool:
+        """The player has stood in one of these parts (item 134)."""
+        return any(p is not None and _parts.stood_in(self.explorer, k, p) for k, p in nodes)
+
+    @staticmethod
+    def _unreached(been: bool) -> str:
+        return _parts.BEEN_THERE if been else "no way you have used reaches it"
 
     @staticmethod
     def _exits_words(n: int) -> str:
@@ -931,7 +1111,7 @@ class PlaceGuide:
         if start in nodes:
             note = "you are in it"
         elif not found:
-            note = "no way you have used reaches it"
+            note = self._unreached(self._stood(nodes))
         elif min(found) == 0:
             note = "a walk from here leads into it"
         else:

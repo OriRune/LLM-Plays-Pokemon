@@ -8,7 +8,11 @@ the trial assisted. The coach never presses buttons and never edits the model's 
 
 When it checks: at the start, then every `--every` turns (200), and earlier (at least `--min-gap` turns
 after the last check, 100) when the stuck detector escalated or nothing new was met for `--stall-turns`
-turns (150). So it acts at most once per `--min-gap` turns.
+turns (150). So it acts at most once per `--min-gap` turns, with one exception: a turn whose result says ground
+opened (a switch pressed, a gate gone) has it look at once, at most every `OPENED_GAP` turns. A pin that asked for
+just that stays up until the coach takes it off: on Dec 13, 2026 Luna pressed the 1F switch of Victory Road at
+T51387, went back to the finished job under the old pin, walked out of 2F and lost the opening, 82 turns before the
+next look.
 
 Every hint and pinned goal is tagged by the coach as `game_knowledge` (it rests on knowing FireRed) or
 `from_logs` (everything in it follows from what the player saw or was told), with its basis; the tag and
@@ -66,6 +70,9 @@ prompt gives them (x across, y down, per map), items, people, which menu entry. 
 Coordinates start again on every map and floor, and the hint stays up when the player walks on: name the map or \
 floor with every coordinate ("the stairs at (3,2) on 1F"), and when the hint only makes sense in some places, \
 list them in "places", named as the player's Location line names them; it is then shown only there.
+The briefing says when a hint of yours is still on show. Judge it as you judge a pin: "old_hint": "end" takes it \
+off at once, and do that as soon as what it describes is done, or the player has gone on past it, since a player \
+goes back to do a finished hint again. A new hint replaces the old one unless you say "keep".
 2. Pinned goals: 0 to 3 goals shown above the player's own goals. The player cannot change them, and they \
 PERSIST until you replace or clear them: nothing ends a pin but you (send "pinned" with an empty list to clear \
 them). So a pin must be a goal that stays right until it is done: a destination, an item to get, a person to \
@@ -107,11 +114,12 @@ Reply with one JSON object and nothing else:
  "hint": {"text": "...", "turns": 15, "places": ["Victory Road - 1F"] (or leave it out), "kind": "game_knowledge" | "from_logs", "basis": "..."},
  "pinned": {"goals": ["..."], "done_when": ["..."], "checks": [{"badge": "Marsh"} | {"place": "Fuchsia City"} | null], \
 "kind": "game_knowledge" | "from_logs", "basis": "..."},
+ "old_hint": "keep" | "end",
  "pin_review": [{"pin": 1, "verdict": "keep" | "replace" | "clear", "why": "..."}],
  "expect": "what should happen within how many turns if this works",
  "harness_notes": [{"turn": 123, "note": "..."}]}
-Leave out "hint" or "pinned" when the action does not use them. "pin_review" is needed only while pins exist. \
-"done_when" and "checks" have one item per goal.""".replace("@PIN_MAX@", str(PIN_MAX_CHARS))
+Leave out "hint" or "pinned" when the action does not use them. "pin_review" is needed only while pins exist, \
+"old_hint" only while a hint of yours is still on show. "done_when" and "checks" have one item per goal.""".replace("@PIN_MAX@", str(PIN_MAX_CHARS))
 
 
 AIM_HEADER = ("A standing objective from the person running this game. It holds at every check-in, beside "
@@ -201,6 +209,10 @@ def shorten_goal(text: str, limit: int = PIN_MAX_CHARS) -> str:
     return head.rstrip()
 
 
+OPENED = re.compile(r"The ground changed here: .{0,400}?(?:is|are) open now")
+OPENED_GAP = 10
+
+
 def compact(record: dict) -> dict:
     facts = record.get("facts") or {}
     extra = record.get("extra") or {}
@@ -213,13 +225,19 @@ def compact(record: dict) -> dict:
         "mode": facts.get("mode_detail") or facts.get("mode"),
         "actions": json.dumps(actions, ensure_ascii=False)[:200],
         "thought": reasoning_of(record)[:220],
-        "result": (record.get("feedback") or "")[:300],
+        # with what stood in the way ("A boulder is in the way at (19,17): ... (20,17) past it is not free."), which the
+        # player reads right after the result: the coach had reported it as left out (T57806) and steered without it
+        "result": " ".join(x for x in ((record.get("feedback") or "")[:300], (extra.get("blocked_note") or "")[:220]) if x),
+        # the game's own text of the turn: the player is shown it beside the result, and without it the coach
+        # reported six times that a message's words were withheld ("Can't use that here.", T54474 to T55258)
+        "text": " / ".join(str(t) for t in extra.get("seen_text") or [] if t).replace("\n", " ")[:160],
         "skipped": bool(record.get("skipped")),
         "milestones": record.get("milestones_new") or [],
         "events": stuck.get("events") or [],
         "escalation": bool(stuck.get("escalation")),
         "since_new": stuck.get("turns_since_novelty"),
         "operator": bool(extra.get("operator")),
+        "opened": OPENED.search(record.get("feedback") or "") is not None,
     }
 
 
@@ -231,6 +249,8 @@ def digest_line(c: dict) -> str:
         parts.append(f'thought: "{c["thought"]}"')
     parts.append(f"sent: {c['actions']}")
     parts.append(f"result: {c['result']}")
+    if c.get("text"):
+        parts.append(f'text on screen: "{c["text"]}"')
     if c["milestones"]:
         parts.append(f"MILESTONE {c['milestones']}")
     if c["events"]:
@@ -335,6 +355,8 @@ class Coach:
         gap = turn - last
         if gap >= self.args.every:
             return "interval"
+        if gap >= OPENED_GAP and any(c["turn"] > last and c.get("opened") for c in self.rows):
+            return "ground opened"
         if gap >= self.args.min_gap:
             recent = [c for c in self.rows if c["turn"] > last]
             if any(c["escalation"] or "escalation" in c["events"] for c in recent):
@@ -406,6 +428,26 @@ class Coach:
             lines.append(f"  These pins are {age} turns old: check that each is still the right goal.")
         return lines
 
+    def hints_on_show(self) -> list[dict]:
+        """The hints in the player's latest prompt."""
+        shown = ((self.last_record or {}).get("extra") or {}).get("hints_shown")
+        return [h for h in shown or [] if isinstance(h, dict) and h.get("text")]
+
+    def hint_lines(self) -> list[str]:
+        return [f"Still on show, your hint of T{h.get('turn')} (shown {h.get('nth')} times so far): \"{h['text']}\" "
+                "Is it still right? Answer in old_hint." for h in self.hints_on_show()]
+
+    def ends_old_hint(self, decision: dict, why: str) -> bool:
+        """Whether the hint on show is taken off: as the coach says; when it does not say, a new hint replaces it, and
+        one given before ground opened is over (T53912 of Dec 14, 2026: the gate was open and the player 24 steps from
+        the stairs when it went back to do the finished hint again)."""
+        if not self.hints_on_show():
+            return False
+        said = str(decision.get("old_hint") or "").strip().lower()
+        if said in ("keep", "end"):
+            return said == "end"
+        return why == "ground opened" or decision.get("action") in ("hint", "both")
+
     def briefing(self, why: str) -> str:
         record = self.last_record or {}
         prompt = record.get("prompt") or ""
@@ -432,6 +474,7 @@ class Coach:
             *self.progress_lines(),
             "",
             *self.pin_lines(turn),
+            *self.hint_lines(),
             "",
             "Your earlier interventions in this game (newest last):" if past else
             "You have not intervened in this game yet.",
@@ -508,8 +551,10 @@ class Coach:
         out = {**pinned, "goals": goals, "done_when": dws, "checks": chs}
         return out, cuts
 
-    def act(self, decision: dict) -> list[str]:
+    def act(self, decision: dict, why: str = "") -> list[str]:
         out = []
+        if self.ends_old_hint(decision, why):      # before the new hint, which would go with it
+            out.append(self.operator("hint_end"))
         action = decision.get("action")
         hint = decision.get("hint") or {}
         pinned = decision.get("pinned") or {}
@@ -549,7 +594,7 @@ class Coach:
         if decision is None:
             self.say("reply was not JSON; nothing sent")
         else:
-            entry["operator_out"] = self.act(decision)
+            entry["operator_out"] = self.act(decision, why)
             self._record_pins(decision, turn, entry)
             action = decision.get("action")
             self.say(f"decision: {action} ({entry['seconds']} s) {decision.get('assessment', '')[:200]}")

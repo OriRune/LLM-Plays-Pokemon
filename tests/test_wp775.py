@@ -159,7 +159,8 @@ def test_rom_after_the_credits_title_main_menu_and_replay_are_told_as_what_they_
     _act(adapter, Press(Button.START))                                      # T14439: the credits
     r = adapter.act([Press(Button.A)], auto_advance_text=True)               # T14440
     o = adapter.observe()
-    assert o.location == "the title screen" and r.feedback.startswith("Pressed A: entered the title screen")
+    assert o.location == "the title screen" and r.feedback.startswith(       # WP7.88: was "entered the title screen"
+        "Pressed A: the end credits ended, and the game restarted from its title screen")
     assert o.facts_text.startswith("Location: none: this is the title screen")
     _act(adapter, Press(Button.START))                                      # T14441
     o = adapter.observe()
@@ -243,8 +244,11 @@ def test_rom_the_move_to_forget_lists_each_moves_pp_as_the_screen_draws_it():
         tm_act(a, Button.A)
     f = read_facts(a.bridge, a.profile)
     assert (f.mode_state.detail, f.dialog_text) == (
-        "forget_move", "WARTORTLE Lv30: choose a move to forget\n> RAPID SPIN  PP 40/40\n  WATER GUN  PP 21/25\n"
-                       "  BUBBLE  PP 30/30\n  WITHDRAW  PP 40/40\n  WATER PULSE (new)  PP 20/20")
+        "forget_move", "WARTORTLE Lv30: choose a move to forget\n> RAPID SPIN  PP 40/40  TYPE NORMAL\n"
+                       "  WATER GUN  PP 21/25  TYPE WATER\n  BUBBLE  PP 30/30  TYPE WATER\n  WITHDRAW  PP 40/40  TYPE WATER\n"
+                       "  WATER PULSE (new)  PP 20/20  TYPE WATER\n"     # types and the cursor's move since WP7.91
+                       "RAPID SPIN: POWER 20, ACCURACY 100. An attack that frees the user from BIND, WRAP, LEECH SEED, "
+                       "and SPIKES.")
     menu = a.executor.menu_reading().menu
     assert [c.line for c in menu.choices] == ["RAPID SPIN PP 40/40", "WATER GUN PP 21/25", "BUBBLE PP 30/30",
                                               "WITHDRAW PP 40/40", "WATER PULSE (new) PP 20/20"]

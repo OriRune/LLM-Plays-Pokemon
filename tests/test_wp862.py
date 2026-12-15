@@ -44,3 +44,44 @@ def test_a_hint_is_left_out_elsewhere_and_ends_at_the_same_time(tmp_path):
     assert "elsewhere" in where and where[0] == "shown"
     assert len([w for w in where if w != "-"]) == 4 and where[4:] == ["-"] * 3
     assert "places:" not in json.dumps([c["messages"] for c in model.calls])
+
+
+class TakesItOff(CorridorGame):
+    """The operator takes the hint off before the third prompt, and gives another one with it when ``then`` is set."""
+
+    then = None
+
+    def observe(self, *args, **kwargs):
+        from harness.core.operator import write_command
+        self.seen = getattr(self, "seen", 0) + 1
+        if self.seen == 2:
+            write_command(self.folder, "hint_end", "")
+            if self.then:
+                write_command(self.folder, "hint", self.then)
+        return super().observe(*args, **kwargs)
+
+
+def test_a_hint_can_be_taken_off_before_its_turns_are_over(tmp_path):
+    for then in (None, "Now go north."):
+        root = tmp_path / str(bool(then))
+        game = TakesItOff()
+        game.then = then
+        real = __import__("harness.core.loop", fromlist=["Operator"]).Operator.__init__
+        import harness.core.loop as loop
+
+        def init(self, trial, _real=real):
+            _real(self, trial)
+            game.folder = self.dir
+        loop.Operator.__init__ = init
+        try:
+            _, model, trial, _ = _hint_run(root, 10, budget=6, text="Push the boulder.", game=game)
+        finally:
+            loop.Operator.__init__ = real
+        records = read_trial(trial.turns_path.parent).records
+        texts = [[h["text"] for h in r.extra.get("hints_shown") or []] for r in records]
+        off = texts.index([then] if then else [])
+        assert 0 < off < 4 and all(t == ["Push the boulder."] for t in texts[:off])
+        assert all(t == ([then] if then else []) for t in texts[off:])
+        assert "Push the boulder." not in json.dumps([c["messages"] for c in model.calls[off:]])
+        assert [op for op in records[off].extra["operator"] if op["kind"] == "hint_end"] == [
+            {"kind": "hint_end", "ended": ["Push the boulder."]}]

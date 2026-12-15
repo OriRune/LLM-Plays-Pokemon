@@ -78,7 +78,7 @@ __all__ = [
 SCHEMA_VERSION = 1
 
 INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manual", "goals", "side_goals", "set_aside", "pinned", "command", "quit",
-                                       "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "tip_ended",
+                                       "tip", "tip_edit", "tip_on", "tip_off", "tip_remove", "tip_ended", "hint_end",
                                        "inspect", "inspect_unrestored")
 #: The kinds that help the model, so a trial with one of them is assisted. A ``save``
 #: (a checkpoint made on the operator's request) changes nothing in the game or the prompt.
@@ -86,7 +86,8 @@ INTERVENTION_KINDS: tuple[str, ...] = ("hint", "checkpoint_load", "save", "manua
 #: replaced the model's goals; ``command``: the operator ran an adapter command (a cheat).
 #: Pausing and stepping are not interventions: they change nothing the model sees. ``quit`` (the operator
 #: ended the run after a save) is logged but changes nothing the model sees either. The ``tip*`` kinds
-#: (WP8.29) change the trial's tips, so they help; ``tip_ended`` (a tip's turns ran out) is logged only.
+#: (WP8.29) change the trial's tips, so they help; ``tip_ended`` (a tip's turns ran out) is logged only,
+#: and so is ``hint_end`` (the operator took the hints still on show off again).
 #: ``inspect`` (WP8.36): a person looked around in a snapshot of the game while paused and the game was put back
 #: exactly (memory, picture and the adapter's memories checked), so the model's game is untouched (the user's
 #: decision of Dec 6, 2026); ``inspect_unrestored``: that check failed, so the trial counts as assisted.

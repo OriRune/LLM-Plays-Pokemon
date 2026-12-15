@@ -184,7 +184,7 @@ def _elsewhere(ex: Explorer, guide, here: str, o: MapMemory, part: int | None) -
             return None
         reach = {t for t in reach if mp.part_of(t) == part}
         if not reach:
-            reach = set(mp.parts[part].tiles) - behind     # a part the used ways reach, as ``_left_of`` takes it
+            reach = set(ex.parts.ground_of(o.key, part)) - behind     # a part the used ways reach, as ``_left_of`` takes it
     if not reach:
         return None
     groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach)]

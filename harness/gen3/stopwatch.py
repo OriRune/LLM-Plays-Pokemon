@@ -35,7 +35,26 @@ The three stops met so far, as read here (checked against pret): Route 23's Casc
 (``ViridianCity_EventScript_GymDoorLocked``) watches only ``VAR_MAP_SCENE_VIRIDIAN_CITY_GYM_DOOR``
 (trigger at 0), which the city's on-transition script sets to 1 once the seven badges are held; the
 old man at (22,11) (``ViridianCity_EventScript_RoadBlocked``) only ``VAR_MAP_SCENE_VIRIDIAN_CITY_OLD_MAN``
-(trigger at 0). Reads the ROM only; ``read_values`` reads the save block's flags and vars."""
+(trigger at 0). Reads the ROM only; ``read_values`` reads the save block's flags and vars.
+
+A stop that turns everybody back now (WP7.83)
+=============================================
+
+``turns_back`` asks more of one tile: with every flag and var as it is now, does every path of the script that
+a step there starts end with the player moved off the tile again by the script itself, or taken to another
+place? Then nobody walks past it while those flags and vars stay as they are, whatever else the script decides
+on (the bag, a native function, the player's own answer: both ways are walked). The sailor of Vermilion City's
+pier once the S.S. Anne has sailed (``VermilionCity_EventScript_CheckTicketLeft`` / ``Right``) is the case it was
+built for: his script cannot be watched (``checkitem``, two specials), so the stop was forgotten at every change
+of the story and every sailing of the ferry, and the ship's rooms were "Elsewhere, nearest first: in S.S. Anne -
+B1F Room 4 (through 9 exits): the north not seen" for a whole game (Terra T25223 to T26148). Not proven, so None:
+a path that ends with the player free on the tile (the same sailor with the ship in harbour and the S.S. Ticket in
+the bag; the Pewter Museum's desk, where paying lets the player in), one that changes a flag or var the script
+decides on or the event's own trigger (a scene that plays once), a battle, a standard script the path ends in. A
+path that ends with the field still locked by its ``lockall`` hands the player on to something else (the ferry's
+``DoSeagallopFerryScene``) or cannot happen (a destination list with no such entry), and proves nothing either
+way. What a script does is ROM data; what the player has not met is never asked (the memory asks of the stops it
+holds only)."""
 from __future__ import annotations
 
 import struct
@@ -47,6 +66,7 @@ from harness.gen3.tilemap import (COORD_EVENT_SCRIPT, COORD_EVENT_SIZE, COORD_EV
                                   EVENTS_COORD_COUNT, EVENTS_COORDS, HEADER_EVENTS)
 
 TEMP_VARS_END = 0x400F            # include/constants/vars.h: VAR_TEMP_F
+SAILOR_X = 24                     # src/seagallop.c: IsPlayerLeftOfVermilionSailor, pos.x < 24 in Vermilion City
 TRAINER_FLAGS_START = 0x500       # include/constants/flags.h: TRAINER_FLAGS_START (FLAG_0x4FF + 1)
 VAR_RESULT = 0x800D               # include/constants/vars.h: VAR_RESULT
 SPECIAL_VARS_END = 0x8014         # include/constants/vars.h: SPECIAL_VARS_END
@@ -305,13 +325,76 @@ def why_not(bridge, script: int, profile=None) -> str | None:
     return None
 
 
-def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
+class _Now:
+    """The walk of ``turns_back``: the flags and vars as they are now, and where each path leaves the player."""
+
+    def __init__(self, value, tile: tuple[int, int]):
+        self.value = value
+        self.tile = tile
+        self.to: set[tuple[int, int]] = set()
+        self.sets: set[int] = set()
+
+    def end(self, trace: tuple) -> None:
+        """A path ended: ``trace`` is (dx, dy, taken to another place, field locked, what it set)."""
+        dx, dy, gone, locked, sets = trace
+        self.sets.update(sets)
+        if gone or (locked and not (dx or dy)):
+            return
+        if not (dx or dy):
+            raise _Unwatchable("a path leaves the player on the tile")
+        self.to.add((self.tile[0] + dx, self.tile[1] + dy))
+
+
+# include/constants/event_object_movement.h: the movement actions that take an object to another tile, first action ->
+# tiles, each four in a row (down, up, left, right).
+_STEPS = {0x08: 1, 0x0C: 1, 0x10: 1, 0x14: 2, 0x1D: 1, 0x31: 1, 0x35: 1, 0x39: 1, 0x3D: 1, 0x41: 1, 0x46: 1,
+          0x4E: 1, 0x9B: 1, 0xA0: 1, 0xA6: 1}
+"""WALK_SLOWER, WALK_SLOW, WALK_NORMAL, JUMP_2, WALK_FAST, RIDE_WATER_CURRENT, WALK_FASTER, SLIDE, PLAYER_RUN,
+PLAYER_RUN_SLOW, JUMP_SPECIAL, JUMP, WALK_SLOWEST, GLIDE, JUMP_SPECIAL_WITH_EFFECT."""
+_WAYS = ((0, 1), (0, -1), (-1, 0), (1, 0))
+MOVEMENT_STEP_END = 0xFE
+MAX_MOVES = 64
+_UNKNOWN_MOVES = range(0x6E, 0x98)
+"""The affine walk, the Acro Bike's hops and the spins: no script here moves the player with them."""
+
+
+def movement_of(bridge, moves: int) -> tuple[int, int]:
+    """(dx, dy) of an ``applymovement`` list in the ROM (``step_end`` ends it)."""
+    if not 0x08000000 <= moves < 0x0A000000:
+        raise _Unwatchable("a movement not in the ROM")
+    dx = dy = 0
+    for a in bridge.read_range(moves, MAX_MOVES):
+        if a == MOVEMENT_STEP_END:
+            return dx, dy
+        if a in _UNKNOWN_MOVES:
+            break
+        first = next((f for f in _STEPS if f <= a < f + 4), None)
+        if first is not None:
+            x, y = _WAYS[a - first]
+            dx, dy = dx + x * _STEPS[first], dy + y * _STEPS[first]
+    raise _Unwatchable("a movement of unknown length")
+
+
+_WARPS = (0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0xD1)    # warp, warpsilent, warpdoor, warphole, warpteleport, warpspinenter
+_LOCKS, _RELEASES = (0x69, 0x6A), (0x6B, 0x6C)
+_STD_RELEASES = (2, 3)            # include/constants/script.h: MSGBOX_NPC, MSGBOX_SIGN (data/scripts/std_msgbox.inc)
+MAX_STEPS_NOW = 6000
+"""Commands walked over all paths by ``turns_back`` at most (the Vermilion sailor with the Rainbow Pass: about 900)."""
+
+
+def _walk(bridge, script: int, reads: set[int], profile=None, now: _Now | None = None) -> None:
+    # ``now`` (``turns_back``): the story's flags and vars have their values of the moment, a decision on anything else
+    # goes both ways, and where each path leaves the player is told to ``now.end``.
     # A state: (pc, call stack, known vars, known flags, comparison result). Known vars and flags are the
     # ones the script set on this path (or read and found _OPAQUE); the comparison result is 0, 1, 2,
     # None (decided by a watched value or the player: both ways) or _OPAQUE.
     specials = profile.symbol("gSpecials") if profile is not None else None
     quest_log = profile.symbol("GetQuestLogState") | 1 if profile is not None else None   # a Thumb pointer
-    todo = [(script, (), (), (), None)]
+    left_of_sailor = None
+    if now is not None and profile is not None and "IsPlayerLeftOfVermilionSailor" in profile.symbols:
+        left_of_sailor = profile.symbol("IsPlayerLeftOfVermilionSailor") | 1
+    limit = MAX_STEPS if now is None else MAX_STEPS_NOW
+    todo = [(script, (), (), (), None, (0, 0, False, False, ()))]
     seen: set = set()
     steps = 0
     while todo:
@@ -319,11 +402,11 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
         if state in seen:
             continue
         seen.add(state)
-        pc, stack, var_items, flag_items, cmp = state
+        pc, stack, var_items, flag_items, cmp, trace = state
         known_vars, known_flags = dict(var_items), dict(flag_items)
         while True:
             steps += 1
-            if steps > MAX_STEPS or not 0x08000000 <= pc < 0x0A000000:
+            if steps > limit or not 0x08000000 <= pc < 0x0A000000:
                 raise _Unwatchable(f"steps or pc {pc:#x}")
             head = bridge.read_range(pc, 16)
             op = head[0]
@@ -337,14 +420,14 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
                     return known_vars[v]
                 if _is_story_var(v):
                     reads.add(v)
-                    return None
+                    return None if now is None else now.value(v)
                 if _is_temp_var(v) or _is_special_var(v):
                     return _OPAQUE
                 return v                    # VarGet of a number that is no var is the number
 
             def branch(condition: int):
                 """(taken, not taken) of a conditional jump on the comparison result."""
-                if cmp is None:
+                if cmp is None or (now is not None and (cmp == _OPAQUE or condition >= len(_CONDITIONS))):
                     return True, True
                 if cmp == _OPAQUE or condition >= len(_CONDITIONS):
                     raise _Unwatchable(f"decision on opaque at {pc:#x}")
@@ -353,7 +436,36 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
 
             def fork(dest: int, new_stack: tuple) -> None:
                 todo.append((dest, new_stack, tuple(sorted(known_vars.items(), key=str)),
-                             tuple(sorted(known_flags.items(), key=str)), cmp))
+                             tuple(sorted(known_flags.items(), key=str)), cmp, trace))
+
+            if now is not None:
+                dx, dy, gone, locked, sets = trace
+                if op in (OP_END, OP_ENDRAM) or (op in (OP_RETURN, OP_RETURNRAM) and not stack):
+                    now.end(trace)
+                    break
+                if op in (OP_GOTOSTD, OP_GOTOSTD_IF, OP_GOTONATIVE, OP_GOTOPOSTBATTLE, OP_GOTOBEATEN, OP_TRAINERBATTLE):
+                    raise _Unwatchable("a path ends in a battle or a standard script")
+                if op in _WARPS:
+                    gone = True
+                elif op in _LOCKS:
+                    locked = True
+                elif op in _RELEASES or (op == OP_CALLSTD and head[1] in _STD_RELEASES):
+                    locked = False
+                elif op == OP_APPLYMOVEMENT:
+                    who = u16(1)
+                    if who >= VARS_START:
+                        who = known_vars.get(who, _OPAQUE)
+                    if who == LOCALID_PLAYER:
+                        mx, my = movement_of(bridge, struct.unpack_from("<I", head, 3)[0])
+                        dx, dy = dx + mx, dy + my
+                elif op == OP_SETVAR and _is_story_var(u16(1)) and now.value(u16(1)) != u16(3):
+                    sets = tuple(sorted({*sets, u16(1)}))
+                elif op in (OP_ADDVAR, OP_SUBVAR, OP_COPYVAR, OP_SETORCOPYVAR) and _is_story_var(u16(1)):
+                    sets = tuple(sorted({*sets, u16(1)}))
+                elif op in (OP_SETFLAG, OP_CLEARFLAG) and _is_story_flag(u16(1)) \
+                        and now.value(u16(1)) != (op == OP_SETFLAG):
+                    sets = tuple(sorted({*sets, u16(1)}))
+                trace = (dx, dy, gone, locked, sets)
 
             if op in (OP_END, OP_ENDRAM, OP_GOTOSTD, OP_GOTONATIVE, OP_GOTOPOSTBATTLE, OP_GOTOBEATEN):
                 break                       # the path ends (a standard script, a native wait, the battle's own)
@@ -422,7 +534,7 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
                 continue
             if op == OP_SPECIAL and quest_log is not None \
                     and bridge.read32(specials + 4 * u16(1)) == quest_log:
-                known_vars[VAR_RESULT] = None   # goto_if_questlog: a replay, never the player at a stop
+                known_vars[VAR_RESULT] = None if now is None else 0   # goto_if_questlog: a replay, never the player
                 pc += 3
                 continue
             if op in (OP_CALLNATIVE, OP_SPECIAL, OP_SPECIALVAR):
@@ -430,6 +542,8 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
                     known_vars[v] = _OPAQUE
                 if op == OP_SPECIALVAR:
                     known_vars[u16(1)] = _OPAQUE
+                    if left_of_sailor is not None and bridge.read32(specials + 4 * u16(3)) == left_of_sailor:
+                        known_vars[u16(1)] = int(now.tile[0] < SAILOR_X)     # asked of the tile the step ended on
                 pc += {OP_CALLNATIVE: 5, OP_SPECIAL: 3, OP_SPECIALVAR: 5}[op]
                 continue
             if op in (OP_SETFLAG, OP_CLEARFLAG):
@@ -447,7 +561,7 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
                     cmp = known_flags[f]
                 elif _is_story_flag(f):
                     reads.add(f)
-                    cmp = None
+                    cmp = None if now is None else int(now.value(f))
                 else:
                     cmp = _OPAQUE           # a temporary or special flag the script did not set
                 pc += 3
@@ -473,8 +587,8 @@ def _walk(bridge, script: int, reads: set[int], profile=None) -> None:
             if op in _RESULT_CHOICE:
                 known_vars[VAR_RESULT] = None
                 if op == 0x42:              # getplayerxy: the two vars it names hold the player's tile
-                    known_vars[u16(1)] = None
-                    known_vars[u16(3)] = None
+                    known_vars[u16(1)] = None if now is None else now.tile[0] + trace[0]
+                    known_vars[u16(3)] = None if now is None else now.tile[1] + trace[1]
                 pc += _RESULT_CHOICE[op]
                 continue
             if op in _COMPARE_OPAQUE:
@@ -547,6 +661,55 @@ def stop_watch(bridge, profile, key: str, tile: tuple[int, int]) -> StopWatch | 
                 watch = StopWatch(tuple((var, value) for var, value, _ in events), frozenset(ids))
         _CACHE[ck] = watch
     return _CACHE[ck]
+
+
+_TURNS_BACK: dict[tuple[int, str, tuple[int, int]], list[tuple[dict[int, int], frozenset[tuple[int, int]] | None]]] = {}
+_EVENTS: dict[tuple[int, str, tuple[int, int]], list[tuple[int, int, int]]] = {}
+MAX_TURNS_BACK = 8
+"""Sets of values kept per tile by ``turns_back``."""
+
+
+def turns_back(bridge, profile, key: str, tile: tuple[int, int], value) -> frozenset[tuple[int, int]] | None:
+    """The tiles the script at ``tile`` of map ``key`` moves the player to, when with the flags and vars as they are
+    now (``value``: ``Values.get``) every step onto it is turned back ("A stop that turns everybody back now"), else
+    None: also when no coord event there fires now. Kept per tile and values of what it read."""
+    tile = (int(tile[0]), int(tile[1]))
+    ck = (id(profile), key, tile)
+    if ck not in _EVENTS:
+        _EVENTS[ck] = coord_events_at(bridge, header_of(bridge, profile, key), tile)
+    event = next(((var, script) for var, n, script in _EVENTS[ck] if not _is_temp_var(var) and not _is_special_var(var) and value(var) == n), None)
+    if event is None:
+        return None
+    kept = _TURNS_BACK.setdefault(ck, [])
+    for values, found in kept:
+        if all(value(i) == v for i, v in values.items()):
+            return found
+    reads: set[int] = {event[0]}
+    now = _Now(value, tile)
+    try:
+        _walk(bridge, event[1], reads, profile, now)
+        found = frozenset(now.to) if now.to and now.sets.isdisjoint(reads) else None
+    except _Unwatchable:
+        found = None
+    kept.append(({i: value(i) for i in reads}, found))
+    del kept[:-MAX_TURNS_BACK]
+    return found
+
+
+class StopReader:
+    """What ``Explorer.update`` asks of the game about the stops it holds: called, what decides one (``stop_watch``,
+    WP7.54: its values now and whether its event fires, or None); ``closed``, where one puts everybody back who steps
+    onto it, or None (``turns_back``, WP7.83). ``reader`` (a save-block reader) is read once, at the first question."""
+
+    def __init__(self, bridge, profile, reader):
+        self.bridge, self.profile, self.values = bridge, profile, Values(reader)
+
+    def __call__(self, key: str, tile: tuple[int, int]) -> tuple[dict[int, int], bool] | None:
+        w = stop_watch(self.bridge, self.profile, key, tile)
+        return None if w is None else self.values.of(w)
+
+    def closed(self, key: str, tile: tuple[int, int]) -> frozenset[tuple[int, int]] | None:
+        return turns_back(self.bridge, self.profile, key, tile, self.values.get)
 
 
 class Values:

@@ -508,7 +508,7 @@ def test_rom_not_free_to_walk(adapter):
     r, f = act(adapter, STATES / "fx_wild_battle_menu.state", [WalkTo(5, 7)])
     assert r.feedback == "Could not walk to (5,7) because a battle is on." and f.mode == "battle"
     r, f = act(adapter, STATES / "fx_start_menu.state", [WalkTo(5, 7)])
-    assert r.feedback == "Could not walk to (5,7) because a menu is open."
+    assert r.feedback == "Could not walk to (5,7) because a menu is open: the start menu (B leaves it)."  # WP7.86
 
 
 @pytest.mark.rom

@@ -56,11 +56,13 @@ as "Tested on turn N: ..." for the cooldown's turns (``ClaimChecker.verdicts``).
 A journey (``journey``, WP8.47; ``harness.core.journey.JourneyKeeper``): a go_to that crossed an exit toward a
 place and has not arrived opens one, from ``ActResult.journey``. Computed in every run and logged on every model
 turn as ``extra["journey"]`` (``open``, ``to``, ``left``, ``next``, ``turn``, ``since``, ``shown``, ``quiet``,
-``held_notice`` under the switch or ``would_hold`` without it, and ``after``: what the act changed). Under the
-switch the prompt shows the journey line before the goals on every turn the player is free to walk (after
-a crossing too), and while an exit toward it was crossed within ``stuck.journey_quiet_turns`` model turns the stuck detector
+``held_notice``, and ``after``: what the act changed; ``would_hold`` before WP7.89 in a run without the switch). Under
+the switch the prompt shows the journey line before the goals on every turn the player is free to walk (after
+a crossing too). While an exit toward it was crossed within ``stuck.journey_quiet_turns`` model turns the stuck detector
 is told the turn is quiet (no area notice, no escalation; ``TrialResult.stuck["journey_held"]`` counts the turns
-that held one). Kept in ``.loop.json`` (``journey``, only while open) by a resume with memory; a checkpoint load
+that held one): under the switch only until WP7.89, in every run since (item 118, the user's decision of Dec 14,
+2026: GPT-6.1 Terra's go_to trips across many maps met 12 area notices and escalations in T27247 to 27610 with no
+journey line on, each starting a goal menu that could swap the goal; ``stuck.journey_quiet_turns = 0`` turns it off). Kept in ``.loop.json`` (``journey``, only while open) by a resume with memory; a checkpoint load
 ends it.
 The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
 played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
@@ -447,13 +449,15 @@ from harness.core.reply import parse_ladder_answer
 # Goal menu (WP8.28), likewise.
 from harness.core.tips import TipBook, TipEntry, operator_tip, place_matches, split_ref, tip_ref
 from harness.core.clues import ClueIndex, match as clue_match
-from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
+from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, chase_news, choose_candidates,
+                                    chosen_text, game_texts,
                                     held_goals, logged_novelty, menu_letters, menu_option, menu_prompt, parse_pick,
                                     stall_sentence)
 # Goal tie (WP8.46), likewise.
 from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
 from harness.core.prompt import shown_catch_facts   # WP8.53
 from harness.core.prompt import progress_sections   # WP8.60
+from harness.core.prompt import obstacle_section    # WP7.90
 from harness.core.said_pressed import SaidVsPressed   # WP8.54
 
 # A trial ends with an error after this many turns in a row where the model
@@ -1719,8 +1723,7 @@ class _Trial:
             self.result.stuck["explore_windows"] = self.explore_window.windows
         if getattr(self.config.help, "claim_test", False):
             self.result.stuck["claim_test_offers"] = self.claim_tests.offers
-        if getattr(self.config.help, "journey", False):
-            self.result.stuck["journey_held"] = self._journey_held
+        self.result.stuck["journey_held"] = self._journey_held      # in every run since WP7.89
         because = self.result.stopped_because
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns,
                             **({"stopped_because": because} if because else {}))
@@ -1753,7 +1756,8 @@ class _Trial:
         if self.pending is not None:
             self._finish_pending(observation)
 
-        # The go_to trip under way (WP8.47): computed always; the detector is told only under help.journey.
+        # The go_to trip under way (WP8.47): computed always. Since WP7.89 the detector is told in every run (a trip
+        # crossing toward its place is purposeful travel, not a stall); help.journey decides only the line.
         journey_on = bool(getattr(self.config.help, "journey", False))
         self.journeys.begin(observation.location, self._journey_here())
         journey_quiet = self.journeys.quiet()
@@ -1766,16 +1770,13 @@ class _Trial:
             novelty=observation.novelty,
             place=observation.location,
             result=self.last_result,
-            **({"quiet": True} if journey_on and journey_quiet else {}),
+            **({"quiet": True} if journey_quiet else {}),
         )
         journey_line = self.journeys.line() if self.journeys.shown_now(getattr(observation, "free", None)) else None
         journey_log = self.journeys.log()
         journey_log.update(shown=bool(journey_on and journey_line), quiet=journey_quiet)
-        if journey_on:
-            journey_log["held_notice"] = list(status.held) or None
-            self._journey_held += bool(status.held)
-        elif journey_quiet:   # what the switch would have held, read off what fired
-            journey_log["would_hold"] = [e for e in status.events if e in (AREA, ESCALATION)] or None
+        journey_log["held_notice"] = list(status.held) or None
+        self._journey_held += bool(status.held)
         stalls = [e for e in (AREA, ESCALATION) if e in status.events]
         if stalls:   # a stall begins: the game this prompt showed is a start worth keeping (WP5.9)
             words = {AREA: "an area notice", ESCALATION: "an escalation"}
@@ -1819,7 +1820,9 @@ class _Trial:
         battle_record = self._battle_record(turn)  # asked every turn, shown under help.battle_record (WP8.45)
         catch_facts = self._catch_facts(turn)      # asked every turn, shown under help.catch_facts (WP8.53)
         remedy = self._remedy_record(turn)         # asked every turn, shown under help.remedy_record (WP8.55)
+        move_rec = self._move_record(turn)         # asked every turn, shown under help.move_record (WP7.91)
         progress = self._progress_record(turn)     # asked every turn, shown under help.progress_record (WP8.60)
+        obstacles = self._obstacle_record(turn)    # asked every turn, shown under help.obstacle_record (WP7.90)
         said = self._said_before_prompt(turn)      # computed every turn, shown under help.said_vs_pressed (WP8.54)
         said_line = said.get("line") if said else None
         said_shown = bool(said_line and getattr(self.config.help, "said_vs_pressed", False)
@@ -1885,7 +1888,9 @@ class _Trial:
             catch_facts=catch_facts,
             remedy=remedy.get("line") if remedy else None,
             progress=progress,
+            obstacles=obstacles,
             matchup=matchup,
+            move_record=move_rec.get("lines") if move_rec else None,
         )
         moved = self._entries_shown(prompt, turn, self.recall)
         self._matchup_line = matchup["line"] if matchup_shown and matchup is not None else None   # WP8.52
@@ -1997,8 +2002,18 @@ class _Trial:
         if remedy is not None:
             record.extra["remedy_record"] = {**remedy, "shown": bool(
                 remedy.get("line") and getattr(self.config.help, "remedy_record", False) and self.config.help.ram_facts)}
+        if move_rec is not None:                    # WP7.91: logged whatever the switch says; only on its screens
+            record.extra["move_record"] = {k: move_rec.get(k) for k in ("lines", "member", "nick", "to_learn",
+                                                                        "screen", "scope")}
+            record.extra["move_record"]["shown"] = bool(getattr(self.config.help, "move_record", False)
+                                                        and self.config.help.ram_facts and self.config.help.dialog_text)
         if progress is not None:                    # WP8.60: logged whatever the switch says
             record.extra["progress_record"] = {**progress, "shown": bool(progress_sections(self.config, progress))}
+        if obstacles is not None:                   # WP7.90: logged whatever the switches say
+            record.extra["obstacle_record"] = {**obstacles, "shown": obstacle_section(self.config, obstacles) is not None,
+                                               "contrast_shown": bool(obstacles.get("contrast")) and bool(
+                                                   getattr(self.config.help, "obstacle_contrast", False))
+                                               and obstacle_section(self.config, obstacles) is not None}
         if said is not None:
             record.extra["said_vs_pressed"] = {"prompt": {**said, "shown": said_shown}}
         # --- end WP8.53 to WP8.55 ---
@@ -2061,7 +2076,8 @@ class _Trial:
             said = record.extra.get("comment")
             if (isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]
                     and said.get("held") is None):
-                self.knowledge.note_said(turn, observation.location, said["text"])  # kept by checkpoints (WP8.22)
+                self.knowledge.note_said(turn, observation.location, said["text"],   # kept by checkpoints (WP8.22)
+                                         actions_text(parsed.presses))   # what ran right after it (WP8.66)
 
         reflect_label: str | None = None
         journey_info: Any = None   # the act's ActResult.journey (WP8.47)
@@ -2479,6 +2495,7 @@ class _Trial:
             "explore": bool(self.config.help.explore_action),    # parsed whenever the switch is on; offered in the window
             "character": bool(getattr(self.config.help, "character", False)),
             "naming": bool(self.config.help.naming),              # help that acts: a type is parsed only with it on
+            "turn_action": bool(getattr(self.config.help, "turn_action", False)),   # help that acts: as naming (WP7.82)
             "intent": self.steps is not None,                     # help.intent: a step is parsed only with it on
             "claim_test": bool(getattr(self.config.help, "claim_test", False)),   # parsed whenever the switch is on
         }
@@ -2490,12 +2507,12 @@ class _Trial:
         knowledge, commentary, side_goals = switches["knowledge"], switches["commentary"], switches["side_goals"]
         pathfinder, place_notes, menu_choice = switches["pathfinder"], switches["place_notes"], switches["menu_choice"]
         explore, character, naming = switches["explore"], switches["character"], switches["naming"]
-        intent, claim_test = switches["intent"], switches["claim_test"]
+        intent, claim_test, turn_action = switches["intent"], switches["claim_test"], switches["turn_action"]
         schema = (
             reply_schema(knowledge=knowledge, commentary=commentary, side_goals=side_goals, pathfinder=pathfinder,
                          place_notes=place_notes, menu_choice=menu_choice,
                          explore=explore and self._explore_offered,   # the schema names it only when offered
-                         character=character, naming=naming, intent=intent,
+                         character=character, naming=naming, intent=intent, turn_action=turn_action,
                          claim_test=claim_test and self._claim_test_target is not None)
             if self.config.model.json_schema else None
         )
@@ -2565,6 +2582,7 @@ class _Trial:
                     side_goals=side_goals, pathfinder=pathfinder, place_notes=place_notes,
                     rescue=self.config.prompt.reply_rescue, menu_choice=menu_choice, explore=explore,
                     character=character, naming=naming, intent=intent, claim_test=claim_test,
+                    turn_action=turn_action,
                 )
                 if parsed.rescued:
                     record.extra["reply_rescued"] = True  # the object was taken out of prose or a fence around it
@@ -2601,7 +2619,7 @@ class _Trial:
                         )
                     )
                     retry = retry_message(invalid, knowledge=knowledge, side_goals=side_goals,
-                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming,
+                                          pathfinder=pathfinder, menu_choice=menu_choice, naming=naming, turn_action=turn_action,
                                           reply=response.text, thinking=response.thinking)
                     if invalid.reason == "recall_only" and self.knowledge is not None:
                         retry = self._recall_answer(invalid.names, record)   # WP8.56: the entries, then the ask
@@ -2983,6 +3001,19 @@ class _Trial:
         out = self._ask_adapter("remedy_record", self._goal_words(), turn=turn)
         return out if isinstance(out, dict) else None
 
+    def _move_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``move_record`` (WP7.91): ``{"lines", ...}`` on a screen where a move is learned or
+        forgotten, else None. Asked every turn (it also tells the adapter the turn its next act belongs to); shown
+        only under ``move_record``."""
+        p = self.config.prompt
+        out = self._ask_adapter("move_record", getattr(p, "move_record_scope", "game"),
+                                getattr(p, "move_record_battles", 4), turn=turn)
+        return out if isinstance(out, dict) and out.get("lines") else None
+    def _obstacle_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``obstacle_record`` for the last observation (WP7.90), else None."""
+        out = self._ask_adapter("obstacle_record", turn=turn)
+        return out if isinstance(out, dict) and out.get("text") else None
+
     def _progress_record(self, turn: int) -> dict[str, Any] | None:
         """The adapter's optional ``progress_record`` for the last observation (WP8.60), else None."""
         out = self._ask_adapter("progress_record", turn=turn)
@@ -3233,7 +3264,10 @@ class _Trial:
         if self.config.help.goal_menu:  # what the stall sentence counts (harness.core.goal_menu.stall_sentence)
             notes = record.extra.get("goal_notes")
             self._menu_log.append({"turn": record.turn, "notes": dict(notes) if isinstance(notes, dict) else {},
-                                   "novel": logged_novelty(stuck)})   # a battle turn is not "nothing new" (WP8.58)
+                                   "novel": logged_novelty(stuck),    # a battle turn is not "nothing new" (WP8.58)
+                                   **game_texts(record.extra.get("dialog_text"), record.extra.get("seen_text"),
+                                                record.extra.get("opposing"), record.extra.get("team"),
+                                                record.actions)})   # WP7.89
         if record.milestones_new and self.knowledge is not None and self.knowledge.forced_off:
             # a milestone is progress: goals set aside at the review limit may be taken up again
             record.extra["review_forced_cleared"] = self.knowledge.clear_forced()
@@ -3434,6 +3468,14 @@ class _Trial:
         if not old_enough:
             info["why_not"] = "too_young"
             return pending
+        # A goal the game keeps showing news about is being chased, not stalled on (WP7.89, item 125).
+        chased = {g: news for g in old_enough if (news := chase_news(g, turn, self._menu_log)) is not None}
+        if chased:
+            info["chased"] = [{"goal": g, **news} for g, news in chased.items()]
+            old_enough = [g for g in old_enough if g not in chased]
+            if not old_enough:
+                info["why_not"] = "chase"
+                return pending
         if self._menu_turn is not None and turn - self._menu_turn < p.menu_gap:
             info.update(why_not="gap", last_menu=self._menu_turn)
             return pending
@@ -4791,6 +4833,15 @@ class _Trial:
             self._carry_intervention = Intervention("hint", text)
             self.detector.intervene("hint")
             result = ["the hint goes into the next prompt"]
+        elif kind == "hint_end":
+            limit = self.config.prompt.hint_turns
+            ended = [h.text for h in self._active_hints if h.shown < h.limit(limit)] + self._hints
+            self._active_hints, self._hints, self._hints_elsewhere = [], [], []
+            self._hint_turns, self._hint_places = None, ()
+            self._carry_ops.append({"kind": "hint_end", "ended": ended})
+            if ended:
+                self.trial.log_intervention(turn, "hint_end", " | ".join(ended))
+            result = [f"{len(ended)} hint{'s' if len(ended) != 1 else ''} taken off" if ended else "no hint was on show"]
         elif kind == "checkpoint_load":
             path = Path(text)
             if not path.is_file():

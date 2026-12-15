@@ -243,7 +243,7 @@ def test_rom_the_edge_of_the_place(adapter):
     assert r.blocked_note == ("The tile at (0,1) is blocked (? on the map): it cannot be walked on. "
                               "Something there can be looked at: press A while facing it.")
     r = adapter.act([Press(Button.A)])
-    assert r.feedback == "Pressed A: a dialog opened."
+    assert r.feedback == "Pressed A: a dialog opened from looking at the tile (0,1), where no person stands."
     assert adapter.observe().dialog_text.startswith("Lights in different colors")
 
 

@@ -192,7 +192,8 @@ def test_rom_a_boulder_on_the_switch_opens_the_barrier(bridge):
     assert "On screen: a boulder (20,15), floor switch (20,16)" in o.map_text
     r = _act(a, Press(Button.DOWN))
     # T10301: "Pushed the boulder from (20,15) to (20,16)." and nothing more
-    assert r.feedback == "Pushed the boulder from (20,15) to (20,16). The ground changed here: (12,14..15) are open now."
+    assert r.feedback == ("Pushed the boulder from (20,15) to (20,16), and you stayed at (20,14). "
+                          "The ground changed here: (12,14..15) are open now.")
     assert "floor switch" not in a.observe().map_text      # the boulder stands on it
     r = _act(a, Press(Button.LEFT))
     assert r.feedback == "Moved 1 step left."        # nothing changed in this act

@@ -34,6 +34,8 @@ from typing import Any, Iterable, Sequence
 NO_WAY = "no way found from here"
 NOT_REACHED = "not reached by any way you have used"
 """How "Elsewhere" says a part of a place no used way reaches (``parts.far_words``)."""
+BEEN_THERE = "no way you have used reaches it"
+"""The same of a part the player stood in (``parts.BEEN_THERE``, item 134)."""
 _ELSEWHERE = re.compile(r"in (?P<name>.+?) \((?P<far>[^()]*)\): (?P<what>.+)$")
 """One place of "Elsewhere": ``in Route 2 (south-east part) (not reached by any way you have used): 3 things not
 checked``. How far is the last bracket before the colon and holds no bracket, so a part's word stays in the name
@@ -90,7 +92,7 @@ def _lower_first(text: str) -> str:
 
 def _way_known(source: str, default: bool | None) -> bool | None:
     if NO_WAY in source or "no way there known" in source or "cannot be reached" in source \
-            or NOT_REACHED in source:
+            or NOT_REACHED in source or BEEN_THERE in source:
         return False
     if re.search(r"steps? from here|where you stand|through \d+ exits?|exits? away", source):
         return True
@@ -211,7 +213,8 @@ def untried_candidates(text: str | None, location: str | None, prompt_text: str 
         if s.startswith("Elsewhere, nearest first: "):
             for part in _top_split(body[len("Elsewhere, nearest first: "):], ["; "]):
                 m = _ELSEWHERE.match(part.strip())
-                if not m or "no way there known" in m.group("far") or NOT_REACHED in m.group("far"):
+                if not m or "no way there known" in m.group("far") or NOT_REACHED in m.group("far") \
+                        or BEEN_THERE in m.group("far"):
                     continue
                 name = _full_name(m.group("name"), location, prompt_text)
                 out.append(_item("elsewhere", f"Go to {name}: {m.group('what')}", part.strip(), "untried list",

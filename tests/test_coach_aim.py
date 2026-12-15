@@ -92,3 +92,19 @@ def test_a_run_under_teamdiv_is_not_followed_by_the_live_glob(coach_mod, tmp_pat
         os.utime(trial / "turns.jsonl", (1000 + i, 1000 + i))     # the test runs are newer
     assert coach_mod.newest_trial("*_gpt-6-luna_*_full") == live
     assert coach_mod.newest_trial("teamdiv/20261211-120000_gpt-6-luna_resume_full") == test
+
+
+def test_ground_opening_has_the_coach_look_at_once(coach_mod, tmp_path, monkeypatch):
+    """Luna T51387 on Dec 13, 2026: the switch was pressed, the pin asking for it stayed up 82 turns more."""
+    coach = make_coach(coach_mod, tmp_path, monkeypatch, [])
+    monkeypatch.setattr(coach_mod, "run_ended", lambda trial: False)
+    coach.trial, coach.state["last_check"] = tmp_path, 51368
+    row = lambda turn, feedback: coach_mod.compact({"turn": turn, "feedback": feedback})
+    coach.rows.append(row(51386, "Walked 6 steps to (18,15), then pushed the boulder from (19,15) to (20,15)."))
+    assert coach.due() is None
+    coach.rows.append(row(51387, "Walked 3 steps to (20,14), then pushed the boulder from (20,15) to (20,16). "
+                                 "The ground changed here: (12,14..15) are open now."))
+    assert coach.due() == "ground opened"
+    coach.state["last_check"] = 51387                       # looked: not again for the same opening
+    coach.rows.append(row(51400, "Walked 5 steps. The ground changed here: (3,3) is blocked now."))
+    assert coach.due() is None

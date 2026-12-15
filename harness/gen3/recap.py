@@ -45,7 +45,7 @@ _NO_WAY_PLACE = re.compile(r"No way to (.+?) is known from here")
 _NOT_ENTRY = re.compile(r'"([^"]{1,30})" is not an entry of this menu')
 _DIALOG_WITH = re.compile(r"a dialog opened with (.+?) at \((\d+),(\d+)\)")
 _SIGN = re.compile(r"(?:walked into|read|opened) the sign at \((\d+),(\d+)\)")
-_MOVED = re.compile(r"The game moved you to \((\d+),(\d+)\)")
+_MOVED = re.compile(r"The game moved you (?:from \(\d+,\d+\) )?to \((\d+),(\d+)\)")
 
 FEEDBACK = ("feedback",)
 """A point read from the result line the model was shown (``action_feedback``)."""

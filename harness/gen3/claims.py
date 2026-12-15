@@ -236,7 +236,7 @@ def _far_part(ex: Explorer, here: str | None, o: MapMemory, far: list[str], reac
     for p in book.known(o, o.key):
         if p in mine:
             continue
-        shows = [s for s in far if s in _sides_in_view(o, mp.parts[p].tiles)]
+        shows = [s for s in far if s in _sides_in_view(o, book.ground_of(o.key, p))]
         if shows:
             n = found.get(p)
             rank = (n is None, n or 0, -len(shows), p)

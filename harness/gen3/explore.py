@@ -619,6 +619,11 @@ here: ..."), and "Elsewhere, nearest first" waits. After ``TARGET_ACTS`` acts in
 are set aside until something does, and the line goes on to another place: "Left here: ... Apart from that, nothing left
 here. In Route 23 (...): ...".
 
+Far leftovers (WP7.89). Another place's leftovers are named, by the target's class 4 and by "Elsewhere", only while it is
+at most ``NEAR_EXITS`` exits away over the ways used; with only farther places left the target reads "Nothing left to
+explore here." (kind ``nothing``: no walk, so an explore finds no target), a held class-4 place that has come to be
+farther ends without being set aside, and "Elsewhere" leaves such places out, and places no known way leads to.
+
 Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice. They
 are about ground, people, text and the story, never about the team's condition:
 
@@ -657,6 +662,7 @@ import math
 import re
 import struct
 from dataclasses import dataclass, field
+from functools import partial
 from typing import Any, Callable, Iterable
 
 from harness.gen3 import parts as _parts
@@ -699,6 +705,9 @@ counts as an arrival through it (``Explorer._arrive``): side stairs step the pla
 that is credited (a state loaded two tiles below the Viridian Pokémon Center door, with the memory still
 in the Center, was credited at 2)."""
 MAX_OTHER_MAPS = 5
+BEEN_THERE = _parts.BEEN_THERE
+"""Of a part of another place the player stood in that the ways used do not lead to as things are now (item 121). Holds
+the words ``prompt._UNREACHED`` looks for."""
 MAX_OTHER_EXITS = 3
 MAX_OTHER_NAMES = 20
 """Places past ``MAX_OTHER_MAPS`` named (name only) on the "Other places" line; the rest are counted."""
@@ -741,6 +750,22 @@ the same-text sentence: from the third reading with the same text (WP7.21, ``sam
 row before it gets the same-text sentence (WP7.12)."""
 MAX_ELSEWHERE = 2
 """Other places named in ``untried_text`` when the current place has nothing to name (WP7.12)."""
+NEAR_EXITS = 3
+"""Another place's leftovers (a way out not used, a side not seen, ground not walked, people, signs and things) are
+named, in the target line's "Nothing left here. In X ..." (class 4) and in the untried text's "Elsewhere, nearest
+first", only while that place is at most this many exits away over the ways used (WP7.89, the user's decision of
+Dec 14, 2026: keep each place's leftovers, bring them up when the player is back near that place). Beyond it the
+target line reads ``NOTHING_HERE`` and "Elsewhere" leaves the place out; the place keeps what it has, and the parts
+of the place the player is in are named however far. Chosen from the logs: of all class-4 lines of every run before
+this, the place named was entered within 30 turns after 72% of lines at 1 exit, 35% at 2, 30% at 3, 13% at 4 to 5
+and 2% at 6 to 7. In GPT-6 Luna's game Route 21 - North, 7 exits away, was the line on every Victory Road 1F prompt
+whose stairs to 2F were reachable (T53904 to 53912; leaving the cave resets its boulders), and in GPT-6.1 Terra's
+"Elsewhere" listed Cinnabar Island's Pokémon Center 2F at 18 exits. Another place with no known way from here is not
+near either and is left out of "Elsewhere" too (its WP7.78 form stays for the parts of the place the player is in);
+``where_else`` and ``elsewhere_list`` answer a walk_to as before."""
+NOTHING_HERE = "Nothing left to explore here"
+"""The target line, with a full stop, when this place has nothing left and every other place that has is more than
+``NEAR_EXITS`` exits away (WP7.89). It speaks of this place only: never that nothing is left anywhere."""
 VISITS_SHOWN_FROM = 3
 """The arrival and departure notes are given for a place visited at least this often (WP7.15)."""
 MAX_CROSSINGS = 12
@@ -1109,6 +1134,8 @@ class MapMemory:
     say "you cut it N turns ago, and it stands again" (``cleared_words``). Empty in a memory saved before."""
 
     switches: dict[tuple[int, int], SwitchSeen] = field(default_factory=dict)
+    sealed: Callable[[tuple[int, int]], bool] | None = field(default=None, repr=False, compare=False)
+    """Whether a tile lies on ground nothing leads to (``Explorer._sealed``, WP7.82); set by the explorer, not saved."""
     """Each floor switch the player saw go down: the last act it did, and the ground that opened in that act (WP7.79,
     ``lefthere.SwitchSeen``). Empty in a memory saved before."""
 
@@ -1581,11 +1608,20 @@ class Explorer:
         self.talks_done: list[tuple[str, int, int]] = []
         """(map, local id, ``Person.same``) of each conversation that ended since ``begin_act``."""
         self.talks_begun: list[tuple[str, int]] = []
+        self.looks_begun: list[tuple[str, tuple[int, int]]] = []      # looks at look-at tiles in this act (WP7.82)
         """(map, local id) of each conversation that began since ``begin_act`` (WP7.44: the feedback
         names who spoke)."""
         self._conv: tuple[str, int, list[str]] | None = None
         """The conversation going on: (map, local id, the texts shown so far)."""
         self._rows_done: set[tuple[str, tuple[int, int]]] = set()
+        self.shut_stops: dict[str, dict[tuple[int, int], frozenset[tuple[int, int]]]] = {}
+        """Map key -> the stops there that turn everybody back as the story stands now, each with the tiles its scene
+        puts the player on (``_read_shut``, WP7.83). Read at every reading, never saved."""
+        self.shut_ground: dict[str, list[tuple[frozenset, frozenset, tuple[int, int]]]] = {}
+        """Map key -> for each row of ``shut_stops``: (its tiles, the ground past it, a tile the player is put on)."""
+        self._shut_memo: dict[tuple, list] = {}
+        self._reach_clean: set[str] = set()
+        self._blank_memo: dict[str, tuple] = {}
         """(map key, tile) of the stops whose rows ``_whole_rows`` has completed in this session."""
         self._conv_stop = False
         """The conversation going on is a stop's scene spoken by that person (WP7.57): it lasts while a field
@@ -1651,6 +1687,7 @@ class Explorer:
         self.acts += 1
         self.talks_done = []
         self.talks_begun = []
+        self.looks_begun = []
         self.signs_done = []
 
     def forget_position(self) -> None:
@@ -1716,7 +1753,7 @@ class Explorer:
                 if not self._fell(source, last, direction, (x, y), name, key, ice):
                     self._depart(source, last[1], last[2], direction, name, key, (x, y))
                 if direction is None and self._dialog_before:
-                    _forget_carried(source, self.acts)
+                    _forget_carried(source, self.acts, self.shut_stops.get(source.key, ()))
             self._arrival = (key, x, y, source.name if source is not None else "", direction,
                              source.key if source is not None else None)
             self._arrived_at = (key, self.acts)
@@ -1732,6 +1769,7 @@ class Explorer:
             if tiles is None:
                 return set()      # nothing of this map on screen yet
             m = self.maps[key] = MapMemory(key, name, size[0], size[1])
+            m.sealed = partial(self._sealed, key)
         if moved or m.visit == 0:
             self.visits += 1
             m.visit = self.visits
@@ -1777,6 +1815,8 @@ class Explorer:
             for info in m.stop_info.values():
                 if (x, y) in info.behind:       # the player got there: it is not past the stop (WP7.19)
                     info.behind = set()
+        if m.stops:
+            self._read_shut()                   # a stop met at this reading, or a row made whole (WP7.83)
         still = last is not None and last[0] == key and (last[1], last[2]) == (x, y)
         self._look_at(m, tiles, x, y, facing, still, dialog, text, sign,
                       people.talking if people is not None and people.key == key else None)
@@ -1826,7 +1866,7 @@ class Explorer:
         for t in sorted(m.stops):
             if (m.key, t) in self._rows_done or t not in m.stops:
                 continue
-            if not isinstance(m.stop_watch.get(t), dict):
+            if not isinstance(m.stop_watch.get(t), dict) and t not in self.shut_stops.get(m.key, ()):
                 continue            # its event does not fire now, or nothing readable decides it: left as it is
             self._rows_done.add((m.key, t))
             info = m.stop_info.get(t)
@@ -1909,6 +1949,7 @@ class Explorer:
         if flat:
             r.quote = _sign_text(flat, QUOTE_CHARS) or None
         self._look = (m.key, tile, flat)
+        self.looks_begun.append((m.key, tile))
 
     def _end_talk(self) -> None:
         """The conversation going on has ended: compare its text with the one before."""
@@ -1969,6 +2010,19 @@ class Explorer:
             return set()
         p.talked = True
         return {f"talked:{m.key}:{lid}"}
+
+    def spoke(self, key: str, lid: int, text: str) -> set[str]:
+        """A whole conversation with object ``lid`` of map ``key`` that began and ended between two readings, its
+        message closing by itself (item 123: Terra pressed A at the Jigglypuff of Pewter City's Pokémon Center on four
+        visits, read "JIGGLYPUFF: Puu pupuu!" and was sent back for "1 person not talked to"). Counted as any other."""
+        m = self.maps.get(key)
+        if m is None or lid not in m.people:
+            return set()
+        if self._conv is not None:
+            self._end_talk()
+        tokens = self._stop_said(m, lid, text)
+        self._end_talk()
+        return tokens
 
     def _first_box(self, m: MapMemory, lid: int, text: str) -> None:
         p = m.people.get(lid)
@@ -2480,10 +2534,17 @@ class Explorer:
     def _check_stops(self, story_moved: bool) -> None:
         """Forget the stops whose deciding flags and vars changed (WP7.54, "Stops that hold, second version"),
         and those nothing readable decides when the story moved on. A stop met in the act going on has its
-        values taken again instead: its own scene may still be setting them."""
+        values taken again instead: its own scene may still be setting them. One that turns everybody back as
+        things stand now (``_read_shut``) is never forgotten here (WP7.83)."""
         watch = self._watch
+        self._read_shut()
         for o in self.maps.values():
+            shut = self.shut_stops.get(o.key, ())
             for t in list(o.stops):
+                if t in shut:
+                    if watch is not None:
+                        self._take_watch(o, t, first=True)
+                    continue
                 if watch is None or (t in o.stop_watch and o.stop_watch[t] is None):
                     if story_moved:
                         _drop_stop(o, t)
@@ -2504,11 +2565,58 @@ class Explorer:
                 elif now[0] != o.stop_watch[t] or not now[1]:
                     _drop_stop(o, t)               # what decides it changed, or its event no longer fires
 
+    def _read_shut(self) -> None:
+        """Which of the stops met turn everybody back as the story stands now (``stopwatch.turns_back``), and the ground
+        past them (``PartsBook.past``), WP7.83. Such a stop holds at one meeting and for as long as that is so; the ways
+        out on that ground are no way for ``PlaceGuide`` while the player is on the other side. Without a reader that
+        can tell (a lag frame, made-up stops) what was read last stands."""
+        closed = getattr(self._watch, "closed", None)
+        if closed is None:
+            return
+        self.shut_stops, self.shut_ground = {}, {}
+        for o in self.maps.values():
+            found = {t: to for t in o.stops if (to := closed(o.key, t))}
+            if not found:
+                continue
+            self.shut_stops[o.key] = found
+            if self.parts is None or not hasattr(self.parts, "past"):
+                continue
+            memo = (o.key, frozenset(found), self.parts.version)
+            if memo not in self._shut_memo:
+                if len(self._shut_memo) > MAX_SHUT_MEMO:
+                    self._shut_memo.clear()
+                rows = []
+                for row in _rows(set(found)):
+                    front = sorted({u for t in row for u in found[t]}, key=lambda u: (u[1], u[0]))
+                    past = self.parts.past(o.key, frozenset(row), front)
+                    if past:
+                        rows.append((frozenset(row), past, front[0]))
+                self._shut_memo[memo] = rows
+            rows = self._shut_memo[memo]
+            if rows:
+                self.shut_ground[o.key] = rows
+        here = self._last[0] if self._last is not None else None
+        if here not in self.maps:
+            return
+        for key, rows in self.shut_ground.items():
+            m = self.maps[key]
+            for i, (row, past, _) in enumerate(rows):
+                if not _parts.past_reached(self, here, key, i):
+                    for t in row:
+                        if t in m.stop_info:
+                            m.stop_info[t].behind |= past
+
+    def past_shut(self, key: str, tile: tuple[int, int]) -> int | None:
+        """The row of ``shut_ground[key]`` that ``tile`` lies past, or None (WP7.83)."""
+        return next((i for i, (_, past, _f) in enumerate(self.shut_ground.get(key, ())) if tuple(tile) in past), None)
+
     def _stop_active(self, m: MapMemory, t: tuple[int, int]) -> bool:
-        """The stop at ``t`` is in force: met ``FIRM_STOP_TIMES`` times with the same message (it
+        """The stop at ``t`` is in force: it turns everybody back as things stand (WP7.83), or it was met ``FIRM_STOP_TIMES`` times with the same message (it
         holds until the player stands free on it or the story moves on), or within ``STOP_ACTS``."""
         if t not in m.stops:
             return False
+        if t in self.shut_stops.get(m.key, ()):
+            return True
         info = m.stop_info.get(t)
         return (info is not None and info.times >= FIRM_STOP_TIMES) or self.acts - m.stops[t] < STOP_ACTS
 
@@ -2548,9 +2656,25 @@ class Explorer:
         sw.past = {t: m.stop_info[t].behind for t in active if t in m.stop_info and m.stop_info[t].behind}
         return sw
 
+    def _clean_reach(self, m: MapMemory) -> None:
+        """Take off ``reach``, once per map and session, the tiles no walk ends on (``PartsBook.no_stop``) that the
+        player never stood on: a memory saved before WP7.82 counted the sea beside Routes 17 and 18 and before WP7.63's
+        planner model the whole slope of Cycling Road as reached, and until the next visit there "the west side has not
+        been seen", a side only such tiles show, went on being named from other places (WP7.83, item 104: 59 of Route
+        17's 2,857 tiles and 190 of Route 18's 401 are ground one can stop on)."""
+        if m.key in self._reach_clean:
+            return
+        self._reach_clean.add(m.key)
+        if self.parts is None or not hasattr(self.parts, "no_stop") or not (m.reach or m.reach_earlier):
+            return
+        wrong = self.parts.no_stop(m.key) - m.stood
+        m.reach -= wrong
+        m.reach_earlier -= wrong
+
     def _past_stops(self, m: MapMemory) -> tuple[set[tuple[int, int]], set[tuple[int, int]]]:
         """For a place the player is not in: (the tiles the planner reached there only past a stop in
         force, with the stop's own tile, the rest of the tiles it reached), from the last readings there."""
+        self._clean_reach(m)
         behind: set[tuple[int, int]] = set()
         for t, info in m.stop_info.items():
             if self._stop_active(m, t):
@@ -2575,7 +2699,7 @@ class Explorer:
         for p in book.known(m, m.key):
             if p == mine:
                 continue
-            shows = [s for s in far if s in _sides_in_view(m, mp.parts[p].tiles)]
+            shows = [s for s in far if s in _sides_in_view(m, book.ground_of(m.key, p))]
             if shows:
                 n = found.get(p)
                 rank = (n is None, n or 0, -len(shows), p)
@@ -2590,6 +2714,10 @@ class Explorer:
                                                   if len(shows) > 1 else f"the {SIDE_WORDS[shows[0]]} comes")
         return f"; from the {word} {they} into view: {_parts.reach_words(word, n)}"
 
+    def _sealed(self, key: str, tile: tuple[int, int]) -> bool:
+        """``tile`` of map ``key`` lies on ground nothing leads to (``PartsBook.sealed``, WP7.82)."""
+        return self.parts is not None and hasattr(self.parts, "sealed") and self.parts.sealed(key, tile)
+
     def unseeable(self, m: MapMemory) -> set[str]:
         """The sides of ``m`` where no map connects whose end no ground of the place brings on screen, stood in or not
         (the ROM's ground, objects left out): nobody ever sees that row, and there is nothing to say of it (WP7.78, item
@@ -2598,11 +2726,33 @@ class Explorer:
         sides = [s for s in SIDES if s in m.closed and s not in m.edges]
         if not sides or self.parts is None:
             return set()
+        blank = self.blank_sides(m)
+        sides = [s for s in sides if s not in blank]
+        if not sides:
+            return blank
         mp = self.parts.ground(m.key) or self.parts.raw(m.key)
         if mp is None or not mp.parts:
+            return blank
+        seen = set().union(*(_sides_in_view(m, p.tiles - self.parts.sealed_tiles(m.key)) for p in mp.parts))
+        return blank | {s for s in sides if s not in seen}
+
+    def blank_sides(self, m: MapMemory) -> set[str]:
+        """The sides of ``m`` where no map connects and whose last rows were never on screen, once everything there is in
+        the place was: all its ground and every tile the game puts something on (``PartsBook.anything``). Only walls are
+        left there, and whoever saw the place whole needs no look at them. The target never names such a side; the lists did
+        until WP7.83 (item 105): row 13 of the Celadon Department Store's roof, a wall under four rows of wall, was "the
+        south not seen" after Terra had seen all of the floor, and it went back twice for it (T25940, T26072 to T26085,
+        about 25 turns). While anything of the place is unseen nothing is left out: that would tell what the player has
+        not found out."""
+        sides = {s for s in SIDES if s in m.closed and s not in m.edges}
+        if not sides or self.parts is None or not hasattr(self.parts, "anything"):
             return set()
-        seen = set().union(*(_sides_in_view(m, p.tiles) for p in mp.parts))
-        return {s for s in sides if s not in seen}
+        sig = (len(m.seen), self.parts.version)
+        memo = self._blank_memo.get(m.key)
+        if memo is None or memo[0] != sig:
+            there = self.parts.anything(m.key)
+            memo = self._blank_memo[m.key] = (sig, there is not None and all(t in m.seen for t in there if m.inside(*t)))
+        return sides if memo[1] else set()
 
     # --- ground that changed, and part names given no more (WP7.71) -----------------------------
 
@@ -2724,6 +2874,7 @@ class Explorer:
         of several parts ``reach_earlier``), for the texts of other places (WP7.50); None when nothing is
         known of it (a memory saved before WP7.13, or ``part`` not reached on any visit since WP7.50): then
         nothing is left out for want of a walk."""
+        self._clean_reach(o)
         tiles = o.reach | o.reach_earlier
         if not tiles:
             return None
@@ -2800,6 +2951,26 @@ class Explorer:
 
     # --- rendering -----------------------------------------------------------------
 
+    def _unbroken_ice(self, m: MapMemory, x: int, y: int, ways: Distances | None) -> list[str]:
+        """``Thin ice seen here with no fall through it on record: (8,3); (15,5), no way found from here.`` (item 147):
+        the thin or cracked ice of the current place that has been on screen and is no exit yet, only for a player who
+        has fallen through ice before (what it does is theirs to find out). Terra fell into Icefall Cave B1F's west
+        part 70 times through the same five tiles, the only ones the exit list named, and gave the cave up: "the
+        available thin-ice routes have repeatedly led to the same area" (T30575)."""
+        terrain = getattr(ways, "terrain", None)
+        if terrain is None or not any(e.direction == BROKEN_ICE for o in self.maps.values() for e in o.exits.values()):
+            return []
+        found = sorted((t for t in m.seen if t not in m.exits and terrain.ice(*t) in (THIN_ICE, CRACKED_ICE)),
+                       key=lambda t: (t[1], t[0]))
+        if not found:
+            return []
+        words = []
+        for t in found[:MAX_EXITS]:
+            mark = _way_mark(ways.way(t), abs(t[0] - x) + abs(t[1] - y))
+            words.append(f"({t[0]},{t[1]})" + (f", {mark}" if mark else ""))
+        more = f"; and {len(found) - MAX_EXITS} more" if len(found) > MAX_EXITS else ""
+        return [f"Thin ice seen here with no fall through it on record: {'; '.join(words)}{more}."]
+
     def text(self, key: str, x: int, y: int, ways: Distances | None = None) -> str | None:
         """The block for the prompt while on map ``key`` at (x, y), or None if nothing of
         this map has been on screen. ``ways`` (``WayReader.read``: the planner's walks from
@@ -2818,9 +2989,12 @@ class Explorer:
         say = _StopSay(self, m)
         lines += _exit_lines(m, x, y, short, sw, say, _parts.exit_where(self, key), _parts.exit_dest(self, key),
                              undone=lambda to: self.leaves.exit_words(key, to))
+        lines += self._unbroken_ice(m, x, y, ways)
         lines += _people_lines(m, x, y, sw, say, self.acts)
         lines += _sign_lines(m, x, y)
-        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in _gone_over(m)]
+        lines += _unread_sign_lines(m, x, y, sw, say)
+        unseen = [s for s in ("up", "down", "left", "right") if s not in m.edges and s not in _gone_over(m)
+                  and s not in self.blank_sides(m)]
         if unseen:
             # With the planner's walks, a side whose end no walk from here brings on screen says so
             # (WP7.42): Route 4 west of its rocks was told "how far this place goes to the east" on
@@ -2863,7 +3037,11 @@ class Explorer:
                     parts.append(f"{short(o.name)} ({shown})")
                 else:
                     reached = _parts.unit_hops(self, key, o, part)
-                    far = "" if reached is not None else "; not reached by any way you have used"
+                    # a part the player stood in whose way has closed since is not "not reached" (item 121: Luna
+                    # T55190, Victory Road 3F 83 turns after standing there, the gates below shut again)
+                    been = _parts.stood_in(self, o.key, part)
+                    far = ("" if reached is not None else f"; {BEEN_THERE}" if been
+                           else "; not reached by any way you have used")
                     parts.append(f"{_parts.unit_name(self, o, part, short)[:-1]}: {shown}{far})")
             rest = [_parts.unit_name(self, o, p, short) for o, p in every[MAX_OTHER_MAPS:]]
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
@@ -2985,7 +3163,7 @@ class Explorer:
             counts = [_count(kinds.count(k), *_KIND_NOUNS[k]) for k in ("exit", "person", "thing", "sign") if k in kinds]
             sentences.append(f"The way to {_and(counts)} not tried yet was stopped at ({stop[0]},{stop[1]}) "
                              f"{say.about(stop)}.")
-        unseen = [s for s in SIDES if s not in m.edges and s not in _gone_over(m)
+        unseen = [s for s in SIDES if s not in m.edges and s not in _gone_over(m) and s not in self.blank_sides(m)
                   and (ways is not None or s not in self.unseeable(m))
                   and (ways is None or s in _sides_in_view(m, ways.tiles))]   # none no walk shows (WP7.42)
         side_stops = _stopped_sides(m, sw, unseen) if sw is not None else {}
@@ -3016,16 +3194,22 @@ class Explorer:
             for part in _parts.units(self, o):             # a place of several parts: each part (WP7.43)
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
+                n = _parts.unit_hops(self, key, o, part)
+                if o.key != key and (n is None or n > NEAR_EXITS):
+                    continue        # another place is named once the player is near it again (WP7.89)
                 left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o)),
                                     _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o),
                                     self._checked_kinds())
                 if o.key == key and part is not None and ways is not None:   # sides another part shows (WP7.55)
-                    view = _sides_in_view(o, self.parts.of(key).parts[part].tiles) - _sides_in_view(o, ways.tiles)
+                    view = _sides_in_view(o, self.parts.ground_of(key, part)) - _sides_in_view(o, ways.tiles)
                     unseen = [SIDE_WORDS[s] for s in SIDES if s not in o.edges and s in view]
                     if unseen:
                         left = left + [f"the {_and(unseen)} not seen"]
-                if left:
-                    rows.append((o, part, left, _parts.unit_hops(self, key, o, part)))
+                if not left:
+                    continue
+                if n is None and _parts.shut_off(self, key, o, part):    # past a guard (WP7.83)
+                    continue
+                rows.append((o, part, left, n))
         if not rows:
             return None
         rows.sort(key=lambda r: (r[3] is None, r[3] or 0, -r[0].visit, r[0].key, -1 if r[1] is None else r[1]))
@@ -3039,7 +3223,7 @@ class Explorer:
             if part is None:
                 far = "no way there known yet" if n is None else f"through {n} {'exit' if n == 1 else 'exits'}"
             else:
-                far = _parts.far_words(n)
+                far = _parts.far_words(n, n is None and _parts.stood_in(self, o.key, part))
             parts.append(f"in {_parts.unit_name(self, o, part, short)} ({far}): " + ", ".join(left))
         more = len(rows) - MAX_ELSEWHERE
         tail = f"; and {more} more {'place' if more == 1 else 'places'}" if more > 0 else ""
@@ -3155,6 +3339,7 @@ class Explorer:
             return None
         fresh = {t for t in ways.tiles if m.inside(*t)}
         self.here_reach = (key, x, y, frozenset(fresh))
+        self._clean_reach(m)
         self._keep_other_parts(m, fresh)
         if m.reach_visit == m.visit:
             m.reach |= fresh
@@ -3224,6 +3409,8 @@ class Explorer:
             p = f.side(small=True) if c == "small" else f.best(c)
             if p is not None:
                 return self._hold(key, p)
+        if f.far_left:          # only places too far away have something left: said of this place only (WP7.89)
+            return f.nothing_here().target(key)
         return None
 
     def _hold(self, key: str, p: "_Pick") -> "Target":
@@ -3252,10 +3439,22 @@ class Explorer:
         Since WP7.76: with two coordinates or more all inside the current place, the current place wins unless
         another place holds more than half of them (before: half or more). Luna's goal "press the switch at
         (20,16) with the boulder from (7,18)", written in Victory Road - 1F, went to Viridian City, whose sign
-        is at (20,16); one coordinate alone still goes to the place that holds it."""
+        is at (20,16); one coordinate alone still goes to the place that holds it.
+
+        First of all, since Dec 13, 2026 (item 109): the place named right after a coordinate (``tied_place``).
+
+        Since Dec 14, 2026 (item 122): when none of several named places holds a coordinate, the one named last before
+        the first coordinate and large enough for it, not the first named (``_named_before``); and a bare floor number
+        ("2F") is the floor of the current place's building (item 131, ``floor_named``)."""
         coords = coords_in(text)
         if not coords:
             return None
+        tied = tied_place(text, self.maps.values())
+        if tied is not None and any(tied.inside(*c) for c in coords):
+            return tied.name
+        floor = floor_named(text, self.maps.values(), self.maps[key].name if key in self.maps else None)
+        if floor is not None:
+            return floor.name
         hits = [o for o in sorted(self.maps.values(), key=lambda o: o.key)
                 if any(_holds(o, c) for c in coords)]
         named = _named_in(text, self.maps.values())
@@ -3265,7 +3464,7 @@ class Explorer:
         if any(o.key == key for o in hits):
             return self.maps[key].name
         if named:
-            return named[0].name
+            return (_named_before(text, named) or named[0]).name
         here = self.maps.get(key)
         if here is not None and hits and all(here.inside(*c) for c in coords) and len(coords) > 1 \
                 and max(sum(_holds(o, c) for c in coords) for o in hits) * 2 <= len(coords):
@@ -3338,6 +3537,19 @@ class Explorer:
         t = tuple(tile)
         return (t in o.exits or t in o.signs or t in o.sign_tiles or t in o.looks
                 or any(not p.gone and (p.x, p.y) == t for p in o.people.values()))
+
+    def led_here(self, key: str, tile: tuple[int, int]) -> str | None:
+        """For a walk_to with no way on map ``key``: "In Victory Road - 1F, (3,2) is stairs or an entrance that leads
+        here.", when ``tile`` is a way on the place the player came from at the last map change and it leads to
+        ``key`` (WP7.82); else None."""
+        if not self.crossings or self.crossings[-1][1] != key:
+            return None
+        left = self.maps.get(self.crossings[-1][0])
+        e = left.exits.get(tuple(tile)) if left is not None and left.key != key else None
+        if e is None or not (e.leads_key == key if e.used else e.came_key == key):
+            return None
+        return next((f"{c[0].upper()}{c[1:]}." for c in self.elsewhere_list(key, tile, len(self.maps))
+                     if c.startswith(f"in {_shortener(self.maps[key].name)(left.name)}, ")), None)
 
     def elsewhere_list(self, key: str, tile: tuple[int, int], limit: int = MAX_ELSEWHERE,
                        named: str | None = None) -> list[str]:
@@ -3512,6 +3724,7 @@ class Explorer:
             m = self.maps.get(key)
             if m is None:
                 self.maps[key] = saved
+                saved.sealed = partial(self._sealed, key)
                 continue
             m.seen |= saved.seen
             m.stood |= saved.stood
@@ -3601,7 +3814,7 @@ class Explorer:
         for source, _, act in self.crossings:
             m = self.maps.get(source)
             if m is not None and act in m.stops.values() and not any(act in e.passes for e in m.exits.values()):
-                _forget_carried(m, act)
+                _forget_carried(m, act, self.shut_stops.get(m.key, ()))
 
     def _targets_json(self) -> dict[str, Any]:
         return {
@@ -3652,6 +3865,8 @@ STOP_ACTS = 30
 (``MapMemory.stops``): long enough not to send the player back into it again and again, short
 enough that a script the story has since switched off (Oak stopping the player at the edge of
 Pallet Town) does not close the way for good."""
+MAX_SHUT_MEMO = 64
+"""Results of ``Explorer._read_shut`` kept (one per map, its stops and the objects standing)."""
 FIRM_STOP_TIMES = 2
 """A stop met this many times in a row with the same message does not lapse after ``STOP_ACTS`` (WP7.19):
 it holds until the player stands free on its tile or the story moves on (``Explorer.update``'s
@@ -3792,7 +4007,7 @@ class _Pick:
     """For another place (class 4): the kind of what it has left, 1 to 3 as the classes (WP7.22)."""
 
     def target(self, key: str) -> Target:
-        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side", 6: "left_here"}[self.cls]
+        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side", 6: "left_here", 7: "nothing"}[self.cls]
         return Target(self.text, key, self.tile, self.steps, kind, self.press)
 
 
@@ -3808,13 +4023,14 @@ def _place_rank(kind: int, hops: int) -> tuple[int, int, int]:
     return hops + KIND_EXITS * (kind - 1), hops, kind
 
 
-def _forget_carried(m: MapMemory, act: int) -> None:
+def _forget_carried(m: MapMemory, act: int, shut=()) -> None:
     """The message a step onto a stop of ``m`` started in ``act`` ended with the game taking the player
     to another place (no direction pressed, a text box up at the last reading there): the scene that
     stop started has played, and the stop closes nothing any more (WP7.18). Met in the Nov 29 22:13
     Gemma run: Oak's "Hey! Wait!" at (13,1) of Pallet Town led the player into the lab, and the stop
-    kept the town's north edge out of the target for the first 9 turns back after the starter."""
-    for t in [t for t, a in m.stops.items() if a == act]:
+    kept the town's north edge out of the target for the first 9 turns back after the starter. Not one of ``shut``
+    (WP7.83): Vermilion's sailor, whose ferry took the player to the islands, lets nobody past him the next time."""
+    for t in [t for t, a in m.stops.items() if a == act and t not in shut]:
         _drop_stop(m, t)
 
 
@@ -4087,6 +4303,19 @@ def _near_walked(m: MapMemory) -> set[tuple[int, int]]:
     return {(sx + dx, sy + dy) for sx, sy in m.stood for dx in range(-r, r + 1) for dy in range(-r, r + 1)}
 
 
+def _rows(tiles: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
+    """``tiles`` in groups of neighbours, corners included, first in reading order first (WP7.83: Route 23's badge guard
+    stands at (10..12,148) and (13..14,149))."""
+    out, left = [], sorted(tiles, key=lambda t: (t[1], t[0]))
+    while left:
+        group = {left.pop(0)}
+        while (more := [t for t in left if any(_cheb(t, g) <= 1 for g in group)]):
+            group.update(more)
+            left = [t for t in left if t not in group]
+        out.append(group)
+    return out
+
+
 def _patches(tiles: set[tuple[int, int]]) -> list[set[tuple[int, int]]]:
     """The groups of side-by-side tiles (up, down, left, right) of ``tiles``, of ``MIN_PATCH`` or more."""
     out, left = [], set(tiles)
@@ -4323,6 +4552,7 @@ class _Finder:
         self._windows: dict[str, _Window] = {}
         self._near: set[tuple[int, int]] | None = None
         self._left: dict = {}          # ``_left_in`` of each place and part, while ``targets_done`` stays
+        self.far_left = False          # ``elsewhere`` left out a place with something left, too far away (WP7.89)
 
     # --- shared ------------------------------------------------------------------------
 
@@ -4597,6 +4827,7 @@ class _Finder:
         here = self.m.key
         hops = guide.hops_from(here)
         rows = []
+        far = []
         mine = self._my_part()
         for o in self.ex.maps.values():
             if (o.key == here and mine is None) or o.key not in hops or not o.seen \
@@ -4606,6 +4837,9 @@ class _Finder:
                 if o.key == here and (part is None or part == mine):
                     continue           # this place's other parts (WP7.55), never the one the player is in
                 n = hops[o.key] if part is None else _parts.unit_hops(self.ex, here, o, part)
+                if n is not None and n > NEAR_EXITS and o.key != here:
+                    far.append((o, part))      # named only once the player is near it again (WP7.89)
+                    continue
                 found = self._left_in(o, guide, hops, part) if n is not None else None
                 if found is not None and (within is None or _place_rank(found[0], n) <= within):
                     rows.append((_place_rank(found[0], n), -o.visit, o.key, -1 if part is None else part, o, found, n))
@@ -4614,9 +4848,10 @@ class _Finder:
             best = None
             goal = {o.key} if part < 0 else {(o.key, part)}
             for _, link in guide.toward(here, goal):
-                found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
                 if link.kind == K_EDGE:
-                    found = [w for w in found if w.press is None and w.stand in link.tiles]
+                    found = [w for w in (self.ways.edge_way(link.tiles, link.direction),) if w is not None]
+                else:
+                    found = [w for w in (self.ways.way(t) for t in link.tiles) if w is not None]
                 for w in found:
                     if self.clear(w.stand, w.steps) and (best is None or w.steps < best[1].steps):
                         best = (link, w)
@@ -4626,7 +4861,19 @@ class _Finder:
             pick = self._elsewhere_pick(o, n, link, way, left, None if part < 0 else part)
             pick.way_out, pick.left = kind == 1, kind
             return pick
+        if only is None and within is None and not self.far_left:
+            self.far_left = any(self._left_in(o, guide, hops, part) is not None for o, part in far)
         return None
+
+    def nothing_here(self) -> _Pick:
+        """``NOTHING_HERE`` as the target (kind ``nothing``: no walk; an explore finds no target), when only places
+        more than ``NEAR_EXITS`` exits away have something left (WP7.89). With what was left alone here (class 6
+        set aside), and in the dark, in the words of ``_elsewhere_pick``."""
+        lead = f"{NOTHING_HERE} that the light shows" if self.m.dark else NOTHING_HERE
+        here = self.ex.left_here(self.m.key, *self.at)
+        if here is not None:
+            lead = f"Left here: {here.words(self.ex.acts)}. Apart from that, n{lead[1:]}"
+        return _Pick(7, None, self.at, 0, f"{lead}.")
 
     def _elsewhere_pick(self, o: MapMemory, n: int, link, way: Way, left: str, part: int | None = None) -> _Pick:
         press = link.direction if link.kind == K_EDGE else way.press
@@ -4690,7 +4937,7 @@ class _Finder:
                 # another part of the place the player is in (``reach`` holds only the walks from where the
                 # player stands), or of a place last left from another part. The part's own ground, all of it
                 # mutually walkable, stands for those walks.
-                reach = set(mp.parts[part].tiles) - behind
+                reach = set(self.ex.parts.ground_of(o.key, part)) - behind
         if not reach:
             return None
         groups = [g for g in _groups(o) if g.untried and _exit_reached(g, reach) and not self.done(o.key, 1, g.tiles[0])]
@@ -4793,6 +5040,8 @@ class _Finder:
                     return None, "reached"
             elif o is None or o.key not in hops or self._left_in(o, guide, hops) is None:
                 return None, "reached"
+            elif hops[o.key] > NEAR_EXITS:
+                return None, "far"          # named again once the player is near it (WP7.89); not set aside
             p = self.elsewhere(only=held.ident)
         return (p, "") if p is not None else (None, "unreachable")
 
@@ -4818,6 +5067,72 @@ def coords_in(text: str) -> list[tuple[int, int]]:
         if tile not in out:
             out.append(tile)
     return out
+
+
+_OF_PLACE = re.compile(r"\s*,?\s*(?:on|in|of|at|inside)\s+(?:the\s+)?", re.I)
+
+
+def tied_place(text: str, maps) -> MapMemory | None:
+    """The place of ``maps`` the text gives its coordinates in: named right after one ("the floor switch at (20,16) on
+    Victory Road - 1F (south part)"); None when none is, or two coordinates are given in different places. Whatever else
+    the text names or the memory holds at those numbers, this is the place meant (item 109: that goal of Luna's, T52005,
+    which also names Victory Road - 2F, was tagged "[in Viridian City]" and read "(In Viridian City, (20,16) is a sign that
+    says ...)" for 100 turns)."""
+    maps, found = list(maps), {}
+    for hit in _COORDS.finditer(text or ""):
+        after = _OF_PLACE.match(text, hit.end())
+        if after is None:
+            continue
+        rest = text[after.end():]
+        named = _named_in(rest, maps)
+        if named and any(_folded(rest).startswith(_folded(w)) for w in (named[0].name.split(" - ")[0],
+                                                                        named[0].name.split(" - ")[-1])):
+            found[named[0].key] = named[0]
+    return next(iter(found.values())) if len(found) == 1 else None
+
+
+_FLOOR = re.compile(r"(?<![\w-])(?:B?\d{1,2}F)(?!\w)", re.I)
+
+
+def floor_named(text: str, maps, at: str | None) -> MapMemory | None:
+    """The floor a text names by its bare number ("the 2F floor switch at (2,19)") of the area of the place labelled
+    ``at``, when no place is named by its label, no other area either, one floor only, and every coordinate of the text lies
+    inside it; else None (item 131: that goal of Luna's, written of Victory Road - 2F, was tagged "[in Victory Road - 1F]"
+    and read "(Here in Victory Road - 1F, (2,19) is off screen now; no way found from here ...)" on 1F, T56318 on)."""
+    floors = {f.upper() for f in _FLOOR.findall(text or "")}
+    coords = coords_in(text)
+    area, sep, _ = (at or "").partition(" - ")
+    maps = list(maps)
+    if len(floors) != 1 or not coords or not sep or _named_in(text, maps):
+        return None
+    folded = _folded(text)
+    if any(other != area and re.search(_label_pattern(other), folded) for other in {m.name.split(" - ")[0] for m in maps}):
+        return None
+    floor = floors.pop()
+    found = [m for m in maps if m.name.partition(" - ")[0] == area and m.name.partition(" - ")[2].upper() == floor]
+    return found[0] if len(found) == 1 and all(found[0].inside(*c) for c in coords) else None
+
+
+def _named_before(text: str, named: list[MapMemory]) -> MapMemory | None:
+    """Of the places a text names, the one named last before its first coordinate, when that tile lies inside it; else
+    None (item 122: Luna's goal "Find a reliable route from Route 22 - North Entrance through Route 23 to Victory Road -
+    3F, then press the floor switch at (7,7) in the north part" read "(In Route 22 - North Entrance, (7,7) is ground you
+    have walked on.)" on 92 prompts)."""
+    first = _COORDS.search(text or "")
+    before = text[:first.start()] if first else ""
+    last = None
+    for m in named:
+        at = [h.start() for h in re.finditer(_label_pattern(m.name), _folded(before))]
+        if at and (last is None or at[-1] > last[0]):
+            last = (at[-1], m)
+    coords = coords_in(text)
+    return last[1] if last is not None and coords and last[1].inside(*coords[0]) else None
+
+
+def _label_pattern(name: str) -> str:
+    """A place's label as a text may write it: its " - " as a space, a dash or a colon (WP7.76)."""
+    return (r"(?<![\w])" + r"\s*[-\u2013\u2014:,]?\s*".join(re.escape(p) for p in _folded(name).split(" - "))
+            + r"(?![\w])")
 
 
 def _used_words(n: int) -> str:
@@ -4894,8 +5209,7 @@ def _named_in(text: str, maps) -> list[MapMemory]:
         for name in names:
             # the " - " between a town and its building may be written as a space, a dash or a colon (WP7.76: "Victory
             # Road 1F" for "Victory Road - 1F")
-            pattern = r"\s*[-\u2013\u2014:,]?\s*".join(re.escape(part) for part in name.split(" - "))
-            for hit in re.finditer(r"(?<![\w])" + pattern + r"(?![\w])", folded):
+            for hit in re.finditer(_label_pattern(name), folded):
                 found.append((hit.start(), hit.end(), m))
     kept: list[tuple[int, int, MapMemory]] = []
     for start, end, m in sorted(found, key=lambda f: (f[0], -(f[1] - f[0]))):
@@ -5172,6 +5486,9 @@ def _groups(m: MapMemory) -> list[_Group]:
             if len(tiles) > 1:
                 break
         members = [m.exits[p] for p in tiles]
+        if e.kind == K_EDGE and m.sealed is not None and not any(x.used or x.came_from for x in members) \
+                and m.sealed(t):
+            continue                # an edge of ground nobody can get to is no way out (WP7.82)
         groups.append(_Group(
             e.kind, e.direction, tiles,
             used=any(x.used for x in members),
@@ -5398,9 +5715,9 @@ def _group_way(g: _Group, ways: Distances) -> Way | None:
     """The shortest of the planner's walks to the tiles of an exit group (onto an edge tile,
     through a door, stairs or mat). For an edge only a walk that stands on the edge tile counts
     (one with someone standing there would stop beside it, which crosses nothing)."""
-    found = [w for w in (ways.way(t) for t in g.tiles) if w is not None]
     if g.kind == K_EDGE:
-        found = [w for w in found if w.press is None and w.stand in g.tiles]
+        return ways.edge_way(g.tiles, g.direction)          # WP7.84: a tile with ground past it first
+    found = [w for w in (ways.way(t) for t in g.tiles) if w is not None]
     return min(found, key=lambda w: w.steps) if found else None
 
 
@@ -5597,6 +5914,27 @@ def _sign_lines(m: MapMemory, px: int, py: int) -> list[str]:
     shown = [f'{_tiles_label(m.sign_group(t))} "{text}"' for t, text in signs[:MAX_SIGNS]]
     more = f"; and {len(signs) - MAX_SIGNS} more further away" if len(signs) > MAX_SIGNS else ""
     return ["Signs read here, nearest first: " + "; ".join(shown) + more + "."]
+
+
+def _unread_sign_lines(m: MapMemory, px: int, py: int, sw: "_StopWays | None" = None,
+                       say: "_StopSay | None" = None) -> list[str]:
+    """The signs of this place seen and not read, with their tiles (item 117): another place's line counts them ("in
+    Pewter City (through 19 exits): 2 signs not read"), and in the town nothing named them once they were off the
+    screen, so Terra went there three times, looked along the edges and left with "no unread signs listed" (T27531)."""
+    unread = sorted(m.unread_signs(), key=lambda t: (abs(t[0] - px) + abs(t[1] - py), t[1], t[0]))
+    if not unread:
+        return []
+    shown = []
+    for t in unread[:MAX_SIGNS]:
+        label = _tiles_label(m.sign_group(t))
+        if sw is not None:
+            way, stop = sw.find(lambda d: d.way(t))  # noqa: B023 (called at once)
+            mark = say(stop) if stop is not None else _way_mark(way, abs(t[0] - px) + abs(t[1] - py))
+            if mark:
+                label += f", {mark}"
+        shown.append(label)
+    more = f"; and {len(unread) - MAX_SIGNS} more further away" if len(unread) > MAX_SIGNS else ""
+    return ["Signs seen here and not read yet, nearest first: " + "; ".join(shown) + more + "."]
 
 
 # --- novelty ------------------------------------------------------------------------

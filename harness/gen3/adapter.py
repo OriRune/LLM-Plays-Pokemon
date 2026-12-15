@@ -216,6 +216,14 @@ WP8.60. A ``ProgressRecord`` (``progress.py``) sees every settled reading and ev
 did it and how it was closed again; ``progress_record()`` gives its two texts for the last ``observe``. Saved in the
 sidecar as ``progress``; a checkpoint load merges, ``resume`` with ``keep_memory`` false starts with none. The act's
 pushes, openings and losses are in ``act_details`` as ``progress``.
+
+WP7.90. An ``ObstacleRecord`` (``obstacles.py``) keeps the obstacles the player tried again and again: a walk_to or
+go_to that found no way (from the act's walks) and a step that started a message by itself after which the game put the
+player back (the exploration memory's stop at the reading, completed at the first free reading after it), each try
+stamped with the story, the boulders' tiles, the collision of the map, the party's moves and the key items.
+``obstacle_record()`` gives its text for the last ``observe``. Saved in the sidecar as ``obstacles``; a checkpoint load
+replaces it, ``resume`` with ``keep_memory`` false starts with none. The act's tries are in ``act_details`` as
+``obstacles``.
 """
 from __future__ import annotations
 
@@ -223,6 +231,7 @@ import copy
 import dataclasses
 import hashlib
 import json
+import struct
 from pathlib import Path
 from typing import Any, Sequence
 
@@ -259,16 +268,18 @@ from harness.gen3.owned import owned_species
 from harness.gen3.places import PlaceGuide
 from harness.gen3.profiles import profile_for
 from harness.gen3.progress import ProgressRecord                  # WP8.60
+from harness.gen3.obstacles import KEY_POCKETS, ObstacleRecord, ground_bits, stamp_from_parts   # WP7.90
 from harness.gen3.reader import Reader
 from harness.gen3.savepoints import MAX_KEPT as MAX_SAVE_MOMENTS, SavePoints, is_free as _free_start
 from harness.gen3.savepoints import BATTLE_TYPE_TRAINER, BOSS_CLASSES, party_wiped, whited_out_text
 from harness.gen3.trainers import TRAINER_CLASS, TRAINER_SIZE, TRAINERS_COUNT, trainer_name
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.stopwatch import Values as StopValues, coord_events_at, header_of, stop_speaker, stop_watch
+from harness.gen3.stopwatch import StopReader, Values as StopValues, coord_events_at, header_of, stop_speaker
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
 from harness.gen3.transcript import BattleTranscript, MoveTable, legal_moves  # WP8.52
+from harness.gen3.moverecord import MoveRecord, learning_box  # WP7.91
 
 SIDECAR_SUFFIX = ".adapter.json"
 SB1_TRAINER_REMATCHES = 0x063A  # SaveBlock1.trainerRematches (include/global.h), u8 per local id
@@ -450,6 +461,14 @@ class Gen3Adapter:
         """The wild battles fought and the last catch (WP8.45; ``battlerecord.py``)."""
         self.transcript = BattleTranscript()
         """Every box of every act a battle touched, and the uses derived from them (WP8.52; ``transcript.py``)."""
+        self.move_ledger = MoveRecord()
+        """The player's own record with each party member's moves (WP7.91; ``moverecord.py``)."""
+        self._learning: tuple[str, str] | None = None
+        """The last "<NICK> wants to learn the move X." box seen (WP7.91)."""
+        self._move_turn: int | None = None
+        """The core's turn of the last ``move_record`` call: the act that follows is that turn's (WP7.91)."""
+        self._forget_member: str | None = None
+        """The summary screen's Pokémon on the move to forget of the last ``observe`` (WP7.91)."""
         self._decision_data: dict[str, Any] | None = None
         """The facts data of the last ``observe`` (WP8.52: ``matchup_line`` reads it)."""
         self._observed: tuple[str, str] | None = None
@@ -466,7 +485,10 @@ class Gen3Adapter:
         # --- end WP8.53 to WP8.55 ---
         self.progress = ProgressRecord()
         """The ground the player opened with a boulder, and how it was lost (WP8.60; ``progress.py``)."""
+        self.obstacles = ObstacleRecord()
+        """The obstacles the player tried again and again, and what changed between the tries (WP7.90)."""
         self.executor.on_push = self._on_push
+        self.executor.on_spoke = self._on_spoke
         self._arrivals: dict[str, int] = {}
         """By map key: the exploration memory's act clock at the first reading on that map (WP8.18); 0
         for the trial's first place and for maps known before the record began."""
@@ -494,14 +516,10 @@ class Gen3Adapter:
     def _stop_watch(self):
         """What decides each stop, for ``Explorer.update`` (WP7.54): (map key, tile) -> (the values of the
         flags and vars that decide a stop there, whether a coord event there fires now), or None when nothing
-        readable decides it. The save block's flags and vars are read once, at the first stop asked about.
-        Not on a lag frame (the save block may be half-moved): the caller passes None then."""
-        values = StopValues(self._flags)
-
-        def watch(key: str, tile: tuple[int, int]):
-            w = stop_watch(self.bridge, self.profile, key, tile)
-            return None if w is None else values.of(w)
-        return watch
+        readable decides it; and ``closed``, where a stop puts everybody back who steps onto it (WP7.83). The save
+        block's flags and vars are read once, at the first stop asked about. Not on a lag frame (the save block may
+        be half-moved): the caller passes None then."""
+        return StopReader(self.bridge, self.profile, self._flags)
 
     def _stop_speaker(self, key: str):
         """Who a stop's scene on map ``key`` turns to before its message, for ``Explorer.update`` (WP7.57):
@@ -529,6 +547,8 @@ class Gen3Adapter:
                              trainer_battle=battle is not None and bool(battle.is_trainer))
         field_text = facts.mode_state.detail in _FIELD_TEXT
         story_bytes = read_story_bytes(self.bridge, self._flags)
+        stop_before = self._stop_here(key, s.x, s.y)                      # WP7.90
+        came = self._reading[0].snapshot if self._reading is not None else None
         self._novelty |= self.explorer.update(key, facts.location, s.x, s.y, tm, size,
                                               _DIRECTION.get(button) if button is not None else None, people,
                                               read_sign(self.bridge, self.profile, facts), s.facing,
@@ -556,6 +576,117 @@ class Gen3Adapter:
         self.wild_record.see(facts.data, self.events.acts)
         self.transcript.see(facts.data, self.events.acts)      # WP8.52: battles open and close on readings
         self._progress_reading(facts, key)                     # WP8.60
+        self._obstacle_reading(facts, key, stop_before, came)  # WP7.90
+
+    # --- WP7.90 ---
+
+    def _stop_here(self, key: str, x: int, y: int) -> tuple[int, int] | None:
+        """The exploration memory's stop on (x, y) of map ``key`` as (identity, times), to see whether a reading met it."""
+        m = self.explorer.maps.get(key)
+        info = m.stop_info.get((x, y)) if m is not None else None
+        return (id(info), info.times) if info is not None else None
+
+    def _obstacle_reading(self, facts: Facts, key: str, stop_before, came) -> None:
+        """One settled reading for the obstacle record (WP7.90): a stop met here (the exploration memory counted a step
+        onto this tile that started a message by itself), and the completion of the stop met before. Never fails the act."""
+        if facts.mode_state.detail == "quest_log":
+            return
+        s = facts.snapshot
+        try:
+            m = self.explorer.maps.get(key)
+            info = m.stop_info.get((s.x, s.y)) if m is not None else None
+            if info is not None and m.stops.get((s.x, s.y)) == self.explorer.acts \
+                    and (id(info), info.times) != stop_before:
+                back = (came.x, came.y) if came is not None and (came.map_group, came.map_num) == (s.map_group, s.map_num) \
+                    else None
+                self.obstacles.stop_met(key, facts.location, (s.x, s.y), back, info.text, self.events.acts)
+            free = facts.mode == "overworld" and facts.mode_state.detail == "free"
+            self.obstacles.reading(key, (s.x, s.y), free, self.events.acts, lambda: self._obstacle_stamp(facts, key))
+        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            pass
+
+    def _obstacle_stamp(self, facts: Facts, key: str) -> dict[str, Any]:
+        """What the game keeps that could change an obstacle's answer, read now (``obstacles`` module docstring): the
+        story (``evidence.stop_story``), the tiles of the map's Strength boulders, the collision of its blocks, the
+        party's moves and the key items and TMs held."""
+        from harness.gen3.ground import _blocked
+        story = _story(facts, read_story_bytes(self.bridge, self._flags), self.tracker.all_true(), self.profile)
+        objects = getattr(self.explorer.parts, "objects", None)
+        boulders = [now for now, _ in objects.boulders(key).values()] if objects is not None else []
+        rows = self.executor.ground.last(key)
+        moves = [mv.name for p in facts.party for mv in (p.moves or ()) if mv.name]
+        bag = facts.snapshot.bag or {}
+        keys = [i.name for pocket in KEY_POCKETS for i in bag.get(pocket, ())]
+        return stamp_from_parts(story, boulders, ground_bits(rows, _blocked), moves, keys)
+
+    def _obstacle_walks(self, details: dict[str, Any], stamp: dict[str, Any] | None) -> None:
+        """The act's walks for the obstacle record (WP7.90): a walk_to or go_to that found no way and pressed nothing is
+        a try (stamped as the act began: nothing it did came before it); one that pressed something ends the record of
+        its target."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro"):
+            return
+        facts = reading[0]
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        try:
+            for w in details.get("walks") or ():
+                target = w.get("target")
+                what = str(w["go_to"]) if w.get("go_to") else (f"({target[0]},{target[1]})" if target else "")
+                if not what:
+                    continue
+                if w.get("ended") == "no_way" and not w.get("presses"):
+                    start = w.get("start") or (s.x, s.y)
+                    self.obstacles.walk_failed(key, facts.location, what, facts.part, (int(start[0]), int(start[1])),
+                                               w.get("why"), self.events.acts, stamp)
+                elif w.get("presses"):
+                    self.obstacles.walk_went(key, what)
+        except Exception:  # noqa: BLE001
+            pass
+
+    def _obstacle_begin(self) -> dict[str, Any] | None:
+        """The start of an act for the obstacle record: where the player stands, and the stamp as the act begins."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro"):
+            self.obstacles.begin_act(None, None)
+            return None
+        s = reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        self.obstacles.begin_act(key, (s.x, s.y))
+        try:
+            return self._obstacle_stamp(reading[0], key)
+        except Exception:  # noqa: BLE001
+            return None
+
+    def _obstacle_end(self, details: dict[str, Any], stamp: dict[str, Any] | None) -> dict[str, list] | None:
+        """The end of an act for the obstacle record: its walks, where the act left the player, and what was recorded."""
+        self._obstacle_walks(details, stamp)
+        reading = self._reading
+        if reading is not None and not reading[0].data.get("intro"):
+            s = reading[0].snapshot
+            self.obstacles.end_act(f"{s.map_group}.{s.map_num}", (s.x, s.y), self.events.acts)
+        return self.obstacles.take_log()
+
+    def obstacle_record(self) -> dict[str, Any] | None:
+        """The obstacle record's text for the last ``observe`` (WP7.90; ``ObstacleRecord.view``): ``{"text",
+        "contrast", "why", "obstacles", "tries", "dead"}`` while the player is free to walk on the map of an obstacle
+        tried at least three times and the last act made a try of it, arrived on its map or came onto a tile it was
+        tried from, or, not free, when the last act made a try of a stop and ended in the scene the same step started
+        again; else None. Reads RAM (the story, the boulders, the blocks) and memory only; no frame passes."""
+        reading = self._reading
+        if reading is None or reading[0].data.get("intro"):
+            return None
+        facts = reading[0]
+        s = facts.snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        free = facts.mode == "overworld" and facts.mode_state.detail == "free"
+        if not self.obstacles.any_shown(key):
+            return None
+        openings = [o.to_json() for o in self.progress.openings.values()]
+        return self.obstacles.view(key, (s.x, s.y), facts.part, free, self.events.acts,
+                                   self._obstacle_stamp(facts, key), openings)
+
+    # --- end WP7.90 ---
 
     def _progress_reading(self, facts: Facts, key: str) -> None:
         """One settled reading for the progress record (WP8.60). Never fails the act."""
@@ -568,6 +699,19 @@ class Gen3Adapter:
                               party_wiped(facts.data))
         except Exception as e:  # noqa: BLE001 - a record is help, never a reason to lose the act
             self.progress.failed(e)
+
+    def _on_spoke(self, lid: int, tile: tuple[int, int], text: str) -> str | None:
+        """An object's message came and closed by itself during one press (``Executor.on_spoke``, item 123)."""
+        if self._reading is None:
+            return None
+        s = self._reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+        self._novelty |= self.explorer.spoke(key, lid, text)
+        m = self.explorer.maps.get(key)
+        p = m.people.get(lid) if m is not None else None
+        if p is None:
+            return None
+        return f"{self.explorer.speaker_of(key, lid) or f'the {p.word}'} at ({tile[0]},{tile[1]})"
 
     def _on_push(self, push, boulder: int) -> None:
         """A boulder the last press pushed (``Executor.on_push``), for the progress record (WP8.60)."""
@@ -733,6 +877,7 @@ class Gen3Adapter:
             shown_facts = shown_facts.replace("\nMode: ", f"\n{STRENGTH_OFF_WORDS}\nMode: ", 1)      # WP7.77
         self._observed = (facts.mode, shown_facts)
         self._observe_data = data       # WP8.53 to WP8.55
+        self._see_move_screen(facts)    # WP7.91
         self._decision_data = facts.data                         # WP8.52
         dialog = facts.dialog_text
         if self.menu_choice and cleared:
@@ -776,9 +921,11 @@ class Gen3Adapter:
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
         if self._target_at == (key, s.x, s.y):
-            return self.last_target
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
-        return self.explorer.target(key, s.x, s.y, ways, count=False)
+            target = self.last_target
+        else:
+            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
+            target = self.explorer.target(key, s.x, s.y, ways, count=False)
+        return None if target is not None and target.kind == "nothing" else target   # nothing to walk to (WP7.89)
 
     def recap_points(self, record: dict, state=None) -> tuple[list, dict]:
         """What the game says happened by one logged turn record, for the core's recaps of earlier play
@@ -805,7 +952,8 @@ class Gen3Adapter:
         of describing the current place's plain tiles (WP8.19). ``reach``: the core shows the planner's
         marks (the ``pathfinder`` switch), so a coordinate of the current place gets the explored text's
         mark of the way to it, "no way found from here" or "N steps from here" (WP8.20), from the
-        walks the last ``observe`` read. From the last settled reading and the exploration memory only;
+        walks the last ``observe`` read. With ``reach``, a text with no coordinates that names a place every known way
+        to which leads past a stop that turns everybody back says what stops it (WP7.83). From the last settled reading and the exploration memory only;
         reads nothing, no frame passes."""
         from harness.gen3.spots import Spotter, spot_text
         reading = self._reading
@@ -818,7 +966,11 @@ class Gen3Adapter:
         cached = self.__dict__.get("_spotter")
         if cached is None or cached[0] is not reading or cached[1] is not ways:
             cached = self._spotter = (reading, ways, Spotter(self.explorer, key, reading[1], self.profile, ways))
-        return spot_text(text, cached[2], about, written)
+        note = spot_text(text, cached[2], about, written)
+        places = getattr(self.executor, "places", None)
+        if note is None and reach and places is not None:
+            note = places.shut_place_note(text, key)           # WP7.83: the goal's place lies past a stop that holds
+        return note
 
     def entries_note(self, entries: list[tuple[str, str | None]]) -> str | None:
         """Where the boulders of this place were last seen, when a shown memory entry gives a boulder of it another
@@ -1062,6 +1214,62 @@ class Gen3Adapter:
             reach=lambda t: ways is not None and tuple(t) in ways.tiles,
             boulder=lambda i: (standing[i][0], i in screen) if i in standing else None)
 
+    # --- WP7.91: the player's own record with its moves, where a move is learned or forgotten ------------------
+
+    def _move_act(self, start: dict[str, Any] | None, end: dict[str, Any] | None,
+                  transcript: dict[str, Any] | None, result: ActResult) -> None:
+        """Feed the move record one act, as ``MoveRecord.from_log`` reads a turn record: the act's attributed uses
+        (the transcript's record of the act) against the party at its start, then what changed from its first to
+        its last reading. Never fails the act."""
+        try:
+            if (result.details or {}).get("quest_log"):
+                return
+            if isinstance(transcript, dict) and not transcript.get("excluded") and transcript.get("battles"):
+                n = transcript["battles"][0]
+                b = self.transcript.battles.get(n) or {}
+                battle = ((transcript.get("act") or [None])[0], n)
+                self.move_ledger.add_uses(battle, transcript.get("uses") or (), start,
+                                          trainer=bool(b.get("trainer")), turn=self._move_turn)
+            self.move_ledger.end_act(start, end, result.seen_text, self._move_turn,
+                                     whited_out=whited_out_text(result.seen_text))
+            box = learning_box(result.seen_text)
+            if box is not None:
+                self._learning = box
+        except Exception:  # noqa: BLE001 - a record is help, never a reason to lose the act
+            pass
+
+    def _see_move_screen(self, facts: Facts) -> None:
+        """The learn box on the screen of this ``observe`` and, on the move to forget, whose summary it is (from
+        the summary screen's own copy of the Pokémon: personality and OT id)."""
+        self._forget_member = None
+        try:
+            box = learning_box([facts.mode_state.text or ""])
+            if box is not None:
+                self._learning = box
+            if facts.mode_state.detail == "forget_move":
+                ptr = self.bridge.read32(self.profile.symbol("sMonSummaryScreen"))
+                if ptr >> 24 == 0x02:
+                    from harness.gen3.mode import SUMMARY_MON
+                    personality, ot_id = struct.unpack("<II", self.bridge.read_range(ptr + SUMMARY_MON, 8))
+                    self._forget_member = f"{personality}:{ot_id}"
+        except Exception:  # noqa: BLE001
+            self._forget_member = None
+
+    def move_record(self, scope: str = "game", battles: int = 4, turn: int | None = None) -> dict[str, Any] | None:
+        """The player's own record with the moves of the Pokémon learning or forgetting a move, while the last
+        ``observe`` shows such a decision (WP7.91; ``MoveRecord.text``): ``{"lines", "member", "nick", "to_learn",
+        "screen", "scope", "facts_text"}``, ``facts_text`` being that observation's facts block with the lines at
+        its end; None elsewhere. ``turn`` is the core's turn (the act that follows is stamped with it). Asked on
+        every prompt; shown only under ``move_record``. Reads memory only; no frame passes."""
+        if turn is not None:
+            self._move_turn = turn
+        out = self.move_ledger.text(self._observe_data, self._learning, scope=scope, battles=battles,
+                                    member=self._forget_member)
+        if out is None or self._observed is None:
+            return None
+        out["facts_text"] = "\n".join([self._observed[1].rstrip(), *out["lines"]])
+        return out
+
     def battle_record(self, words: Sequence[str] = (), turn: int | None = None) -> dict[str, Any] | None:
         """The record of the player's own wild battles for this prompt (WP8.45; ``BattleRecord.text``):
         ``{"lines", "goal", "facts_text"}`` while the last ``observe`` was in a wild battle the record keeps and
@@ -1194,6 +1402,7 @@ class Gen3Adapter:
         rematch_before = self._rematches()
         scenes_before = self._scene_vars()
         defeats_before = self._defeat_flags()
+        obstacle_stamp = self._obstacle_begin()                               # WP7.90
         result, details, records = self.executor.run(presses, auto_advance_text=auto_advance_text,
                                                      walk_around=walk_around, explore=explore,
                                                      claim_test=claim_test)
@@ -1202,6 +1411,8 @@ class Gen3Adapter:
         if transcript is not None:      # logged by the core as extra["transcript"]
             details = {**details, "transcript": transcript}
             result = dataclasses.replace(result, details=details)
+        end_data = self._reading[0].data if self._reading is not None else None
+        self._move_act(start_data, end_data, transcript, result)       # WP7.91
         if details.get("quest_log"):
             # WP7.75: an act that met the quest log's replay ("Previously on your quest"): its readings are a copy of
             # earlier moments, so no event, ledger, visit, scene or same-text note is taken from them (Terra T14447's
@@ -1221,6 +1432,10 @@ class Gen3Adapter:
         pushed = self.progress.take_log()
         if pushed is not None:                         # WP8.60: the log keeps each push and what it opened
             details = {**details, "progress": pushed}
+            result = dataclasses.replace(result, details=details)
+        tried = self._obstacle_end(details, obstacle_stamp)          # WP7.90
+        if tried is not None:
+            details = {**details, "obstacles": tried}
             result = dataclasses.replace(result, details=details)
         self.last_details = details
         note = result.blocked_note
@@ -1516,7 +1731,9 @@ class Gen3Adapter:
         person the memory has a name for (``Explorer.speaker_of``: a trainer's name from its battle, or a
         speaker's label the game printed): "then a dialog opened with LEADER BROCK (young man) at (6,5)"
         (WP7.44). The first such conversation of the act, at the first "a dialog opened"; any other
-        feedback comes back unchanged."""
+        feedback comes back unchanged. When the act began no conversation but looked at a tile, the tile is
+        named (WP7.82: "Dishes and plates are neatly lined up." had become a person MOM at (4,1) in Mistral's
+        memory on Dec 13, 2026)."""
         words = DIALOG_OPENED if DIALOG_OPENED in feedback else DIALOG_OPENED.capitalize()
         if words not in feedback:
             return feedback
@@ -1525,6 +1742,9 @@ class Gen3Adapter:
             if who:
                 p = self.explorer.maps[key].people[lid]
                 return feedback.replace(words, f"{words} with {who} at ({p.x},{p.y})", 1)
+        if self.explorer.looks_begun and not self.explorer.talks_begun:
+            x, y = self.explorer.looks_begun[0][1]
+            return feedback.replace(words, f"{words} from looking at the tile ({x},{y}), where no person stands", 1)
         return feedback
 
     def _same_text_note(self) -> str | None:
@@ -1613,7 +1833,10 @@ class Gen3Adapter:
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
         self.progress.reset()       # WP8.60
+        self.obstacles.reset()      # WP7.90
         self.transcript.reset()             # WP8.52
+        self.move_ledger.reset()            # WP7.91
+        self._learning = None
         self.save_points.reset()            # WP5.9
         self._save_moments = []
         self._observed = None
@@ -1667,8 +1890,10 @@ class Gen3Adapter:
             "battle_record": self.wild_record.to_json(),
             "remedies": self.remedies.to_json(),       # WP8.55
             "progress": self.progress.to_json(),       # WP8.60
+            "obstacles": self.obstacles.to_json(),     # WP7.90
             "transcript": self.transcript.to_json(),            # WP8.52
             "save_points": self.save_points.to_json(),          # WP5.9
+            "move_record": self.move_ledger.to_json(),          # WP7.91
         }
         _sidecar(path).write_text(json.dumps(sidecar, indent=1) + "\n", encoding="utf-8")
 
@@ -1690,11 +1915,13 @@ class Gen3Adapter:
         self.wild_record.load_json(data.get("battle_record"))  # absent in sidecars from before WP8.45
         self.remedies.load_json(data.get("remedies"))          # absent in sidecars from before WP8.55
         self.progress.load_json(data.get("progress"))          # absent in sidecars from before WP8.60
+        self.obstacles.load_json(data.get("obstacles"))        # absent in sidecars from before WP7.90
         self.save_points.load_json(data.get("save_points"))    # absent in sidecars from before WP5.9
         self._save_moments = []
         self._observe_data = None
         self._catch_battle = None
         self.transcript.load_json(data.get("transcript"))     # WP8.52: replaced (truncated), a new branch
+        self.move_ledger.load_json(data.get("move_record"))   # WP7.91: replaced; absent before it (empty)
         self._observed = None
         self._decision_data = None
         arrivals = data.get("arrivals")                    # absent in sidecars from before WP8.18
@@ -1739,6 +1966,7 @@ class Gen3Adapter:
         self.wild_record.reset()
         self.remedies.reset()       # WP8.55
         self.progress.reset()       # WP8.60
+        self.obstacles.reset()      # WP7.90
         self.save_points.reset()    # WP5.9
         self._arrivals = {}
         self._owned_before = None
@@ -1753,7 +1981,9 @@ class Gen3Adapter:
             self.wild_record.reset()
             self.remedies.reset()       # WP8.55
             self.progress.reset()       # WP8.60
+            self.obstacles.reset()      # WP7.90
             self.transcript.load_json(None)    # WP8.52: emptied, a new branch
+            self.move_ledger.reset()           # WP7.91
             self.save_points.reset()           # WP5.9
             self._arrivals = {}
             self.events.milestones |= set(self.tracker.all_true())
@@ -1817,6 +2047,8 @@ class Gen3Adapter:
             "battle_record": self.wild_record.to_json(),
             "transcript": self.transcript.to_json(),
             "progress": self.progress.to_json(),
+            "move_record": self.move_ledger.to_json(),
+            "obstacles": self.obstacles.to_json(),
             "battle_count": self._battles,
         }
         return hashlib.sha1(json.dumps(data, sort_keys=True, default=str).encode("utf-8")).hexdigest()

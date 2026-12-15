@@ -310,18 +310,24 @@ def test_the_line_sits_after_the_asked_line_and_right_before_the_goals(tmp_path)
     assert next(s for s in records[4].extra["prompt_sections"] if s["name"] == "journey")["switch"] == "journey"
 
 
-def test_with_the_switch_off_prompts_and_the_detector_are_as_before(tmp_path):
+def test_with_the_switch_off_there_is_no_line_and_the_detector_still_holds_mid_trip(tmp_path):
+    """Since WP7.89 (item 118) the quiet of a trip under way holds the area notice and the escalation in every run;
+    the switch decides only the line. ``stuck.journey_quiet_turns = 0`` gives the detector of before."""
     _, _, model_off, off, _ = _run(tmp_path / "off", journey=False)
     _, _, model_none, none, _ = _run(tmp_path / "none", journey=False, report=False)
-    assert [r.prompt for r in off] == [r.prompt for r in none]
-    assert [c["messages"] for c in model_off.calls] == [c["messages"] for c in model_none.calls]
-    assert [r.extra["stuck"] for r in off] == [r.extra["stuck"] for r in none]
-    assert "area" in off[4].extra["stuck"]["events"] and "For the last 3 turns" in off[4].prompt
-    # computed and logged all the same: what the switch would have held
-    assert off[4].extra["journey"]["quiet"] and off[4].extra["journey"]["would_hold"] == ["area"]
+    _, _, _, zero, _ = _run(tmp_path / "zero", journey=False, stuck={"journey_quiet_turns": 0})
+    assert "area" not in off[4].extra["stuck"]["events"] and "For the last 3 turns" not in off[4].prompt
+    assert off[4].extra["journey"]["quiet"] and off[4].extra["journey"]["held_notice"] == ["area"]
+    assert off[4].extra["stuck"]["held"] == ["area"]
     assert off[4].extra["journey"]["open"] and not off[4].extra["journey"]["shown"]
     assert not any("Where you are going" in r.prompt for r in off)
-    assert none[4].extra["journey"] == {"open": False, "shown": False, "quiet": False}
+    assert "would_hold" not in off[4].extra["journey"]
+    # an adapter that says nothing of its go_tos opens no journey: the detector as before
+    assert none[4].extra["journey"] == {"open": False, "shown": False, "quiet": False, "held_notice": None}
+    assert "area" in none[4].extra["stuck"]["events"] and "For the last 3 turns" in none[4].prompt
+    assert [r.extra["stuck"] for r in zero] == [r.extra["stuck"] for r in none]
+    assert [r.prompt for r in zero] == [r.prompt for r in none]
+    assert [c["messages"] for c in model_off.calls] != [c["messages"] for c in model_none.calls]
 
 
 def test_the_switch_needs_the_pathfinder_and_the_exploration_map(tmp_path):

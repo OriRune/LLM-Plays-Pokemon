@@ -103,6 +103,7 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                          "worth one.", needs=("commentary", "knowledge_base")),
     "naming": SwitchInfo("acts", "Reply item type types a name on the naming screen and confirms it.",
                          needs=("dialog_text",)),
+    "turn_action": SwitchInfo("acts", "Reply item turn makes the player face a direction without taking a step."),
     "goal_menu": SwitchInfo("memory", "A closed choice for a stalled goal: keep it, take one made from texts the "
                                       "prompt showed, or write one.",
                             needs=("knowledge_base", "reflection", "ram_facts", "loop_detection"),
@@ -136,7 +137,8 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                      "only once the player has been in one).",
                            needs=("exploration_map", "knowledge_base", "ram_facts")),
     "journey": SwitchInfo("memory", "A go_to trip under way: on every free turn one line before the goals saying "
-                                    "where the player was going and how to go on; no area notice mid-trip.",
+                                    "where the player was going and how to go on (since WP7.89 no area notice "
+                                    "fires mid-trip in any run).",
                           needs=("pathfinder", "exploration_map")),
     # --- WP8.53 to WP8.55 ---
     "catch_facts": SwitchInfo("memory", "In a wild battle while a goal is about catching, at its start and at the "
@@ -153,10 +155,20 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "progress_record": SwitchInfo("memory", "Ground the player itself opened by pushing a boulder: the pushes that did "
                                             "it, where it is blocked again, and what is still open, with how earlier "
                                             "ones were lost.", needs=("ram_facts",)),   # WP8.60
+    "obstacle_record": SwitchInfo("memory", "At an obstacle tried three times or more (a walk with no way, a message that "
+                                            "put the player back): how often, from where, and whether anything the game "
+                                            "keeps changed since the last try.", needs=("ram_facts",)),   # WP7.90
+    "obstacle_contrast": SwitchInfo("memory", "With the obstacle record, once per visit: the ground the player itself "
+                                              "opened in this region by pushing a boulder.",
+                                    needs=("obstacle_record",)),   # WP7.90
     "matchup_record": SwitchInfo("memory", "At the battle's action menu and move list: for each move the active "
                                            "Pokémon may choose, in menu order, the effect messages the game showed "
                                            "after its earlier uses on this foe species, with the counts.",
                                  needs=("ram_facts", "dialog_text")),   # WP8.52
+    "move_record": SwitchInfo("memory", "Where a move is learned or forgotten: the Pokémon's own record with each of "
+                                        "its moves (uses, foes that fainted right after, when its PP last came back "
+                                        "to full, how it was learned and whether a TM left the bag).",
+                              needs=("ram_facts", "dialog_text")),   # WP7.91
 }
 
 

@@ -226,6 +226,7 @@ SYMBOLS = {
     "VMap":                                                       (0x03005040, 0xC),  # g
     "gSpeciesInfo":                                               (0x08254760, 0x2D10),  # g
     "gBattleMoves":                                               (0x08250BE0, 0x10A4),  # g
+    "gMoveDescriptionPointers":                                   (0x08487FC4, 0x588),  # g
     "gBattlerPartyIndexes":                                       (0x02023BCE, 0x8),  # g
     "gBattlerPositions":                                          (0x02023BD6, 0x4),  # g
     "gAbsentBattlerFlags":                                        (0x02023D70, 0x1),  # g
@@ -240,6 +241,7 @@ SYMBOLS = {
     "sCursorOptions":                                             (0x0845A038, 0xF0),  # l
     "Task_InputHandler_SelectOrForgetMove":                       (0x081393AC, 0x394),  # l
     "sMoveSelectionCursorPos":                                    (0x0203B16D, 0x1),  # l
+    "sMoveSwapCursorPos":                                         (0x0203B16E, 0x1),  # l
     "sBagMenuDisplay":                                            (0x0203AD10, 0x4),  # l
     "sPocketNames":                                               (0x0845271C, 0xC),  # l
     "sContextMenuItemsPtr":                                       (0x0203AD24, 0x4),  # l
@@ -305,6 +307,11 @@ SYMBOLS = {
     "Task_DexScreen_CategorySubmenu":                             (0x08103AA0, 0x76C),  # l
     "Task_DexScreen_ShowMonPage":                                 (0x081042C4, 0x378),  # l
     "CB2_ClosePokedex":                                           (0x08102830, 0x24),  # g
+    "gPokedexEntries":                                            (0x0844E270, 0x366C),  # g
+    "gDexCategories":                                             (0x0845266C, 0x48),  # g
+    "sDexCategoryNamePtrs":                                       (0x08451D64, 0x24),  # l
+    "Task_ShowAreaMarkers":                                       (0x081341D8, 0x30),  # l
+    "sAreaMarkers":                                               (0x08462FA0, 0x140),  # l
     "CB2_LoadNamingScreen":                                       (0x0809D9B4, 0xA4),  # l
     "ChangePokemonNickname_CB":                                   (0x080CC118, 0x2C),  # l
     "gMapConnectionFlags":                                        (0x02036E24, 0x4),  # l
@@ -475,6 +482,7 @@ SYMBOLS = {
     "BattleScript_MoveUsedUnfroze":                               (0x081D9069, None),  # g
     "gSpecials":                                                  (0x0815FD3C, None),  # g
     "GetQuestLogState":                                           (0x08110A8C, 0x14),  # g
+    "IsPlayerLeftOfVermilionSailor":                              (0x08147570, 0x2A),  # g
     "gCurrentMove":                                               (0x02023D4A, 0x2),  # g
     "gBattlerTarget":                                             (0x02023D6C, 0x1),  # g
     "CB2_EasyChatScreen":                                         (0x080FEBE4, 0x16),  # l
@@ -571,4 +579,18 @@ SYMBOLS = {
     "EventScript_BrailleCursorWaitButton":                        (0x081A9248, None),  # g
     "FourIsland_LoreleisHouse_EventScript_Doll":                  (0x08171C69, None),  # g
     "SaffronCity_CopycatsHouse_2F_EventScript_Doll":              (0x0816EB4C, None),  # g
+    "Task_ItemfinderResponseSoundsAndAnims":                      (0x0813ED14, 0x72),  # l
+    "Task_ItemfinderUnderfootSoundsAndAnims":                     (0x0813ED88, 0x64),  # l
+    "SpriteCallback_Arrow":                                       (0x0813F524, 0x4C),  # l
+    "CB2_Credits":                                                (0x080F39C0, 0x8C),  # l
+    "sCreditsMgr":                                                (0x0203AB40, 0x4),  # l
+    "CB2_DoHallOfFameScreen":                                     (0x080F1ED4, 0x44),  # g
+    "CB2_DoHallOfFameScreenDontSaveData":                         (0x080F1F18, 0x34),  # g
+    "CB2_HofIdle":                                                (0x080F1D98, 0x1A),  # l
+    "Task_Hof_ExitOnKeyPressed":                                  (0x080F27DC, 0x38),  # l
+    "gActionsByTurnOrder":                                        (0x02023BDA, 0x4),  # g
+    "gBattlerByTurnOrder":                                        (0x02023BDE, 0x4),  # g
+    "gCurrentTurnActionNumber":                                   (0x02023BE2, 0x1),  # g
+    "Task_Hof_InitMonData":                                       (0x080F1F4C, 0x1A0),  # l
+    "Task_Hof_HandleExit":                                        (0x080F2864, 0xA8),  # l
 }

@@ -82,7 +82,7 @@ def test_no_game_moved_you_after_the_surf_jump():
     assert A._script_moved_sentence([rec(Button.A, land, water)], end) is None
     # a push-back that is not the jump onto the water is still told
     back = _facts(3, 38, 60, 13)
-    assert A._script_moved_sentence([rec(Button.A, land, back)], back) == "The game moved you to (60,13)."
+    assert A._script_moved_sentence([rec(Button.A, land, back)], back) == "The game moved you from (60,11) to (60,13)."
 
 
 def _mon(*moves):

@@ -586,7 +586,7 @@
     s.appendChild(APP ? el("p", null, "Write what you would tell it, like “Go back and heal first”. It reads your hint, but decides for itself.") : el("p", "warn", "Hints count as help: this game's results will say it was assisted."));
     const ta = el("textarea"); ta.setAttribute("aria-label", "Hint text"); s.appendChild(ta);
     const row = el("div", "row"); const lab = el("label", null, "SHOW FOR"); lab.htmlFor = "hintTurns";
-    const n = el("input"); n.type = "number"; n.id = "hintTurns"; n.min = "1"; n.max = "500"; n.value = W("3", "10"); n.style.width = "90px";
+    const n = el("input"); n.type = "number"; n.id = "hintTurns"; n.min = "1"; n.max = "500"; n.value = "10"; n.style.width = "90px";
     row.append(lab, n, el("span", "muted", "turns")); s.appendChild(row);
     const row2 = el("div", "row");
     row2.append(button("Send hint", "go", async () => {

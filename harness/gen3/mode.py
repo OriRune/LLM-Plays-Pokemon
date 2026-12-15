@@ -89,6 +89,7 @@ DETAILS = frozenset({
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
     "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade", "egg_hatch",
     "title_screen", "main_menu", "quest_log",      # WP7.75
+    "hall_of_fame", "credits",                     # WP7.88
 })
 
 
@@ -140,6 +141,9 @@ class Choice:
     at: tuple[int, int] | None = None
     pocket: int | None = None
     about: str = ""
+    names: tuple[str, ...] | None = None
+    """The whole names that mean this entry besides its label and line, when nothing less may (WP7.84: a Pokédex
+    list, where MEW must not mean MEWTWO); () for an entry nothing can name. None: the usual rules of a choose."""
 
     @property
     def line(self) -> str:
@@ -172,12 +176,18 @@ class Menu:
     shown_as: str | None = field(default=None, compare=False)
     """The screen's own text, which ``choice_text`` shows in place of the entries one per line (WP2.30: the PC's
     boxes, where a Pokémon's row and column matter)."""
+    page: int = field(default=0, compare=False)
+    """For a COLUMN: how many entries LEFT (up) and RIGHT (down) move the cursor, stopping at the ends; 0 when they
+    do not (WP7.84)."""
+    example: str | None = field(default=None, compare=False)
+    """The name the last line of ``choice_text`` gives as its example, when not the first entry's label."""
 
     @property
     def shown(self) -> tuple[Choice, ...]:
         return tuple(c for c in self.choices if c.pocket is None)
 
 
+_NO_PP = re.compile(r"\bPP 0/\d")
 CHOOSE_LINE = 'Send {"choose": "%s"} to pick one.'
 """The last line of a menu shown as choices (``choice_text``), with the first entry's label."""
 CHOOSE_LINE_POCKETS = 'Send {"choose": "%s"} to pick one; an item in another pocket can be chosen too.'
@@ -219,7 +229,10 @@ def choice_text(menu: Menu, types: bool = True) -> str:
                 for p, items in groups.items()))
     if menu.note:
         lines.append(menu.note)
-    first = shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
+    # Item 151: the example is never a move with no PP left when another can be used.
+    usable = [c for c in shown if not _NO_PP.search(c.info)]
+    first = (menu.example if menu.example else usable[0].label if usable else shown[0].label if shown
+             else (menu.choices[0].label if menu.choices else "NAME"))
     lines.append((CHOOSE_LINE_POCKETS if others else CHOOSE_LINE) % first)
     return "\n".join(lines)
 
@@ -566,6 +579,14 @@ DEX_REGISTER_WAIT = 11          # Task_DexScreen_RegisterMonToPokedex: state 11 
 DEX_INPUT_STATES = (("Task_PokedexScreen", (6,)), ("Task_DexScreen_NumericalOrder", (6,)),
                     ("Task_DexScreen_CharacteristicOrder", (6,)), ("Task_DexScreen_CategorySubmenu", (5, 17, 23)),
                     ("Task_DexScreen_ShowMonPage", (5, 9)))
+DEX_AREA_STATES = (9, 23)       # ShowMonPage and CategorySubmenu: the AREA page waits for a key
+DEX_UNSEEN = "-----"            # gText_5Dashes
+DEX_NEW_KEYS = "A: NEXT."
+DEX_LIST_KEYS = "LEFT and RIGHT move 9 entries. A opens the page of the Pokémon under the cursor, if you have seen it. B goes back."
+DEX_LIST_CHOOSE = ("LEFT and RIGHT move 9 entries. B goes back. A Pokémon you have seen can be chosen by its name, also one "
+                   "further up or down this list.")
+DEX_HABITAT_KEYS = ("LEFT and RIGHT pick, and at the ends turn the page (past the first or the last page the habitat "
+                    "closes). A: CHECK. B: CANCEL.")
 # struct Sprite (include/sprite.h), 0x44 bytes; s16 data[8] at +0x2E
 SPRITE_SIZE = 0x44
 SPRITE_DATA = 0x2E
@@ -575,6 +596,7 @@ SUMMARY_PAGE = 0x3214           # u8 curPageIndex: PSS_PAGE_INFO, SKILLS, MOVES,
 SUMMARY_MOVE_IDS = 0x3258       # u16 moveIds[5] ([4]: the move to learn). pret comments say 0x325A, but
                                 # flipPagesBgHofs is an s16 at 0x324C, so moveTypes[5] starts at 0x324E
                                 # and moveIds at 0x3258 (verified: the moves page shows these names)
+SUMMARY_SWAPPING = 0x3268       # u8 isSwappingMoves: a move is picked up to change places (item 137)
 SUMMARY_MON = 0x3290            # struct Pokemon currentMon
 SUMMARY_PAGES = ("POKéMON INFO", "POKéMON SKILLS", "KNOWN MOVES", "KNOWN MOVES")
 SUMMARY_FORGET_INPUT = 2        # Task_InputHandler_SelectOrForgetMove: selectMoveInputHandlerState 2 reads keys
@@ -795,6 +817,7 @@ _DEBUG_NAMES = (
         "Task_NamingScreen", "Task_HandleInput", "Task_UpdateButtonFlash", "Task_DexScreen_RegisterMonToPokedex",
         "Task_WaitAB_RedrawAndReturnToBag", "Task_PokedexScreen", "Task_DexScreen_NumericalOrder",
         "Task_DexScreen_CharacteristicOrder", "Task_DexScreen_CategorySubmenu", "Task_DexScreen_ShowMonPage",
+        "Task_ShowAreaMarkers",
         "Task_RunTrainerSeeFuncList", "Task_RevealTrainer_RunTrainerSeeFuncList", "Task_PrintAndWaitForText",
         "Task_EvolutionScene", "CB2_RegionMap", "Task_RegionMap", "Task_FlyMap", "Task_ListMenuHandleInput",
         "CB2_EasyChatScreen", "Task_InitEasyChat", "Task_RunEasyChat",
@@ -802,6 +825,8 @@ _DEBUG_NAMES = (
         "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
         "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop",     # WP7.74
+        "CB2_Credits", "CB2_HofIdle", "CB2_DoHallOfFameScreen", "CB2_DoHallOfFameScreenDontSaveData",   # WP7.88
+        "Task_Hof_ExitOnKeyPressed",
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES
     + _WP230_NAMES)
 
@@ -863,6 +888,7 @@ class _Addr:
         self.map_names = sym("sMapNames")
         self.summary_ptr = sym("sMonSummaryScreen")
         self.summary_move_cursor = sym("sMoveSelectionCursorPos")
+        self.summary_swap_cursor = sym("sMoveSwapCursorPos")
         self.message_window = sym("sMessageWindowId")
         self.multichoice_lists = sym("sMultichoiceLists")
         self.multichoice_count = (profile.symbol_size("sMultichoiceLists") or 0) // MULTICHOICE_LIST_SIZE
@@ -912,6 +938,7 @@ class _Addr:
         self.rom_messages = [(sym(name), profile.symbol_size(name) or 0) for name in ROM_MESSAGES]
         self.battle_type_flags = sym("gBattleTypeFlags")
         self.type_names = sym("gTypeNames")
+        self.move_descriptions = sym("gMoveDescriptionPointers")   # WP7.91: index move - 1
         # The PC (WP2.16)
         self.pc_script = (sym("EventScript_PCMainMenu"), sym("EventScript_ChoosePCMenu"))
         self.pc_texts = {name: sym(name) for name in (
@@ -970,6 +997,8 @@ class _Addr:
             "sMaleNameChoices", "sFemaleNameChoices", "sRivalNameChoices", "gOtherText_NewName", "gText_Boy",
             "gText_Girl", "gText_Controls", "gText_ABUTTONNext", "gText_ABUTTONNext_BBUTTONBack")}
         self.main_menu_texts = {name: sym(name) for name in ("gText_NewGame", "gText_Continue", "gText_MysteryGift")}
+        self.credits_ptr = sym("sCreditsMgr")                                 # WP7.88
+        self.hof_tasks = (sym("Task_Hof_InitMonData") | 1, sym("Task_Hof_HandleExit") | 1)
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
@@ -2728,8 +2757,10 @@ def _summary(sig: _Signals) -> ModeState:
                       "summary screen takes input (state3270 2)")
     if sig.has_task("Task_HandleInput_SelectMove"):
         move_state = sig.bridge.read8(ptr + SUMMARY_SELECT_MOVE_STATE) if ptr >> 24 == 0x02 else None
+        picked = _picked_move(sig, ptr)
         return _state(mode, "summary", move_state == 0, MENU, _summary_text(sig, ptr, cursor=True), sig,
-                      "summary move details, selectMoveInputHandlerState %s" % move_state)
+                      "summary move details, selectMoveInputHandlerState %s" % move_state,
+                      **({"picked": picked} if picked else {}))
     return _state(mode, "summary", False, None, None, sig, "summary screen state3270 %s" % state)
 
 
@@ -2764,6 +2795,17 @@ def _hm_moves(sig: _Signals) -> tuple[int, ...]:
     """The moves IsMoveHm counts (sTMHMMoves after the TMs), from the ROM."""
     return struct.unpack("<%dH" % HMS_CHECKED, sig.bridge.read_range(sig.a.tmhm_moves + 2 * NUM_TECHNICAL_MACHINES,
                                                                       2 * HMS_CHECKED))
+
+
+def _picked_move(sig: _Signals, ptr: int) -> str | None:
+    """The name of the move picked up on the summary's list of moves, to change places with another
+    (Task_HandleInput_SelectMove: A sets isSwappingMoves and sMoveSwapCursorPos), or None (item 137)."""
+    b = sig.bridge
+    if ptr >> 24 != 0x02 or not b.read8(ptr + SUMMARY_SWAPPING):
+        return None
+    at = b.read8(sig.a.summary_swap_cursor)
+    move = b.read16(ptr + SUMMARY_MOVE_IDS + 2 * at) if at < 4 else 0
+    return sig.profile.move_rom_names.get(move, "?%d" % move) if move else None
 
 
 def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool = False) -> str | None:
@@ -2809,7 +2851,12 @@ def _summary_text(sig: _Signals, ptr: int, *, forget: bool = False, cursor: bool
         lines.append(_choices(labels + ["CANCEL"], b.read8(sig.a.summary_move_cursor)))
     elif page >= 2:
         lines += labels
-    lines.append(SUMMARY_DETAILS_KEYS if page == 3 else SUMMARY_KEYS)
+    if page == 3 and cursor:
+        picked = _picked_move(sig, ptr)
+        lines.append(SUMMARY_PICKED_KEYS.format(picked) if picked
+                     else SUMMARY_LIST_KEYS_BATTLE if sig.in_battle else SUMMARY_LIST_KEYS)
+    else:
+        lines.append(SUMMARY_DETAILS_KEYS if page == 3 else SUMMARY_MOVES_KEYS if page == 2 else SUMMARY_KEYS)
     return "\n".join(lines)
 
 
@@ -2817,6 +2864,16 @@ SUMMARY_KEYS = "LEFT and RIGHT turn the page. B goes back."
 SUMMARY_DETAILS_KEYS = "B goes back."
 """How a summary page is left (Task_InputHandler_Info, Task_HandleInput_SelectMove): WP2.30. The page has no menu and
 its text named no way out; a small model stayed on it for over 70 turns."""
+SUMMARY_MOVES_KEYS = "LEFT turns the page. A puts a cursor on the moves. B goes back."
+SUMMARY_LIST_KEYS = ("A picks up the move under the cursor, to change its place in the list. B, or A on CANCEL, goes back "
+                     "to the page without a cursor.")
+SUMMARY_LIST_KEYS_BATTLE = "B, or A on CANCEL, goes back to the page without a cursor."
+SUMMARY_PICKED_KEYS = ("{0} is picked up, and CANCEL cannot be reached until it is put down: A on another move makes the "
+                       "two change places, B puts {0} down.")
+"""The moves' pages (Task_HandleInput_SelectMove; item 137). On the screen they say "PAGE, A DETAIL" and "PICK, A SWITCH",
+and a picked-up move has a second cursor of its own. Until Dec 14, 2026 the text was the same before and after the A that
+picked a move up ("Nothing changed after A"), and the first B only put it down: Qwen3.5 9B stayed on this screen for 165
+of 300 turns, counting DOWN presses to a CANCEL it could not reach."""
 
 
 SUMMARY_CUR_PP_STRS = 0x30B8    # PokeSummary.moveCurPpStrBufs[5][11] (summary at 0x3028; verified on the screen)
@@ -2825,10 +2882,15 @@ SUMMARY_PP_STR = 11
 
 
 def forget_move_pp(bridge, profile, ms: ModeState) -> ModeState:
-    """The move to forget with each move's PP now and at most, as the screen draws it ("WATER GUN PP 21/25"), from
-    the summary screen's own strings (``BufferMonMoveI``: the move to learn shows its full PP). WP7.75: the list had
-    move names only. Applied by ``facts.read_facts`` and the executor's menu reading, so ``read_mode``'s recorded
-    reads still serve it; ``ms`` as it is for any other screen."""
+    """The move to forget as the screen draws it: each move with its PP now and at most ("WATER GUN  PP 21/25", from
+    the summary screen's own strings, ``BufferMonMoveI``: the move to learn shows its full PP) and its type (the icon
+    ``PokeSum_DrawMoveTypeIcons`` draws beside every move), and, for the move under the cursor, the POWER, ACCURACY
+    and effect text ``PokeSum_PrintSelectedMoveStats`` prints beside and below the list (nothing for the Move
+    Deleter's CANCEL). Under ``menu_choice`` every entry carries its PP as ``info`` and the rest as ``about`` (WP7.91,
+    as WP2.19 and WP2.20 did for items and TMs). WP7.75: the list had move names only; WP7.91: it had no type,
+    power, accuracy or effect text, and models overwrote attacks with field moves on PP alone ("Frenzy Plant has no
+    PP left, so I'll replace it with Cut", Terra T11465). Applied by ``facts.read_facts`` and the executor's menu
+    reading, so ``read_mode``'s recorded reads still serve it; ``ms`` as it is for any other screen."""
     if ms.detail != "forget_move" or ms.text is None:
         return ms
     ptr = bridge.read32(profile.symbol("sMonSummaryScreen"))
@@ -2837,22 +2899,64 @@ def forget_move_pp(bridge, profile, ms: ModeState) -> ModeState:
     cur = bridge.read_range(ptr + SUMMARY_CUR_PP_STRS, 5 * SUMMARY_PP_STR)
     top = bridge.read_range(ptr + SUMMARY_MAX_PP_STRS, 5 * SUMMARY_PP_STR)
     moves = struct.unpack("<5H", bridge.read_range(ptr + SUMMARY_MOVE_IDS, 10))
-    pp = []
+    sig = _MoveSig(bridge, profile)
+    pp, kinds, abouts = [], [], []
     for i in range(5):
         a = gtext.decode(cur[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
         b = gtext.decode(top[i * SUMMARY_PP_STR:(i + 1) * SUMMARY_PP_STR])
         pp.append(f"PP {a}/{b}" if moves[i] and a.isdigit() and b.isdigit() else None)
+        kind = _move_type_name(sig, moves[i]) if moves[i] else None
+        kinds.append(f"TYPE {kind}" if kind else None)
+        abouts.append(move_about(sig, moves[i]) if moves[i] else "")
     lines = ms.text.split("\n")
     head, rows = lines[:1], lines[1:]
-    for i, words in enumerate(pp):
-        if words and i < len(rows):
-            rows[i] = f"{rows[i]}  {words}"         # a column of its own: two spaces, as ``cursor_label`` reads them
+    for i in range(min(5, len(rows))):
+        extra = [w for w in (pp[i], kinds[i]) if w]
+        if extra:
+            rows[i] = "  ".join([rows[i], *extra])  # columns of their own: two spaces, as ``cursor_label`` reads them
+    cursor = bridge.read8(sig.a.summary_move_cursor)
+    shown = None
+    if 0 <= cursor < 5 and moves[cursor] and cursor < len(rows):
+        name = profile.move_rom_names.get(moves[cursor], "?%d" % moves[cursor])
+        shown = _described(name, move_about(sig, moves[cursor], with_type=False))
     from dataclasses import replace
     menu = ms.menu
     if menu is not None:
-        menu = replace(menu, choices=tuple(replace(c, info=f"{c.info} {pp[i]}".strip()) if i < 5 and pp[i] else c
-                                           for i, c in enumerate(menu.choices)))
-    return replace(ms, text="\n".join(head + rows), menu=menu)
+        menu = replace(menu, choices=tuple(
+            replace(c, info=f"{c.info} {pp[i]}".strip() if pp[i] else c.info, about=abouts[i] or c.about)
+            if i < 5 else c for i, c in enumerate(menu.choices)))
+    return replace(ms, text="\n".join(head + rows + ([shown] if shown else [])), menu=menu)
+
+
+class _MoveSig:
+    """What the move helpers read through (``bridge``, ``a``, ``profile``), for a reading made outside ``read_mode``."""
+
+    def __init__(self, bridge, profile):
+        self.bridge, self.profile, self.a = bridge, profile, _addresses(profile)
+
+
+def move_description(sig, move: int) -> str:
+    """The effect text the game shows for a move (``gMoveDescriptionPointers[move - 1]``), on one line; "" when it
+    cannot be read."""
+    if not 0 < move < BATTLE_MOVE_COUNT:
+        return ""
+    return _one_line(_string_at(sig, sig.bridge.read32(sig.a.move_descriptions + 4 * (move - 1)),
+                                limit=DESCRIPTION_READ))
+
+
+def move_about(sig, move: int, *, with_type: bool = True) -> str:
+    """What the summary screen shows of a move besides its name and PP (WP7.91): its type (the icon), POWER and
+    ACCURACY ("---" for a power under 2 or an accuracy of 0, ``BufferMonMoveI``) and its effect text:
+    "TYPE GRASS, POWER 55, ACCURACY 95. Leaves are launched to slash at the foe. It has a high critical-hit ratio."
+    Values the game draws only, never a judgement; "" for no move."""
+    if not 0 < move < BATTLE_MOVE_COUNT:
+        return ""
+    raw = sig.bridge.read_range(sig.a.battle_moves + BATTLE_MOVE_SIZE * move, BATTLE_MOVE_PP + 1)
+    power = str(raw[BATTLE_MOVE_POWER]) if raw[BATTLE_MOVE_POWER] >= 2 else "---"
+    accuracy = str(raw[BATTLE_MOVE_ACCURACY]) if raw[BATTLE_MOVE_ACCURACY] else "---"
+    kind = _move_type_name(sig, move) if with_type else None
+    values = ", ".join([*([f"TYPE {kind}"] if kind else []), f"POWER {power}", f"ACCURACY {accuracy}"])
+    return _join(f"{values}.", move_description(sig, move) or None).replace("\n", " ")
 
 
 def _buy_menu(sig: _Signals) -> ModeState:
@@ -2906,23 +3010,113 @@ def _buy_menu(sig: _Signals) -> ModeState:
     return _state(OTHER, "shop_list", False, None, None, sig, "buy menu, no input task")
 
 
+def _dex_caught(index: int) -> str:
+    """" (caught)" for a species entry of a Pokédex list whose ball icon the list draws (``index`` holds the entry's
+    flags over the species: 1 << 16 seen, 1 << 17 caught)."""
+    return " (caught)" if index > 0 and index >> 17 & 1 else ""
+
+
 def _dex_register(sig: _Signals) -> ModeState:
-    """The Pokédex page a newly caught species gets (Task_DexScreen_RegisterMonToPokedex);
-    A or B closes it once its zoom-in has finished (state 11)."""
+    """The Pokédex page a newly caught species gets (Task_DexScreen_RegisterMonToPokedex): its data page, with only
+    "NEXT" below. A or B closes it once its zoom-in has finished (state 11)."""
+    from harness.gen3 import pokedex
     mode = BATTLE if sig.in_battle else OTHER
-    ptr = sig.bridge.read32(sig.a.pokedex_ptr)
+    b, profile = sig.bridge, sig.profile
+    ptr = b.read32(sig.a.pokedex_ptr)
     if ptr >> 24 != 0x02:
         return _state(mode, "pokedex", False, None, None, sig, "Pokédex page: no screen data")
-    state = sig.bridge.read8(ptr + DEX_STATE)
-    species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
-    text = "POKéDEX page: %s (new entry)" % species if species else None
-    return _state(mode, "pokedex", state == DEX_REGISTER_WAIT and not sig.fade, ADVANCE_TEXT, text, sig,
-                  "Pokédex page of a new entry, state %d" % state)
+    state, species = b.read8(ptr + DEX_STATE), b.read16(ptr + DEX_SPECIES)
+    ready = state == DEX_REGISTER_WAIT and not sig.fade
+    name = pokedex.title(b, profile, species) if ready else None
+    text = "\n".join([f"POKéDEX data page: {name} (new entry)", *pokedex.data_lines(b, profile, species),
+                      DEX_NEW_KEYS]) if name else None
+    return _state(mode, "pokedex", ready, ADVANCE_TEXT, text, sig, "Pokédex page of a new entry, state %d" % state,
+                  dex=("data", name))
+
+
+def _dex_page(sig: _Signals, ptr: int, area: bool, from_list: bool) -> tuple[str | None, str | None]:
+    """(text, "No. 244 ENTEI") of a species' page in the Pokédex (WP7.84): the data page as drawn (question marks for
+    what a species only seen does not show), or with ``area`` the AREA page: the places with a red mark, by the names
+    the town map has for them, or the page's own AREA UNKNOWN. ``from_list``: the page was opened from the numerical
+    list, where UP and DOWN turn to another species' page and leaving goes back to the list."""
+    from harness.gen3 import pokedex
+    b, profile = sig.bridge, sig.profile
+    species = b.read16(ptr + DEX_SPECIES)
+    name = pokedex.title(b, profile, species)
+    if name is None:
+        return None, None
+    back = "the list" if from_list else "the habitat's page"
+    if not area:
+        more = " UP and DOWN turn to the Pokémon seen before and after it." if from_list else ""
+        return "\n".join([f"POKéDEX data page: {name}", *pokedex.data_lines(b, profile, species),
+                          f"START: CRY. A: NEXT DATA (its AREA page). B: CANCEL (back to {back}).{more}"]), name
+    task = sig.task_raw.get(sig.a.fn["Task_ShowAreaMarkers"])
+    places = pokedex.marked_places(b, profile, task) if task is not None else None
+    if places is None:
+        where = None
+    else:
+        where = "Marked on the map: " + ", ".join(places) if places else "AREA UNKNOWN"
+    types = pokedex.type_words(b, profile, species)
+    return _join(f"POKéDEX AREA page: {name}", f"Type: {types}" if types else None, where,
+                 f"START: CRY. A: CANCEL (back to {back}). B: PREVIOUS DATA (the data page)."), name
+
+
+def _dex_list(sig: _Signals, ready: bool) -> tuple[str | None, str | None]:
+    """(text, entry under the cursor) of a list of species (the numerical and the A TO Z, TYPE, LIGHTEST and SMALLEST
+    ones): nine entries on screen, each with its number and, when caught, its ball icon (WP2.30). LEFT and RIGHT move
+    the cursor nine entries, stopping at the list's ends. With ``menu=True`` every Pokémon the list names can be
+    chosen by its whole name, on screen or not (WP7.84: Terra turned 25 pages to No. 244 five times)."""
+    from harness.gen3 import pokedex
+    lst = _list_menu(sig)
+    if lst is None:
+        return None, None
+    b, profile, entries = sig.bridge, sig.profile, lst["entries"]
+    species = [index & 0xFFFF for _label, index in entries]
+    table = struct.unpack("<%dH" % max(species, default=0),
+                          b.read_range(profile.symbol("sSpeciesToNationalPokedexNum"), 2 * max(species, default=0)))
+    numbers = [pokedex.number(table[s - 1] if s else 0) for s in species]
+
+    def label(i: int) -> str:
+        seen = entries[i][1] >> 16 & 1
+        return f"{numbers[i]} {profile.species_rom_names.get(species[i], '?') if seen else DEX_UNSEEN}"
+
+    first, end, cursor = lst["first"], min(lst["first"] + lst["shown"], len(entries)), lst["cursor"]
+    shown = [label(i) + _dex_caught(entries[i][1]) if first <= i < end else None for i in range(len(entries))]
+    listed = _list_text(shown, cursor, first, lst["shown"])
+    if ready and sig.want_menu:
+        choices = []
+        for i in range(len(entries)):
+            full, name = label(i), profile.species_rom_names.get(species[i], "?")
+            seen = entries[i][1] >> 16 & 1
+            choices.append(Choice(full, _dex_caught(entries[i][1]).strip(), names=(
+                name, f"{name} (caught)", numbers[i], numbers[i][4:]) if seen else ()))
+        named = [c for c in (choices[cursor:cursor + 1] + choices[first:end] + choices) if c.names]
+        _offer(sig, choices, cursor, page=lst["shown"], shown_as=_join("POKéDEX", listed), note=DEX_LIST_CHOOSE,
+               example=named[0].names[0] if named else None)
+    return _join("POKéDEX", listed, DEX_LIST_KEYS), (shown[cursor] if first <= cursor < end else None)
+
+
+def _dex_habitat(sig: _Signals, ptr: int, ready: bool) -> tuple[str, str | None]:
+    """(text, heading) of a habitat's page (Task_DexScreen_CategorySubmenu, state 5; WP7.84, it had no text): its
+    heading, the one to four Pokémon drawn on it, the cursor's marked."""
+    from harness.gen3 import pokedex
+    from harness.gen3.reader import Reader
+    b, profile = sig.bridge, sig.profile
+    heading, species, cursor = pokedex.habitat_page(b, profile, ptr, Reader(b, profile).national_dex())
+    caught = [pokedex.seen_caught(b, profile, pokedex.dex_number(b, profile, s))[1] for s in species]
+    labels = [pokedex.title(b, profile, s) or "?" for s in species]
+    drawn = _choices([label + (" (caught)" if c else "") for label, c in zip(labels, caught)], cursor)
+    if ready:
+        _offer(sig, [Choice(label, "(caught)" if c else "", at=(0, i)) for i, (label, c) in enumerate(zip(labels, caught))],
+               cursor, f"POKéDEX habitat page: {heading}", layout=GRID, note=DEX_HABITAT_KEYS, shown_as=drawn)
+    return _join(f"POKéDEX habitat page: {heading}", drawn, DEX_HABITAT_KEYS), heading
 
 
 def _pokedex(sig: _Signals) -> ModeState:
     """The Pokédex opened from the start menu (CB2_PokedexScreen): its list screens and pages,
-    each a task with a state that reads keys (DEX_INPUT_STATES)."""
+    each a task with a state that reads keys (DEX_INPUT_STATES). ``debug["dex"]`` is which of them is up and what it
+    is about, for the feedback: ("contents", None), ("list", the entry under the cursor), ("habitat", its heading),
+    ("data" or "area", "No. 244 ENTEI")."""
     if sig.has_task("Task_DexScreen_RegisterMonToPokedex"):
         return _dex_register(sig)
     ptr = sig.bridge.read32(sig.a.pokedex_ptr)
@@ -2930,27 +3124,34 @@ def _pokedex(sig: _Signals) -> ModeState:
         return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no screen data")
     state = sig.bridge.read8(ptr + DEX_STATE)
     for task, states in DEX_INPUT_STATES:
-        if sig.has_task(task):
-            ready = state in states and not sig.fade
-            text = None
-            if task == "Task_DexScreen_ShowMonPage" or task == "Task_DexScreen_CategorySubmenu" and state != 5:
-                species = sig.profile.species_rom_names.get(sig.bridge.read16(ptr + DEX_SPECIES))
-                text = "POKéDEX page: %s" % species if species else None
-            elif task != "Task_DexScreen_CategorySubmenu":   # (a habitat's page of icons has no text)
-                lst = _list_menu(sig, all_labels=task == "Task_PokedexScreen" and sig.want_menu)
-                if lst is not None:
-                    # WP2.30: a species' entry holds its flags (index >> 16: 1 seen, 2 caught), and the list draws
-                    # its ball icon for the caught ones (ItemPrintFunc_OrderedListMenu)
-                    labels = [f"{label} (caught)" if task != "Task_PokedexScreen" and index > 0 and index >> 17 & 1
-                              else label for label, index in lst["entries"]]
-                    text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
-                    if task == "Task_PokedexScreen" and ready:
-                        # the table of contents takes choose (WP2.30); its headings (LIST_HEADER) are no entries
-                        real = [(i, label) for i, (label, index) in enumerate(lst["entries"]) if index != LIST_HEADER]
-                        _offer(sig, [label for _i, label in real],
-                               next((n for n, (i, _l) in enumerate(real) if i == lst["cursor"]), None), "POKéDEX")
-            return _state(OTHER, "pokedex", ready, MENU, text if ready else None, sig,
-                          "Pokédex %s state %d" % (task, state))
+        if not sig.has_task(task):
+            continue
+        ready = state in states and not sig.fade and not sig.lagging
+        text = None
+        dex: tuple[str, str | None] | None = None
+        if not ready:
+            pass
+        elif task == "Task_DexScreen_ShowMonPage" or task == "Task_DexScreen_CategorySubmenu" and state != 5:
+            area = state in DEX_AREA_STATES
+            text, name = _dex_page(sig, ptr, area, task == "Task_DexScreen_ShowMonPage")
+            dex = ("area" if area else "data", name)
+        elif task == "Task_DexScreen_CategorySubmenu":
+            text, heading = _dex_habitat(sig, ptr, ready)
+            dex = ("habitat", heading)
+        elif task != "Task_PokedexScreen":
+            text, on = _dex_list(sig, ready)
+            dex = ("list", on)
+        else:
+            lst = _list_menu(sig, all_labels=sig.want_menu)
+            dex = ("contents", None)
+            if lst is not None:
+                labels = [label for label, _index in lst["entries"]]
+                text = _join("POKéDEX", _list_text(labels, lst["cursor"], lst["first"], lst["shown"]))
+                # the table of contents takes choose (WP2.30); its headings (LIST_HEADER) are no entries
+                real = [(i, label) for i, (label, index) in enumerate(lst["entries"]) if index != LIST_HEADER]
+                _offer(sig, [label for _i, label in real],
+                       next((n for n, (i, _l) in enumerate(real) if i == lst["cursor"]), None), "POKéDEX")
+        return _state(OTHER, "pokedex", ready, MENU, text, sig, "Pokédex %s state %d" % (task, state), dex=dex)
     return _state(OTHER, "pokedex", False, None, None, sig, "Pokédex: no known task")
 
 
@@ -3112,6 +3313,47 @@ def _intro_string(sig: _Signals, name: str, index: int | None = None) -> str | N
     if index is not None:
         ptr = sig.bridge.read32(ptr + 4 * index)
     return _string_at(sig, ptr, limit=320)
+
+
+CREDITS_WAITBUTTON = 17         # src/credits.c CREDITSSCENE_WAITBUTTON: "THE END" shown, A (or 600 frames) ends it
+CREDITS_TEXT = ("The end credits are rolling. The game plays them by itself and shows places from your journey as "
+                "scenery: you are not there, and keys do nothing until they end.")
+CREDITS_END_TEXT = ("The end credits are over: THE END is on the screen. A closes it, and the game then restarts "
+                    "from its title screen (it also does so by itself after a short wait).")
+HALL_OF_FAME_TEXT = ("The Hall of Fame: the game is entering your team into the Hall of Fame. Keys do nothing until "
+                     "it waits for A.")
+HALL_OF_FAME_WAIT_TEXT = "The Hall of Fame: you are shown as LEAGUE CHAMPION with your team. A goes on."
+"""The Hall of Fame and the end credits (WP7.88: Terra, Dec 14, 2026, T32144 to T32216, read them as ``unknown``, the
+credits' scenery maps as places entered: "Pressed A: entered Viridian City", "The game moved you from (18,16) to
+(31,29)", about 70 turns of A, B and START)."""
+
+
+def _credits(sig: _Signals) -> ModeState:
+    """The end credits (``CB2_Credits``, src/credits.c): detail ``credits``, idle only while ``sCreditsMgr->mainseqno``
+    is ``CREDITSSCENE_WAITBUTTON`` ("THE END", the one state that reads a key) and no fade runs. Their scenery scenes
+    load real maps (``Overworld_DoScrollSceneForCredits`` warps the save block there), so ``debug['scenery']`` is set:
+    the facts then read no place (``facts.read_facts``). ``RollCredits`` ends with ``SoftReset``, back to the title."""
+    ptr = sig.bridge.read32(sig.a.credits_ptr)
+    seq = sig.bridge.read8(ptr) if ptr >> 24 == 0x02 else None
+    if seq == CREDITS_WAITBUTTON:
+        return _state(OTHER, "credits", not sig.fade, MENU, CREDITS_END_TEXT, sig, "the end credits: THE END",
+                      scenery=True)
+    return _state(OTHER, "credits", False, None, CREDITS_TEXT, sig, f"the end credits, scene state {seq}",
+                  scenery=True)
+
+
+def _hall_of_fame(sig: _Signals) -> ModeState | None:
+    """The Hall of Fame after the Champion (src/hall_of_fame.c: ``CB2_HofIdle`` while the ceremony's tasks run):
+    detail ``hall_of_fame``, idle while ``Task_Hof_ExitOnKeyPressed`` waits for A ("LEAGUE CHAMPION!"). None for the
+    Hall of Fame PC's viewer, which runs on the same callback with tasks of its own (they come after
+    ``Task_Hof_HandleExit`` in the ROM; still read as ``unknown``)."""
+    if sig.has_task("Task_Hof_ExitOnKeyPressed"):
+        return _state(OTHER, "hall_of_fame", not sig.fade, MENU, HALL_OF_FAME_WAIT_TEXT, sig,
+                      "the Hall of Fame, waiting for A")
+    first, last = sig.a.hof_tasks
+    if sig.tasks and not any(first <= func <= last for func in sig.tasks):
+        return None
+    return _state(OTHER, "hall_of_fame", False, None, HALL_OF_FAME_TEXT, sig, "the Hall of Fame")
 
 
 MAIN_MENU_TYPES = {0: ("gText_NewGame",), 1: ("gText_Continue", "gText_NewGame"),
@@ -4141,7 +4383,8 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     ("FIGHT opens the move list with the cursor on GROWL": ``_fight_cursor_line``), messages the
     party menu prints from ROM ("It won't have any effect.", detail ``dialog``, also in battle),
     the evolution scene's messages (detail ``evolution``), the naming screen (title, name so far, the key or button under the
-    cursor) and the Pokédex (its lists, the species on a page).
+    cursor) and the Pokédex (its lists with their numbers, a habitat's page, a species' data page and its AREA page
+    with the places marked on the map: WP7.84, ``harness/gen3/pokedex.py``).
     Item descriptions (WP2.19): the bag (in and out of battle, selling, DEPOSIT ITEM), the Mart's
     buy list and the PC's withdraw list end with the line the box under the list shows for the
     entry under the cursor, "LABEL: description" ("CANCEL: CLOSE BAG", "CANCEL: Quit shopping.",
@@ -4176,7 +4419,7 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     two yes/no boxes on the way out of the boxes. The box screens (WP2.30, ``_poke_storage``): ``pc_box``
     (the box's Pokémon by row and column, the party's column, the hand, the cursor), ``pc_box_menu``,
     ``pc_which_box``, their questions and messages. It is None for the trainer
-    card, a Pokédex habitat page, screens reported as ``unknown``, and on
+    card, screens reported as ``unknown``, and on
     lag frames unless a printer is drawing, and for a trainer walking over after seeing the
     player (detail ``trainer_approach``: ``Task_RunTrainerSeeFuncList``, not idle, so a settle
     waits for the trainer's speech instead of ending by the quiet rule).
@@ -4204,10 +4447,10 @@ def read_mode(bridge, profile, *, menu: bool = False) -> ModeState:
     boxes), script multichoice boxes, the PC choice, the Mart's BUY / SELL box and its list (every
     entry), the blackboard grid, the PC's menus (each entry with its own description) and its withdraw
     list and submenu, the TM Case's list and its USE / GIVE / EXIT box (WP2.20), the Berry Pouch's list and its
-    box (WP2.29). The entries of the bag (all
+    box (WP2.29), the Pokédex's contents (WP2.30), lists and habitats' pages (WP7.84). The entries of the bag (all
     pockets), the buy list, the withdraw list and the TM Case each carry the description the screen shows
     for them (``Choice.about``, WP2.19; a TM's with its move's type, power, accuracy and PP). Not read, so pressed by buttons: quantity boxes, the naming screen, the town map,
-    the option menu, the summary's move pages, the move reordering, the Pokédex, an item
+    the option menu, the summary's move pages, the move reordering, a species' page in the Pokédex, an item
     being moved in the bag or the PC. With ``menu`` False (every other caller) nothing of it is read and
     ``text`` is the same.
     """
@@ -4325,6 +4568,12 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _state(OTHER, "transition", False, None, None, sig, "between the party menu and the item scene")
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
+    if sig.is_(sig.cb2, "CB2_Credits"):
+        return _credits(sig)
+    if sig.is_(sig.cb2, "CB2_HofIdle", "CB2_DoHallOfFameScreen", "CB2_DoHallOfFameScreenDontSaveData"):
+        found = _hall_of_fame(sig)
+        if found is not None:
+            return found
     if sig.is_(sig.cb2, "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop"):
         # WP7.74: the Seagallop ferry ride plays by itself and warps to the harbor; it read "callback2 not recognised"
         # and the quiet rule ended the settle mid-ride ("a screen the harness cannot read", Terra T11126, ten rides)

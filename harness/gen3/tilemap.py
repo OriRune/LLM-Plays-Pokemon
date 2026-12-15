@@ -166,6 +166,7 @@ METATILE_ID_MASK = 0x03FF
 COLLISION_SHIFT, COLLISION_MASK = 10, 0x3   # MAPGRID_COLLISION_MASK 0x0C00
 ELEVATION_SHIFT = 12                        # MAPGRID_ELEVATION_MASK 0xF000
 BEHAVIOR_MASK = 0x1FF            # src/fieldmap.c sMetatileAttrMasks[METATILE_ATTRIBUTE_BEHAVIOR]
+TERRAIN_SHIFT, TERRAIN_WATER = 9, 2     # METATILE_ATTRIBUTE_TERRAIN (0x3E00), TILE_TERRAIN_WATER (tested as a bit)
 
 # struct MapHeader (include/global.fieldmap.h)
 HEADER_LAYOUT = 0x00             # const struct MapLayout *mapLayout
@@ -488,6 +489,9 @@ class TileMap:
     rides: dict = field(default_factory=dict)
     """For each direction a press of the bicycle rides the slope (the player on a slope, or the tile that way is
     one): ``pathfind.SlopeMove`` of that press (people included), or None when the planner does not follow it."""
+    swims: frozenset = frozenset()
+    """The open tiles on screen that are water the player surfs on (item 120), only while the player surfs: ``rows``
+    draws them ``.`` as a surfer crosses them, and the goal notes called them "open ground" (Luna T55204)."""
     waterfalls: frozenset = frozenset()
     """The tiles on screen that are a waterfall (``MB_WATERFALL``) drawn as water a surfer crosses (WP7.72): only
     while the player surfs. ``rows`` keeps ``.``; the renderings draw ``WATERFALL_MARK``."""
@@ -569,6 +573,21 @@ def _behavior(attrs: tuple[bytes, bytes], metatile: int) -> int:
     else:
         return 0xFF
     return int.from_bytes(table[index * 4:index * 4 + 2], "little") & BEHAVIOR_MASK
+
+
+def _surf_terrain(attrs: tuple[bytes, bytes], metatile: int) -> bool:
+    """Surf can start facing this metatile: ``MetatileAtCoordsIsWaterTile``, the water bit of its terrain attribute
+    (``METATILE_ATTRIBUTE_TERRAIN``), which the game asks for beside the level and the collision
+    (``IsPlayerFacingSurfableFishableWater``). Every water tile of FireRed that can be swum on has it but those of
+    Cycling Road: 751 tiles of Route 17 and the 46 along Route 18's road (WP7.82; the bicycle does not matter, and
+    it cannot be got off there: ``FLAG_SYS_ON_CYCLING_ROAD``)."""
+    if metatile < NUM_METATILES_IN_PRIMARY:
+        table, index = attrs[0], metatile
+    elif metatile < NUM_METATILES_TOTAL:
+        table, index = attrs[1], metatile - NUM_METATILES_IN_PRIMARY
+    else:
+        return False
+    return bool(int.from_bytes(table[index * 4:index * 4 + 4], "little") >> TERRAIN_SHIFT & TERRAIN_WATER)
 
 
 def _warps(bridge, header: int) -> dict[tuple[int, int], int]:
@@ -961,6 +980,11 @@ class FieldGrid:
         """``ICE``, ``THIN_ICE``, ``CRACKED_ICE`` or None for the tile's behaviour (WP7.78)."""
         return self.mb.ice.get(self.behavior(x, y))
 
+    def surf_starts(self, x: int, y: int) -> bool:
+        """The water at (x, y) is water to the game's Surf too (``_surf_terrain``, WP7.82)."""
+        block = self.block(x, y)
+        return block != MAPGRID_UNDEFINED and _surf_terrain(self.attrs, block & METATILE_ID_MASK)
+
     def elevation(self, x: int, y: int) -> int:
         """MapGridGetElevationAt (0 for an undefined cell)."""
         block = self.block(x, y)
@@ -1018,6 +1042,8 @@ class FieldGrid:
                 # too fast!"; Seafoam B4F's (12,13) was named as where to Surf, Qwen T15593 and T15621)
                 if elevation == 3 and behavior == mb.fast_water and self.fast_water_closed:
                     return WATER, None, False
+                if elevation == 3 and not self.surf_starts(x, y):
+                    return WATER, None, False            # WP7.82: Cycling Road's water
                 return (OPEN if elevation in (0, 1, 3) else WATER), None, False
             return (OPEN if surfing and elevation in (0, 1) else WATER), None, False
         if blocked or mismatch:
@@ -1270,6 +1296,8 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
            if cells[j][i] == OPEN and g.ice(left + i, top + j) is not None}
     slides = _neighbour_slides(bridge, profile, spins, (px, py), player_elevation, cells, left, top, walls, ice)
     waterfalls, pushes = _waterfalls(g, cells, under, walls)
+    swims = frozenset((left + i, top + j) for j in range(height) for i in range(width)
+                      if cells[j][i] == OPEN and g.behavior(left + i, top + j) in mb.surfable) if g.surfing else frozenset()
     slopes, rides = _slopes(bridge, profile, g, cells, under, left, top)
     switches = frozenset((left + i, top + j) for j in range(height) for i in range(width)
                          if (cells[j][i] in (OPEN, GRASS) or (cells[j][i] == PLAYER and under in (OPEN, GRASS)))
@@ -1294,6 +1322,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
         slopes = frozenset(t for t in slopes if t in lit)
         switches = frozenset(t for t in switches if t in lit)
         waterfalls = frozenset(t for t in waterfalls if t in lit)
+        swims = frozenset(t for t in swims if t in lit)
         pushes = {d: (e if e is None or e in lit else None) for d, e in pushes.items()
                   if (px + DIRECTIONS[d][0], py + DIRECTIONS[d][1]) in lit}
         xs, ys = [t[0] for t in lit], [t[1] for t in lit]
@@ -1307,7 +1336,7 @@ def read_tilemap(bridge, profile, mode_state=None) -> TileMap | None:
                                                            ("left", CONNECTION_WEST), ("right", CONNECTION_EAST))
                                     if not g.connections & bit),
                    size=size, spins=spins, slides=slides, ice=ice, slopes=slopes, rides=rides, lit=lit, dark_reach=reach,
-                   switches=switches, waterfalls=waterfalls, pushes=pushes,
+                   switches=switches, swims=swims, waterfalls=waterfalls, pushes=pushes,
                    holes=frozenset((left + i, top + j) for j in range(height) for i in range(width)
                                    if (cells[j][i] == STEP_WARP or (cells[j][i] == PLAYER and under == STEP_WARP))
                                    and g.behavior(left + i, top + j) == mb.fall_warp),
@@ -1808,6 +1837,17 @@ def _waterfall_at(tm: TileMap, x: int, y: int) -> bool:
     return (x, y) in tm.waterfalls and tm.at(x, y) == OPEN
 
 
+LAND_WORD = "land"
+LAND_LEGEND = f"{LAND_WORD}: open ground out of the water"
+"""How the word styles write open ground on land while the player surfs with water to surf on in view (item 132): both
+were "open", and on Route 23 (T56537) Luna could not see where the water it surfed on ended."""
+
+
+def _land_at(tm: TileMap, x: int, y: int) -> bool:
+    """(x, y) is open ground on land, the player surfing (item 132)."""
+    return tm.surfing and bool(tm.swims) and tm.at(x, y) == OPEN and (x, y) not in tm.swims
+
+
 def _spin_at(tm: TileMap, x: int, y: int) -> str | None:
     """The ``TileMap.spins`` entry of (x, y) when the tile is drawn as a spinning floor: open ground or
     grass in ``rows``, not the player or someone on it (their mark wins)."""
@@ -1874,6 +1914,10 @@ def _legend(tm: TileMap, marked: dict[Thing, str] | None = None, style: str = "g
                      else f"stop tile: {STOP_LEGEND.split(': ', 1)[1]}")
     if SWITCH_MARK in used:
         lines.append(f"{SWITCH_MARK} {SWITCH_LEGEND}" if style in ("grid", "cells") else SWITCH_LEGEND)
+    if style not in ("grid", "cells") and tm.swims and any(
+            _span_word(tm, x, y) == LAND_WORD for y in range(tm.shown[1], tm.shown[3] + 1)
+            for x in range(tm.shown[0], tm.shown[2] + 1)):
+        lines.append(LAND_LEGEND)
     if WATERFALL_MARK in used:
         lines.append(f"{WATERFALL_MARK} {WATERFALL_LEGEND}" if style in ("grid", "cells") else WATERFALL_LEGEND)
     for word in (ICE, THIN_ICE, CRACKED_ICE):
@@ -2132,7 +2176,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
             return f"{word} (walking into it reads it)"
         walk, look = tm.signs.get((x, y), (frozenset(), frozenset()))
         if SIDE[direction] in look:
-            return f"{word} (blocked; A reads it)"
+            turned = _slope_turns(tm, direction, walk)
+            return f"{word} (blocked; {turned})" if turned else f"{word} (blocked; A reads it)"
         if not walk | look:
             return f"{word} (blocked; read it from the next place)" if (x, y) in tm.beyond else f"{word} (blocked; nothing to read)"
         return f"{word} (blocked)"
@@ -2170,6 +2215,8 @@ def neighbour_word(tm: TileMap, direction: str, notes: MapNotes | None = None) -
             return f"spinning arrow pointing {way} (stepping onto it slides you {way})"
         to = "back here" if end == (px, py) else f"to ({end[0]},{end[1]})"
         return f"spinning arrow pointing {way} (stepping onto it slides you {to})"
+    if _land_at(tm, x, y):
+        return LAND_WORD
     return {OPEN: "open", GRASS: "tall grass", BLOCKED: "blocked", COUNTER: "counter"}.get(cell, "blocked")
 
 
@@ -2261,6 +2308,8 @@ def _span_word(tm: TileMap, x: int, y: int) -> str:
         return _ice_at(tm, x, y)
     if cell == STEP_WARP and (x, y) in tm.holes:
         return "hole"           # WP7.74 (review #9)
+    if _land_at(tm, x, y):
+        return LAND_WORD
     return _SPAN_WORDS.get(cell, "blocked")
 
 
@@ -2607,9 +2656,23 @@ def _look_clause(sides, side: str) -> str:
     return f" Something there can be looked at with A from {sides_text(sides)}."
 
 
+def _slope_turns(tm: TileMap, direction: str, walk) -> str | None:
+    """For a sign to the left or right of a bicycle on a Cycling Road slope, why A does not read it from there, with
+    what does (``walk``: the sides it is read from by moving into it); None anywhere else. The slope turns the bicycle
+    down as soon as the press toward the sign is let go, so the A after it meets the tile below (Terra T24408, T24419:
+    RIGHT, A at (11,97) beside the sign (12,97), told "Press A while facing it to read it")."""
+    if direction not in ("left", "right") or tm.player not in tm.slopes:
+        return None
+    return ("the slope turns you down as soon as you let go, so A does not reach it from this side"
+            + ("; rolling down into it from above reads it" if "above" in walk else ""))
+
+
 def _sign_clause(tm: TileMap, tile, side: str) -> str:
     walk, look = tm.signs.get(tile, (frozenset(), frozenset()))
     if side in look:
+        turned = _slope_turns(tm, next(d for d, name in SIDE.items() if name == side), walk)
+        if turned:
+            return f" {turned[0].upper()}{turned[1:]}."
         return " Press A while facing it to read it."
     if walk | look:
         return f" It can be read from {sides_text(walk | look)}."
@@ -2911,6 +2974,16 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
     return f"Nothing to interact with: the tile in front of you, ({x},{y}), is {words}."
 
 
+def no_surf_ahead(bridge, profile) -> bool:
+    """The tile the player faces is water that Surf cannot be started on (``FieldGrid.surf_starts``, WP7.82). Read-only."""
+    px, py = struct.unpack("<hh", bridge.read_range(bridge.read32(profile.symbol("gSaveBlock1Ptr")) + SB1_POS, 4))
+    g = FieldGrid(bridge, profile, px - 1, py - 1, 3, 3)
+    if g.facing not in DIRECTIONS:
+        return False
+    x, y = g.player[0] + DIRECTIONS[g.facing][0], g.player[1] + DIRECTIONS[g.facing][1]
+    return g.behavior(x, y) in g.mb.surfable and not g.surf_starts(x, y)
+
+
 def underfoot_words(bridge, profile, mode_state=None) -> str | None:
     """What the tile the player stands on is, in the legend's words ("open ground", "an exit mat: press DOWN to use
     it"), for a walk_to the tile already stood on (WP8.59: Ornith 9B took Route 1's (16,13) for the lab's door and was
@@ -2922,6 +2995,8 @@ def underfoot_words(bridge, profile, mode_state=None) -> str | None:
     if tm.under == PRESS_WARP:
         use = f": press {tm.press[tm.player].upper()} to use it" if tm.player in tm.press else ""
         return ("stairs" if tm.player in tm.stairs else "an exit mat") + use
+    if tm.player in tm.switches:             # item 128: Luna T55574 stood on Victory Road's switch, "(open ground)"
+        return f"a {SWITCH_WORD}"
     return {OPEN: "open ground", GRASS: "tall grass", STEP_WARP: "stairs or an entrance"}.get(tm.under)
 
 

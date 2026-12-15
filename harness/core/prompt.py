@@ -61,6 +61,8 @@ reuse its prompt cache)::
          ## Result of your last action               present iff action_feedback is on; "(none)" on turn 1.
                                                      A notice about the model's memory writes (a
                                                      refusal, a cut) is added to its end
+         ## Tried before here                        only with obstacle_record on (WP7.90) and the adapter's
+                                                     text for it (with obstacle_contrast, its sentence after)
          ## About your memory                        only when knowledge_base is on, action_feedback
                                                      is off and there is such a notice (with only
                                                      commentary on it is titled "About your last answer")
@@ -173,7 +175,12 @@ by default; 'Your comment' before WP8.23, after which Haiku sent its previous co
 times in 50 turns), and "What you said here
 before" (``said_here_section``), right after "Your character" and only under ``ram_facts``, lists up to
 ``[character] said_here`` earlier comments made in the current place (``Observation.location``) that the
-recent turns do not show, newest first, with how long ago. The reflection shows the same section, its rules offer ``character`` (the whole
+recent turns do not show, newest first, with how long ago and, since WP8.66, the actions that comment's reply
+asked for ("(then you asked RUN)"), which ran right after it. Since WP8.66 the comment is listed after "actions"
+(in the field list, the schema and every example), so the line is written once the actions are chosen, and the
+field asks it to carry on from what was said before and to say so in character when the play turns from it (a
+vow, a plan, a grudge); the character colours the words, never the choice. ``commentary`` alone keeps the
+comment first. The reflection shows the same section, its rules offer ``character`` (the whole
 new sheet) and its task ends with one line asking whether what happened changes the character
 (``REFLECTION_TASK_CHARACTER``, or ``REFLECTION_TASK_NO_CHARACTER`` while there is none). With the switch off
 nothing of this is built.
@@ -318,8 +325,10 @@ from harness.core.memory import (
     KnowledgeBase,
     NextPlan,
     Notes,
+    Parked,
     SIDE,
     SaidComment,
+    SetAside,
     TranscriptTurn,
     clean_line,
     cut_text,
@@ -384,13 +393,17 @@ Answer with one JSON object and nothing else. It has these fields:
 _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
 
-# The comment field under the character switch (WP8.21), in the character's voice. Optional since WP8.22 (the
+# The comment field under the character switch (WP8.21), in the character's voice. Since WP8.66 it is listed after
+# "actions" (and in every example comes after the actions list), so the line is written once the actions are chosen
+# and fits them: a model that wrote "I must avenge it!" first could still choose RUN in the same reply (the user's
+# example of Dec 14, 2026). The rule asks the line to carry on from what was said before and to say so in character
+# when the play changes course; the character colours the words, never the choice. Optional since WP8.22 (the
 # user's wish of Dec 3, 2026: a line after every step was too much). WP8.23: "optional ... when something is worth
 # it" was a permission, and Haiku and Gemma 26B both commented on 50 of 50 turns; by the user's persona guide a
 # model follows "does X when Y", so the field is a rule: the moments, the result line's ask, and none otherwise.
 # Generic: it names no game's things.
 _FIELD_COMMENT_CHARACTER = """
-- "comment": one or two sentences in your character's voice, for the people watching. Write a comment only on a turn when one of these has just happened: you met someone or found something new; you came to a place you want to go into or a thing you want to look at; a conversation ended (say what you make of what was said); a battle turn played out; a battle was won or lost; you changed your plan (say why); you are stuck. Write one too when the result of your last action asks for a comment. On every other turn leave "comment" out: walking on, moving through a menu or reading on is no reason for one. A comment is never a copy of an earlier one: say something you have not said before. Your earlier comments are shown in your recent turns after "You said"."""
+- "comment": one or two sentences in your character's voice, for the people watching, written after "reasoning" and "actions": it is how your character sees what you do in this answer. Write a comment only on a turn when one of these has just happened: you met someone or found something new; you came to a place you want to go into or a thing you want to look at; a conversation ended (say what you make of what was said); a battle turn played out; a battle was won or lost; you changed your plan (say why); you are stuck. Write one too when the result of your last action asks for a comment. On every other turn leave "comment" out: walking on, moving through a menu or reading on is no reason for one. A comment is never a copy of an earlier one: say something you have not said before. It fits what you do in this answer and carries on from what you said before: when you now do something other than what you said you would (a vow, a plan, a grudge), say so in your character's voice ("...but not like this. I need to rest first."), never as if the earlier line was not said. Your character colours your words; it never makes you choose a worse action. Your earlier comments are shown in your recent turns after "You said"."""
 
 # The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
 _COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
@@ -542,6 +555,10 @@ _FIELD_CHOOSE = """
 # The type item (naming, WP7.40). It says what the item does, never which name to give.
 _FIELD_TYPE = """
   An item can also be {"type": "NAME"}: on a screen where a name is typed, NAME is typed for you and confirmed, and you are told the name that was given. {"type": ""} confirms with nothing typed, which keeps the name the game gives then. If the screen cannot take NAME (a letter its keyboard does not have, or more letters than it allows), nothing is pressed and you are told what it allows. It counts as one press."""
+
+# The turn item (turn_action, WP7.82): one sentence. Generic: it says what the press does, not what it is good for here.
+_FIELD_TURN = """
+  An item can also be {"turn": "DOWN"} (or UP, LEFT, RIGHT): you turn to face that way without taking a step, so that an A after it acts on the next tile that way even when you could walk onto it."""
 
 _RULES_CHOOSE_EXAMPLE = """
 
@@ -779,6 +796,7 @@ def rules_text(
     character: bool = False,
     naming: bool = False,
     intent: bool = False,
+    turn_action: bool = False,
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
 
@@ -786,13 +804,16 @@ def rules_text(
     learning example sets a step.
 
     With ``character`` (and ``commentary``) the ``comment`` field is the character's, in its voice, at the
-    moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments.
+    moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments. It is
+    listed after the ``actions`` field and its items, and in the examples it follows the actions list (WP8.66),
+    so the line is written once the actions are chosen; ``commentary`` alone keeps it first.
 
     With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
 
     With ``naming`` (WP7.40) the actions field explains the ``type`` item and one generic rule says that
-    a name the game asks for is the model's to choose.
+    a name the game asks for is the model's to choose. With ``turn_action`` (WP7.82) the actions field
+    explains the ``turn`` item in one sentence.
 
     ``comments_shown`` (``prompt.comments_in_history``) keeps the sentence of the ``comment`` field that
     says recent comments are listed with the recent turns. ``next_field`` (``loop_detection``, with
@@ -818,11 +839,13 @@ def rules_text(
     one rule says that blocked direction presses at the start of an answer are walked around.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
+    field = ""
     if commentary:
         field = _FIELD_COMMENT_CHARACTER if character else _FIELD_COMMENT
         listed = _COMMENTS_LISTED_CHARACTER if character else _COMMENTS_LISTED
         field = field if comments_shown else field.replace(listed, "", 1)
-        head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
+        if not character:   # written first, before "reasoning" (WP8.4); under character after "actions" (WP8.66)
+            head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
     parts = [head]
     if pathfinder:
         parts.append(_FIELD_WALK)
@@ -830,6 +853,10 @@ def rules_text(
         parts.append(_FIELD_CHOOSE)
     if naming:
         parts.append(_FIELD_TYPE)
+    if turn_action:
+        parts.append(_FIELD_TURN)
+    if commentary and character:
+        parts.append(field)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -875,13 +902,43 @@ def rules_text(
         parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
-    if commentary and character:   # the later examples carry comments of their own (WP8.22)
+    if commentary and character:   # the later examples carry comments of their own (WP8.22), after the actions (WP8.66)
         for start, comment in _EXAMPLE_COMMENTS_LATER:
-            text = text.replace('\n{"reasoning": "' + start,
-                                '\n{"comment": "' + comment + '", "reasoning": "' + start, 1)
+            text = _comment_after_actions(text, '\n{"reasoning": "' + start, comment)
     game = adapter_text.strip()
     if game:
         text += "\n\n" + game
+    return text
+
+
+def _comment_after_actions(text: str, start: str, comment: str) -> str:
+    """``text`` with ``"comment": comment`` put right after the ``actions`` list of the first example line that
+    begins with ``start`` (WP8.66: under ``character`` the comment is written once the actions are chosen).
+    Unchanged when there is no such line."""
+    i = text.find(start)
+    if i < 0:
+        return text
+    j = text.find('"actions": [', i)
+    end = text.find("\n", i + 1)
+    if j < 0 or (end >= 0 and j > end):
+        return text
+    depth, k, in_string = 0, j + len('"actions": '), False
+    while k < len(text):
+        ch = text[k]
+        if in_string:
+            if ch == "\\":
+                k += 1
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[:k + 1] + ', "comment": "' + comment + '"' + text[k + 1:]
+        k += 1
     return text
 
 
@@ -1205,8 +1262,13 @@ def _turns_ago(n: int) -> str:
     return "just now" if n <= 0 else ("1 turn ago" if n == 1 else f"{n} turns ago")
 
 
+PARKED_MIN = 2
+"""A goal's line and the list of goals set aside say how often it was set aside from this many times on."""
+
+
 def goal_stamp_text(
-    stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False
+    stamp: GoalStamp | None, show_place: bool, now: int | None = None, stale_turns: int = 0, age: bool = False,
+    parked: Parked | None = None,
 ) -> str:
     """The tag after a goal that says what it is about and when it was written, in square brackets after
     two spaces, so that it looks like a column the harness adds and not like goal text (until WP4.10 it
@@ -1219,7 +1281,8 @@ def goal_stamp_text(
     to say, as ``  [written turn 34, ...]``. ``now`` is the turn of the prompt: with ``age`` (the
     reflection) the tag adds how long ago (``  [in Pallet Town; written turn 34, 25 turns ago]``), and
     once the goal is ``stale_turns`` old or more (0: never) it adds that and asks
-    (``, 116 turns ago, still not done?``). Empty without a stamp. ``memory.strip_goal_tags`` strips every
+    (``, 116 turns ago, still not done?``). A goal set aside twice or more before ends ``; set aside 9 times
+    before, first on turn 30661`` (``parked``, WP7.87). Empty without a stamp. ``memory.strip_goal_tags`` strips every
     form this has ever had from a goal a reply sends back."""
     if stamp is None:
         return ""
@@ -1228,6 +1291,8 @@ def goal_stamp_text(
     tail = ""
     if ago is not None and (age or stale):
         tail = ", " + _turns_ago(ago) + (", still not done?" if stale else "")
+    if parked is not None and parked.times >= PARKED_MIN:
+        tail += f"; set aside {parked.times} times before, first on turn {parked.first}"
     if show_place and stamp.about:
         return f"  [in {stamp.about}; written turn {stamp.turn}{tail}]"
     if show_place and stamp.place:
@@ -1247,7 +1312,7 @@ def _stamped_goal_lines(
         stamp = knowledge.goal_stamp(g)
         claim = _claim_note(claims, "goal", g, g, f"goal {i}", written=stamp.place if stamp else None,
                             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
-        lines.append(f"{i}. {g}{goal_stamp_text(stamp, show_place, now, stale_turns, age)}{_goal_note(notes, g)}{claim}")
+        lines.append(f"{i}. {g}{goal_stamp_text(stamp, show_place, now, stale_turns, age, knowledge.parked(g))}{_goal_note(notes, g)}{claim}")
     return lines
 
 
@@ -1362,7 +1427,7 @@ def said_here(config, knowledge: KnowledgeBase | None, location: str | None, tur
             continue
         if any(same_words(item.text, o.text) for o in out):
             continue
-        out.append(SaidComment(item.turn, cut_text(item.text, config.character.comment_tokens)[0]))
+        out.append(SaidComment(item.turn, cut_text(item.text, config.character.comment_tokens)[0], item.asked))
         if len(out) >= limit:
             break
     return out
@@ -1370,7 +1435,8 @@ def said_here(config, knowledge: KnowledgeBase | None, location: str | None, tur
 
 def said_here_section(items: Sequence[SaidComment], turn: int | None) -> str:
     """"What you said here before": ``SAID_HERE_LINE``, then one line per comment with how long ago it was
-    said (``on turn N`` when this prompt's turn is not known)."""
+    said (``on turn N`` when this prompt's turn is not known) and, when known, the actions its reply asked for,
+    which ran right after it ("(then you asked RUN)", WP8.66), so a line the play did not keep is visible."""
     lines = [SAID_HERE_LINE]
     for item in items:
         if turn is None:
@@ -1378,7 +1444,8 @@ def said_here_section(items: Sequence[SaidComment], turn: int | None) -> str:
         else:
             ago = turn - item.turn
             when = f"{ago} turn{'s' if ago != 1 else ''} ago"
-        lines.append(f'- {when}: "{item.text}"')
+        then = f" (then you asked {item.asked})" if item.asked else ""   # what followed the words (WP8.66)
+        lines.append(f'- {when}: "{item.text}"{then}')
     return _section(SAID_HERE_TITLE, "\n".join(lines))
 
 
@@ -1483,7 +1550,13 @@ def _set_aside_section(knowledge: KnowledgeBase) -> list[tuple[str, str]]:
     # goal_review_limit "drop": set aside by the harness; goal_ladder: the model said it was not from the game
     forced = {f.text: f.why for f in knowledge.forced_off}
     tags = {None: " at the review limit", "ladder": " after you said it did not come from the game"}
-    lines = [f"- {a.text}  [set aside on turn {a.turn}{tags.get(forced[a.text], '') if a.text in forced else ''}]"
+    def when(a: SetAside) -> str:
+        p = knowledge.parked(a.text)
+        if p is None or p.times < PARKED_MIN:
+            return f"set aside on turn {a.turn}"
+        return f"set aside {p.times} times, first on turn {p.first}, last on turn {a.turn}"
+
+    lines = [f"- {a.text}  [{when(a)}{tags.get(forced[a.text], '') if a.text in forced else ''}]"
              for a in knowledge.set_aside]
     hint = [SET_ASIDE_HINT]
     whys = {forced[a.text] for a in knowledge.set_aside if a.text in forced}
@@ -1569,7 +1642,7 @@ def _knowledge_sections(
         claim = "" if not side_goals else _claim_note(
             claims, "side_goal", g, g, f"side goal {i}", written=stamp.place if stamp else None,
             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
-        side_lines.append(f"- {g}{goal_stamp_text(stamp, show_place, now, stale_turns, ages)}{_goal_note(goal_notes, g)}{claim}")
+        side_lines.append(f"- {g}{goal_stamp_text(stamp, show_place, now, stale_turns, ages, knowledge.parked(g))}{_goal_note(goal_notes, g)}{claim}")
     if side_lines and text_seen:
         side_lines.append(SIDE_GOALS_DONE_LINE)
     side = (
@@ -1610,6 +1683,25 @@ def _expired_claims(knowledge: KnowledgeBase, claims: ClaimChecker | None, now: 
 
 
 _GOAL_KEYS = ("pinned", "goals", "step", "side_goals", "waiting", "set_aside")
+
+
+OBSTACLE_TITLE = "Tried before here"
+"""The section of the adapter's ``obstacle_record`` text (``help.obstacle_record``, WP7.90)."""
+
+
+def obstacle_section(config: Config, obstacles: Mapping[str, Any] | None) -> str | None:
+    """The section of the adapter's ``obstacle_record`` answer, only under ``obstacle_record`` with ``ram_facts`` and a
+    text; its ``contrast`` sentence after the text only under ``obstacle_contrast``. None otherwise."""
+    switches = config.help
+    if not (obstacles and getattr(switches, "obstacle_record", False) and switches.ram_facts):
+        return None
+    text = clean_line(str(obstacles.get("text") or ""))
+    if not text:
+        return None
+    contrast = clean_line(str(obstacles.get("contrast") or ""))
+    if contrast and getattr(switches, "obstacle_contrast", False):
+        text = f"{text} {contrast}"
+    return _section(OBSTACLE_TITLE, text)
 
 
 HERE_BEFORE_TITLE = "What you did here before"
@@ -1699,13 +1791,14 @@ def _place_notes_section(knowledge: KnowledgeBase, place: str | None, claims: Cl
 
 def shown_facts(switches: HelpConfig, observation: Observation, battle_record: str | None = None,
                 catch_facts: Mapping[str, Any] | None = None, remedy: str | None = None,
-                matchup: dict[str, Any] | None = None) -> str:
+                matchup: dict[str, Any] | None = None, move_record: Sequence[str] | None = None) -> str:
     """The facts block a turn's prompt shows under ``ram_facts``: ``battle_record`` (the adapter's facts with the
     record of wild battles fought while catching, WP8.45) under ``battle_record`` with ``knowledge_base``, else
     ``observation.facts_text``. Under ``catch_facts`` (WP8.53) the adapter's facts with its catch lines (after the
     record's lines when those are shown); under ``matchup_record`` (WP8.52) the matchup line after the battle rows
     and the rows of ``matchup["after"]`` that follow them (``with_matchup``); under ``remedy_record`` (WP8.55) the
-    remedy line at the end."""
+    remedy line at the end; under ``move_record`` (WP7.91, with ``dialog_text``) the adapter's move record lines
+    after everything else."""
     record_shown = bool(battle_record and getattr(switches, "battle_record", False) and switches.knowledge_base)
     text = battle_record if record_shown else (observation.facts_text or "")
     # --- WP8.53, WP8.55 ---
@@ -1719,6 +1812,8 @@ def shown_facts(switches: HelpConfig, observation: Observation, battle_record: s
     if remedy and remedy.strip() and getattr(switches, "remedy_record", False):
         text = f"{text.rstrip()}\n{clean_line(remedy)}" if text.strip() else clean_line(remedy)
     # --- end WP8.53, WP8.55 ---
+    if move_record and getattr(switches, "move_record", False) and switches.dialog_text:   # WP7.91
+        text = "\n".join([*([text.rstrip()] if text.strip() else []), *(clean_line(x) for x in move_record)])
     return text
 
 
@@ -1798,6 +1893,7 @@ SECTION_SWITCHES: dict[str, str | None] = {
     "recap": "recap", "journey": "journey", "pinned": "knowledge_base",
     "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
     "waiting": "goal_ladder", "here_before": "progress_record", "standing": "progress_record",
+    "obstacles": "obstacle_record",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
     "place_notes": "place_notes", "history": None, "facts": "ram_facts", "map": "tile_grid",
     "explored": "exploration_map", "seen_text": "dialog_text", "dialog": "dialog_text", "screenshot": "screenshot",
@@ -1942,6 +2038,8 @@ def build_prompt(
     memory_feedback: str | None = None,
     progress: Mapping[str, Any] | None = None,
     entries_note: Callable[[list[tuple[str, str | None]]], str | None] | None = None,
+    move_record: Sequence[str] | None = None,
+    obstacles: Mapping[str, Any] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1963,8 +2061,15 @@ def build_prompt(
     plus ``after``: the rows of ``battle_record`` shown after the anchor), its line put into the facts only under
     ``matchup_record`` (``with_matchup``); None or the switch off: nothing.
 
+    ``move_record`` (WP7.91) is the adapter's ``move_record`` lines (the Pokémon's own record with its moves, on the
+    screens where a move is learned or forgotten), put at the end of the facts only under ``move_record`` (with
+    ``dialog_text``). None or the switch off: nothing.
+
     ``progress`` (WP8.60) is the adapter's ``progress_record`` answer: up to two sections after the goals and their
     lists, before the recaps, only under ``progress_record`` (``progress_sections``). None or the switch off: nothing.
+
+    ``obstacles`` (WP7.90) is the adapter's ``obstacle_record`` answer: a section "Tried before here" right after the
+    result of the last action, only under ``obstacle_record`` (``obstacle_section``). None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -2055,6 +2160,7 @@ def build_prompt(
         menu_choice=bool(switches.menu_choice),
         character=bool(getattr(switches, "character", False)),
         naming=bool(switches.naming),
+        turn_action=bool(getattr(switches, "turn_action", False)),
         intent=bool(getattr(switches, "intent", False)),
     )
 
@@ -2123,7 +2229,7 @@ def build_prompt(
 
     if switches.ram_facts:
         head.append(("facts", _section("Facts", shown_facts(switches, observation, battle_record, catch_facts,
-                                                            remedy, matchup).strip()
+                                                            remedy, matchup, move_record).strip()
                                        or NONE_MARKER)))
 
     if switches.tile_grid:
@@ -2174,6 +2280,10 @@ def build_prompt(
     elif notice:
         title = "About your memory" if switches.knowledge_base else "About your last answer"
         tail.append(("knowledge_notice", _section(title, notice)))
+
+    tried = obstacle_section(config, obstacles)      # WP7.90
+    if tried:
+        tail.append(("obstacles", tried))
 
     if switches.loop_detection:
         notices = []
@@ -2322,7 +2432,7 @@ def _review_lines(
                             _review_label_text(kind, label).lower(), written=stamp.place if stamp else None,
                             turn=stamp.turn if stamp else None, about=stamp.about if stamp else None)
         lines.append(f"{_review_label_text(kind, label)}: {goal}"
-                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True)}{_goal_note(notes, goal)}{claim}")
+                     f"{goal_stamp_text(stamp, show_place, now, stale_turns, True, knowledge.parked(goal))}{_goal_note(notes, goal)}{claim}")
         record = knowledge.goal_review(kind, goal)
         if record is None or record.kept == 0:
             continue

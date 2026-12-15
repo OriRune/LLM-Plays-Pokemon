@@ -109,12 +109,13 @@ def test_a_kind_checked_once_is_nothing_left_to_check():
 
 
 @pytest.mark.rom
-def test_rom_ruby_path_rocks_are_not_offered(adapter, tmp_path):
+def test_rom_ruby_path_rocks_are_not_offered(adapter, tmp_path, monkeypatch):
     """Terra T22148, T22259: "in Mt. Ember - Ruby Path 1F ...: 5 things not checked" was five cracked rocks."""
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     _, o = _resume(adapter, tmp_path, "ruby_path_22150")
     for text in (o.untried_reach_text, o.untried_text):
         assert "Ruby Path 1F" not in text and "Ruby Path B1F" not in text
-        assert "Elsewhere" in text
+        # until WP7.89 "Elsewhere" named places no known way leads to here; it names only places near now
 
 
 # ---- 79: more than one thing closes the way --------------------------------------------------------------------------
@@ -265,6 +266,10 @@ def test_the_new_words_have_named_causes():
             ("events", scene, gift, "field_scenes"), ("events", "", gift, "field_scenes"),
             ("events", "(33 other events are not shown.)", "(5 other events are not shown.)", "field_scenes"),
             ("events", gift, "", None),
+            ("events", gift + ' "... Take it. ..."', gift + ' "Here. Take it. ..."', "field_scenes"),
+            ("events", '"... Take it. ..."', "", "field_scenes"),
+            ("events", scene.replace("STRENGTH", "MAGIC"), gift, None),
+            ("events", scene + "\n" + gift, "", None),
             ("explored", "Elsewhere, nearest first: in Cave (through 1 exit): 5 things not checked; and 9 more places.",
              "Elsewhere, nearest first: in House (through 1 exit): 1 person not talked to; and 8 more places.", "checked_kinds"),
             ("feedback", "then no way on was found from (12,65).",
@@ -293,7 +298,7 @@ def test_rom_go_to_gives_the_walks_reason_for_a_used_exit(adapter, tmp_path):
     """Luna T49574 (T49278, T49482): "the exits you have used lead from there toward here, not back (a ledge or a hole
     goes one way)" of an exit used 2,701 times; walk_to the exit mat itself named the boulder a turn later."""
     a, _ = _resume(adapter, tmp_path, "vroad_49574")
-    why = "a boulder at (7,19) is in the way; Strength is in use: standing at (6,19), RIGHT pushes it."
+    why = "a boulder at (7,19) is in the way; Strength is in use: standing at (6,19), which a walk_to reaches from here, RIGHT pushes it."
     r, _ = _act(a, {"go_to": "Route 23"})
     assert r.feedback == f"No way was found from here to the exit mat (11,20), press DOWN, toward Route 23: {why}"
     r, _ = _act(a, {"walk_to": [11, 20]})

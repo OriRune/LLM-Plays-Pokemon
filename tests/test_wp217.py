@@ -119,7 +119,7 @@ def test_rom_the_blackboard_is_a_menu(bridge):
     r = _act(adapter, WalkTo(25, 18))
     assert r.feedback == "Walked 13 steps to the door at (25,18) and went through it into Viridian City - School."
     r = _act(adapter, WalkTo(5, 1), Press(A))
-    assert r.feedback.endswith("then a dialog opened. The text was advanced for you (1 box), and now a question is waiting.")
+    assert r.feedback.endswith("then a dialog opened from looking at the tile (5,1), where no person stands. The text was advanced for you (1 box), and now a question is waiting.")
     m = _detail(adapter)
     assert (m.detail, m.idle, m.text) == ("multichoice", True, board(0))
     for press, cursor, words in ((RIGHT, 1, "cursor is now on PSN"), (RIGHT, 2, "cursor is now on PAR"),

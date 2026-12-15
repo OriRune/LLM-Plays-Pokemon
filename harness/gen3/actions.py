@@ -175,6 +175,8 @@ not. ``auto_stop()`` decides, after every settle:
 - ``screen``: ``unknown``, or anything else not idle on plain text.
 - ``quiet`` / ``cap``: the screen settled by the quiet rule or ran to the settle cap.
 - ``unreadable``: the facts still advised a re-read (lag) after their retries.
+- ``sign_again``: a sign's text that came back in the same act on a slope of Cycling Road, where the
+  bicycle rolls into the sign below it again each time its text closes (WP7.82).
 - ``limit``: ``AUTO_CAP`` (80) auto presses in one act. The longest run met is Oak's
   Pokédex scene: 32 presses, 35 texts; Oak's walk-up and lab speech is 15.
 
@@ -205,7 +207,10 @@ walked 17 of 46 steps toward (18,37)" (and "and now a question is waiting" when 
 box count is the texts of ``seen_text`` listed by then, and the end-of-act sentence counts only those
 after it; its presses are in ``details['paged_before']`` (``item``, ``presses``, ``boxes``, ``ended``,
 ``detail``, ``on``), its readings count for the act's changes, the battle Pokémon list's message and the
-way back. Buttons never page: A, B and the rest do what they did before.
+way back. Buttons do not page: A, B and the rest do what they did before. The exception (item 112): a direction
+press after a choose of the same act. In ["YES", DOWN, walk_to, RIGHT x5] at a boulder the DOWN was spent on "VENUSAUR
+used STRENGTH!" and the rest ran as if the player had stepped (LUNA T53060; 16 of 1,171 turns lost presses so); now the
+text is paged and the press then moves the player. Paging that ends anywhere but free in the field ends the act there.
 
 The feedback line gets one more sentence, e.g. "The text was advanced for you (3 boxes);
 along the way the battle ended: you won, and you can move again." (endings: "you can move
@@ -619,6 +624,21 @@ no move was used", "answered YES", "sent out CHARMELEON in place of CATERPIE, ..
 and what the A did, without the cursor ("Chose BUY: the shop's item list opened.", "Chose POKé BALL
 from the POKé BALLS pocket: an item submenu opened.", "Chose CANCEL: went back to the start menu.").
 
+Turning in place (WP7.82, the ``turn_action`` switch)
+====================================================
+
+A ``Turn`` item (``{"turn": "DOWN"}``; the core passes one only with the switch on) counts as one press. The
+normal press of a direction is held 12 frames, which turns the player and walks a tile when the way is open, so
+something on open ground (a hidden item on grass) could never be faced: Terra lost some 250 turns to the PP Up of
+Route 13 at (23,14), whose only open neighbour is (23,13). On foot ``_turn`` holds the direction
+``TURN_HOLD_FRAMES`` frames, which only turns the player: "turned down, without a step". Facing that way already,
+nothing is pressed (the same tap would take a step) and the items after it run. On the bicycle, while surfing and off
+the field nothing is pressed, the feedback says so ("did not turn down: a turn is only made on foot, so get off
+the bicycle first (nothing was pressed)") and the act ends with ``turn_failed``, also when it was the last item. So is a turn toward a door right ahead, or on an
+exit mat toward the way out: the game takes the player through on the first frame of the press. A wild battle or a sign a turn opens is told and
+stops the act as after any press. ``executed`` lists the ``Turn`` once; ``details['turns']`` how each ended. The
+exploration memory is not told of the press (a turn toward a door does not try it).
+
 Typing a name (WP7.40, the ``naming`` switch)
 ============================================
 
@@ -673,6 +693,8 @@ over 180 turns, told each time only that the tile could not be stood on). When t
 on, the memory holds nothing named there in this place (an exit, a sign, a person, a tile looked at), and
 exactly one other place holds something named at the same coordinates, that place's tile is named as for
 a tile off the map (``Explorer.where_else``): "In B2F, (31,11) is stairs or an entrance that leads here."
+Since WP7.82 it is also said, whatever this place holds at the tile, of the place just left (``Explorer.led_here``): Luna
+sent walk_to (3,2) on Victory Road 2F (T50240, T50246) meaning 1F's stairs, which had just brought it up.
 (walk_to (31,11), B2F's stairs, sent three times from B1F). Two or more such places: nothing is added.
 ``details['walks']`` has ``part`` and ``elsewhere``.
 
@@ -811,6 +833,10 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   while ``gBattlerAttacker`` is 0); in the GPT-6 Luna game of Dec 9, 2026 (T13039, T13067 and 22 more) it read
   "chose RAZOR LEAF and the turn played out". The GHOST's own turn, "GHOST: Get out…… Get out……", is in the
   text seen.
+  WP7.88 adds "fainted before it could move": battler 0's HP reached 0 on a battle frame of the press's turn while
+  ``gCurrentTurnActionNumber`` was still before battler 0's move in ``gBattlerByTurnOrder`` (Terra, Dec 14, 2026,
+  T31962, T31964, T31971, T31973: "chose SLEEP POWDER and battle text appeared", then "Your Butterfree HP 60→0/60
+  (fainted)", the foe's move first).
 - What the foe did that the HP changes do not show (WP7.68, ``Executor._probe_foe_turn``, read on every battle
   frame): a foe trainer's item, "COOLTRAINER COLBY used Hyper Potion on Tentacruel at the start of the turn."
   (before, only "Foe Tentacruel HP 5%→72%"), and a Pokémon of the player's dragged out by Roar or Whirlwind,
@@ -841,6 +867,15 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   demonstration started: he battles a wild Weedle Lv 5 and you only watch" / "... ended, the
   old man caught the Pokémon (his battle, not yours: your party did not change)". Its frames do
   not count toward the settle cap (``DEMO_CAP`` instead), so the old man's scene settles.
+- The Hall of Fame and the end credits (WP7.88, ``mode`` details ``hall_of_fame`` and ``credits``): their frames do
+  not count toward the settle cap (``ENDING_CAP`` instead) and the quiet rule never ends them, so the Hall of Fame's
+  A runs the whole credits in one act, to THE END (about 15,300 frames, 10 s): "the end credits began, and now THE
+  END is on the screen"; A there: "the end credits ended, and the game restarted from its title screen" (A, or 600
+  frames, ends them; pret src/credits.c). Their scenery maps are no places entered and no memory (the facts read
+  them as before the world, ``data["credits"]``), auto-advance never presses A on either, and "The game moved you"
+  is not said of them. Before, in Terra's game of Dec 14, 2026 (T32144 to T32216): "Pressed A: entered Viridian
+  City", "The game moved you from (18,16) to (31,29)", about 70 turns of A, B and START. The main menu after them
+  (``main_menu``) takes a ``choose`` (T32218 had read "no menu the harness can read is open").
 - Scenes that went by inside one settle, which neither settled reading shows
   (``PressRecord.passed``, sampled every frame): "a trainer saw you and walked over to you, then
   a dialog opened"; "advanced the text, then the old man's catching demonstration played out
@@ -958,7 +993,7 @@ from typing import Any, Callable, Sequence
 from PIL import Image
 
 from harness.core.interfaces import (MAX_PRESSES_PER_TURN, WALKS, ActResult, Button, Choose, ClaimTest, Explore, GoTo,
-                                     Press, TypeName, WalkAround, WalkTo)
+                                     Press, Turn, TypeName, WalkAround, WalkTo)
 from harness.gen3 import mode as gmode
 from harness.gen3 import parts as _parts
 from harness.gen3 import pathfind
@@ -969,7 +1004,7 @@ from harness.gen3.tilemap import (AVATAR_FLAG_BIKE, AVATAR_FLAG_SURFING, AVATAR_
                                   MAP_OFFSET, OBJ_CURRENT, OBJ_MAP_GROUP, OBJ_MAP_NUM, OBJ_CURRENT_BEHAVIOR, OBJ_FACING, OBJ_FLAGS0, OBJ_GRAPHICS_ID,
                                   OBJ_LOCAL_ID, OBJECT_EVENTS_COUNT, OBJECT_EVENT_SIZE, PRESS_WARP, SPIN_STOP, STEP_WARP, ICE, THIN_ICE, CRACKED_ICE, _JUMP_FROM, _behaviors,
                                   _field_tables, blocked_note, facing_note, flash_level, mover_at, object_at, object_word, underfoot_words,
-                                  on_tile_words, strength_on, read_tilemap, _person_words,
+                                  on_tile_words, strength_on, read_tilemap, predict_step, _person_words, no_surf_ahead, FieldGrid,
                                   way_back_exit, STAND_ON_WORDS, VIEW_DOWN, VIEW_LEFT, VIEW_RIGHT, VIEW_UP)
 from harness.gen3.act_watch import elevator_sentence, pc_sentences, read_watch
 from harness.gen3.ground import GroundWatch
@@ -983,6 +1018,9 @@ from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, BOX, COLUMN, MAP, MAP_GRID_
 
 SETTLE_CAP = 1800          # frames; AGENTS.md "Settling policy"
 DEMO_CAP = 3600            # frames of a demonstration battle in one settle (the old man's takes about 1,700)
+ENDING_CAP = 20000         # frames of the Hall of Fame and the end credits in one settle (WP7.88: about 15,300 from
+                           # the Hall of Fame's A to THE END, measured on Terra's game of Dec 14, 2026)
+ENDING_DETAILS = frozenset({"hall_of_fame", "credits"})
 IDLE_FRAMES = 2            # consecutive idle frames that count as settled
 SLOPE_CAP = 4000           # frames one press may be held on a Cycling Road slope (Route 17 climbed whole: about 2,600)
 QUIET_FRAMES = 30          # consecutive frames of unchanged control signature on a never-idle screen
@@ -1006,6 +1044,10 @@ TEST_UNAVAILABLE = "test_unavailable"         # a claim's test with no offer ope
 MAX_TEST_EXITS = 6                            # exits one test goes through at most (harness.gen3.claimtest)
 TEST_LEG_STEPS = 160                           # steps one leg of a test walks at most (a walk_to: 64)
 NAME_FAILED = "name_failed"     # a type that confirmed no name (see "Typing a name")
+TURN_FAILED = "turn_failed"     # a turn that pressed nothing (see "Turning in place")
+TURN_HOLD_FRAMES = {"foot": 4, "bicycle": 0, "surfing": 0}
+"""Frames a turn holds its direction, by the way the player moves; 0: refused, as the brief of WP7.82 asks. Verified: on
+foot and while surfing 1 to 8 frames only turn the player, on the bicycle only 1 does (2 take a step; not on a slope)."""
 CHAIN_ROWS = frozenset({6, 10, 14})   # policy rows a choose's A may end on and the next choose still run
 YES_NO_DETAILS = frozenset({"yes_no", "battle_yes_no", "save_dialog"})
 
@@ -1038,6 +1080,7 @@ PASSED_RAN_AWAY = "ran_away"               # gBattleOutcome became B_OUTCOME_RAN
 # ghost battle get away without raising it). It is 0 from the battle's start; an escape the game refuses at
 # selection (a trainer battle, a trapped Pokémon) never reaches it.
 BATTLE_STRUCT_RUN_TRIES = 0x6C
+SPRITE_CALLBACK = 0x1C                     # include/sprite.h struct Sprite.callback
 B_OUTCOME_RAN = 4                          # include/constants/battle.h
 EWRAM_RANGE = (0x02000000, 0x02040000)
 
@@ -1062,6 +1105,8 @@ BATTLE_RESULTS_TURN_COUNTER = 0x13         # gBattleResults.battleTurnCounter (s
 # player's battler changes while gBattlerAttacker is the foe and gCurrentMove one of those moves).
 PASSED_FOE_ITEM = "foe_item:"
 PASSED_DRAGGED = "dragged:"
+PASSED_ITEMFINDER = "itemfinder:"           # WP7.82: + "<dings>:<up|down|left|right|star>", as the game played it
+_COMPASS = {"up": "north", "down": "south", "left": "west", "right": "east"}
 PASSED_LAST_OUT = "last_out:"               # WP2.30: + the species the player had out when the battle got its outcome
 FOE_ITEM_SCRIPTS = ("BattleScript_AIUseFullRestoreOrHpHeal", "BattleScript_UseFluffyTail")
 DRAG_MOVES = frozenset({18, 46})            # MOVE_WHIRLWIND, MOVE_ROAR (include/constants/moves.h)
@@ -1073,7 +1118,10 @@ NOT_USED_WORDS = {
     "confusion": "hurt itself in its confusion instead",
     "love": "was immobilised by love and did not move",
     "scared": "was too scared to move",
+    "fainted": "fainted before it could move",       # WP7.88: knocked out earlier in the same turn
 }
+B_ACTION_USE_MOVE = 0                      # include/battle.h
+BM_HP = 0x28                               # struct BattlePokemon hp (u16; harness.gen3.party.BM_HP)
 
 # --- Kinds of screen ------------------------------------------------------------------------
 
@@ -1092,7 +1140,12 @@ MENU_DETAILS = frozenset({
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
     "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
     "fly_map", "berry_pouch", "pc_box", "pc_box_menu", "pc_which_box",
+    "main_menu",            # WP7.88: CONTINUE / NEW GAME after the credits' soft reset (Terra T32218)
 })
+START_SCREENS = frozenset({"start_menu", "pokedex", "bag", "tm_case", "berry_pouch", "party_menu", "summary",
+                           "trainer_card", "option_menu"})
+"""The start menu and the screens it opens (WP7.92, item 159): B on one of them that leaves the player free in the field
+lets the act go on to a press or walk after it (``Executor._close_goes_on``)."""
 BOX_SCREENS = frozenset({"pc_box", "pc_box_menu", "pc_which_box"})
 """The PC's box screens (WP2.30): an entry of their menus that leads back to the boxes (MOVE, PLACE, WITHDRAW, a
 box to store in) does not end the act (``decide``, row 12), so a Pokémon can be moved in one reply."""
@@ -1105,7 +1158,7 @@ _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "part
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
                                 "pc_box", "pc_box_menu", "pc_which_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
-                                "pp_move_menu", "berry_pouch", "berry_pouch_submenu"})
+                                "pp_move_menu", "berry_pouch", "berry_pouch_submenu", "main_menu"})
 
 
 def kind(ms: ModeState) -> str:
@@ -1554,6 +1607,9 @@ class PressRecord:
     """A press of the bicycle on or onto a Cycling Road slope (see "Riding the slope"; WP7.63)."""
     pad: tuple[tuple[int, int], tuple[int, int]] | None = None
     """A field direction press onto a warp pad of this same map: (the pad, the tile it put the player on) (WP7.64)."""
+    spoke: str | None = None
+    """"person (Jigglypuff) at (2,2)": who an A press in the field started a script of whose message closed by itself
+    before the press had settled, so no reading between showed a dialog (``Executor._probe_spoke``; item 123)."""
 
 
 @dataclass(frozen=True)
@@ -1597,6 +1653,7 @@ class WalkRun:
     steps: int = 0               # presses that took the player on (a ledge jump is one)
     planned: int = 0             # steps + what was left of the plan when it ended
     replans: int = 0
+    waited: int = 0              # frames let pass for people who walk about to step off the only way (item 135)
     stand: tuple[int, int] | None = None
     face: str | None = None
     end: tuple[int, int] | None = None   # where the player stood when it ended
@@ -1607,6 +1664,7 @@ class WalkRun:
     unreadable: int = 0
     records: list[PressRecord] = field(default_factory=list)
     why: Any = None                      # pathfind.NoWay when no way was found from the start
+    solid: bool = False                  # ... and the target is ground nobody can stand on (``pathfind.solid``, item 119)
     jumps: frozenset[tuple[int, int]] | None = None   # a detour: the only tiles a ledge may be jumped from
     max_steps: int = pathfind.MAX_WALK_STEPS          # steps before the walk ends ``cap``
     size: tuple[int, int] | None = None   # off_map: the current place's width and height
@@ -1654,6 +1712,8 @@ class WalkRun:
         }
         if self.stops or self.unloaded:
             out["avoid"] = {"stops": [list(t) for t in self.stops], "unloaded": self.unloaded, "plan": self.avoided}
+        if self.waited:
+            out["waited"] = self.waited
         if self.over_stop is not None:
             out["over_stop"] = list(self.over_stop)
         if self.why is not None:
@@ -1935,6 +1995,19 @@ class ChooseRun:
 
 
 @dataclass
+class TurnRun:
+    """One ``turn`` of an act (see "Turning in place")."""
+
+    run: int                     # index of the requested item
+    direction: Button
+    ended: str = ""              # turned, already, not_free, bicycle, cycling_road, surfing, door, mat, moved or stopped
+    record: PressRecord | None = None
+
+    def to_json(self) -> dict[str, Any]:
+        return {"turn": self.direction.value, "ended": self.ended, "event": self.record.stop if self.record else None}
+
+
+@dataclass
 class TypeRun:
     """One ``type`` of an act (see "Typing a name"): what was typed and the name the game then held."""
 
@@ -1982,6 +2055,7 @@ class PagedRun:
     ended: str = ""              # auto_stop's reason it stopped (``free``, ``menu``, ``question``, ...)
     detail: str | None = None    # the mode detail of the screen it stopped at
     boxes: int = 0               # texts of ``seen_text`` it counts (those listed since the last count)
+    ways: list[str] | None = None    # for ``sign_again``: the presses that lead off the slope's lane (WP7.82)
 
     def to_json(self) -> dict[str, Any]:
         return {"item": self.item, "presses": len(self.records), "boxes": self.boxes, "ended": self.ended,
@@ -2034,10 +2108,15 @@ def match_choice(choices: Sequence[Choice], name: str) -> tuple[str, list[int]]:
     starts with it as whole words ("DIGLETT Lv15" for "DIGLETT Lv15 HP 32/32", WP7.66: Luna sent it six times on
     a party list of two Digletts and was told it was no entry), a label that holds it. Several entries that read
     the same (two stacks of one item) are one. YES and NO are only ever whole labels, and one or two letters are
-    never looked for inside one (WP2.30: "NO" picked VENONAT on the PC's box screen)."""
+    never looked for inside one (WP2.30: "NO" picked VENONAT on the PC's box screen). Entries that give their own
+    ``names`` (a Pokédex list, WP7.84) are meant only by one of those or by their whole label or line."""
     n = normal_name(name)
     if not n:
         return "unknown", []
+    if any(c.names is not None for c in choices):
+        found = [i for i, c in enumerate(choices) if c.names
+                 and n in (normal_name(c.label), normal_name(c.line), *map(normal_name, c.names))]
+        return ("found", found[:1]) if found else ("unknown", [])
     labels = [normal_name(c.label) for c in choices]
     lines = [normal_name(c.line) for c in choices]
     if n in ("yes", "no") and n not in labels:
@@ -2074,6 +2153,8 @@ def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
         return how
     if not cleared:
         return "unreadable"
+    if ms.detail in ENDING_DETAILS:
+        return ms.detail             # WP7.88: A there ends the Hall of Fame or the credits, the model's to press
     k = kind(ms)
     if k == FIELD:
         return "free"
@@ -2120,6 +2201,7 @@ class Executor:
         door between X and Y 6 times...") and the tile of that exit, or None when the act gave none (WP7.15: the
         adapter's departure note names the same door)."""
         self._passed: set[str] = set()           # PASSED_* seen since the last press began
+        self._hold_for: int | None = None        # frames the next press is held, when not the profile's (a turn)
         self.last_text_modes: dict[str, str] = {}
         """The last act's seen texts -> the coarse mode each was collected on (``TextLog.modes``; WP8.39)."""
         self.last_final_box: tuple[str, str] | None = None
@@ -2146,6 +2228,14 @@ class Executor:
         self._left: dict[tuple[tuple[int, int], str | None], tuple[int, tuple[int, int]]] = {}
         """(map (group, number), part word) -> (the act that left it last, the tile left from)."""
         self._end: tuple[int, int, int, int] | None = None   # (group, number, x, y) where the last act ended
+        self._spoke: tuple[int, tuple[int, int]] | None = None
+        """While an A pressed free in the field settles: (localId, tile) of the object a script ran for; (-1, ...) while
+        none was seen yet; None for every other press (item 123)."""
+        self._spoke_texts: list[str] = []
+        """The boxes that came up during that press."""
+        self.on_spoke: Callable[[int, tuple[int, int], str], str | None] | None = None
+        """Called with the object's local id, its tile and the text of a message that closed by itself; returns who it
+        is in words (item 123; set by the adapter)."""
         self.on_push: Callable[[BoulderPush, int], None] | None = None
         """Called with each push of a boulder and the boulder's local id, after the reading that follows the press
         (WP8.60; set by the adapter)."""
@@ -2206,7 +2296,69 @@ class Executor:
             self._probe_last_out()
         if self._trail is not None:
             self._probe_trail()
+        if self._spoke is not None:
+            if self._spoke[0] < 0 and ms.mode != BATTLE:
+                self._probe_spoke()
+            text = box_text(ms)
+            if text and (not self._spoke_texts or text != self._spoke_texts[-1]):
+                # a box still printing is the same box: only its latest text is kept
+                if self._spoke_texts and text.startswith(self._spoke_texts[-1]):
+                    self._spoke_texts.pop()
+                self._spoke_texts.append(text)
+        if ms.mode == "other":
+            self._probe_itemfinder()
         return ms
+
+    def _probe_spoke(self) -> None:
+        """The object a script runs for now (``explore.read_people``'s signal), on a frame of an A pressed free in the
+        field. A script that shows its message and goes on by itself (``message``, ``waitmessage``, ``delay``,
+        ``release``: the Jigglypuff of Pewter City's Pokémon Center) is over before the press has settled (item 123)."""
+        p, br = self.profile, self.bridge
+        selected = br.read8(p.symbol("gSelectedObjectEvent"))
+        if not 0 < selected < OBJECT_EVENTS_COUNT:
+            return
+        base = p.symbol("gObjectEvents") + selected * OBJECT_EVENT_SIZE
+        obj = br.read_range(base, OBJECT_EVENT_SIZE)
+        if obj[0] & 1 and obj[OBJ_LOCAL_ID] == br.read16(p.symbol("gSpecialVar_LastTalked")):
+            x, y = struct.unpack_from("<hh", obj, OBJ_CURRENT)
+            self._spoke = (obj[OBJ_LOCAL_ID], (x - MAP_OFFSET, y - MAP_OFFSET))
+
+    def _take_spoke(self, r: PressRecord) -> None:
+        """Set ``r.spoke`` when the last press, an A that left the player as before, had an object's message go by."""
+        spoke, texts, self._spoke = self._spoke, self._spoke_texts, None
+        if spoke is None or spoke[0] < 0 or not texts or not _did_nothing_in_field(r):
+            return
+        who = self.on_spoke(spoke[0], spoke[1], "\n".join(texts)) if self.on_spoke is not None else None
+        r.spoke = who or f"({spoke[1][0]},{spoke[1][1]})"
+
+    def _probe_itemfinder(self) -> None:
+        """The Itemfinder's dings and arrow (WP7.82): while its task runs, the dings played so far (``tDingNum``) and
+        the way the arrow drawn with the newest one moves over the screen (its sprite), or the star drawn when the item
+        is underfoot. One read of the task table on a frame that is neither battle nor free."""
+        p, br = self.profile, self.bridge
+        tasks = br.read_range(p.symbol("gTasks"), gmode.NUM_TASKS * gmode.TASK_SIZE)
+        arrow, star = (p.symbol(f"Task_Itemfinder{w}SoundsAndAnims") | 1 for w in ("Response", "Underfoot"))
+        for k in range(0, len(tasks), gmode.TASK_SIZE):
+            func = int.from_bytes(tasks[k:k + 4], "little")
+            if not tasks[k + 4] or func not in (arrow, star):
+                continue
+            dings = struct.unpack_from("<h", tasks, k + 8 + 2 * 5)[0]
+            way = "star" if func == star else self._itemfinder_arrow()
+            if dings > 0 and way is not None:
+                self._passed = {w for w in self._passed if not w.startswith(PASSED_ITEMFINDER)}
+                self._passed.add(f"{PASSED_ITEMFINDER}{dings}:{way}")
+            return
+
+    def _itemfinder_arrow(self) -> str | None:
+        """The way the Itemfinder's arrow on the screen moves (``CreateArrowSprite``: ``spDeltaX``, ``spDeltaY``)."""
+        p = self.profile
+        sprites = self.bridge.read_range(p.symbol("gSprites"), 64 * gmode.SPRITE_SIZE)
+        callback = (p.symbol("SpriteCallback_Arrow") | 1).to_bytes(4, "little")
+        for k in range(0, len(sprites), gmode.SPRITE_SIZE):
+            if sprites[k + SPRITE_CALLBACK:k + SPRITE_CALLBACK + 4] == callback:
+                dx, dy = struct.unpack_from("<hh", sprites, k + gmode.SPRITE_DATA + 2)
+                return ("left" if dx < 0 else "right") if dx else ("up" if dy < 0 else "down") if dy else None
+        return None
 
     def _probe_trail(self) -> None:
         """The player object's tile and its behaviour now (``currentCoords``, ``currentMetatileBehavior``, set
@@ -2308,6 +2460,17 @@ class Executor:
             for first, after, cause in NOT_USED_SCRIPTS:
                 if p.symbol(first) <= at < p.symbol(after):
                     self._passed.add(PASSED_NOT_USED + cause)
+        if br.read16(p.symbol("gBattleMons") + BM_HP) == 0:
+            # WP7.88: battler 0 fainted while the turn's actions had not reached its move (Terra T31962: "chose SLEEP
+            # POWDER and battle text appeared", the foe's ANCIENTPOWER first). gCurrentTurnActionNumber indexes the
+            # action running now (battle_main.c RunTurnActionsFunctions); a move used, or a faint from its own move
+            # (recoil, Explosion), has the number at or past battler 0's place.
+            count = min(br.read_range(p.symbol("gBattlersCount"), 1)[0], 4)
+            order = br.read_range(p.symbol("gBattlerByTurnOrder"), 4)[:count]
+            actions = br.read_range(p.symbol("gActionsByTurnOrder"), 4)
+            now = br.read_range(p.symbol("gCurrentTurnActionNumber"), 1)[0]
+            if 0 in order and actions[order.index(0)] == B_ACTION_USE_MOVE and now < order.index(0):
+                self._passed.add(PASSED_NOT_USED + "fainted")
 
     def _probe_foe_turn(self) -> None:
         """What the foe did on this battle frame that the settled readings may not show (WP7.68; see
@@ -2386,6 +2549,7 @@ class Executor:
             log.see(ms)
         frames = 0
         watched = 0     # frames of a demonstration battle: not counted toward the cap
+        ending = 0      # frames of the Hall of Fame and the end credits: not counted either (WP7.88)
         idle_run = 1 if ms.idle else 0
         quiet_run, last_sig = 0, None
         how = "cap"
@@ -2402,12 +2566,14 @@ class Executor:
                     break
             else:
                 quiet_run, last_sig = 0, None
-            if frames - watched >= self.cap or watched >= DEMO_CAP:
+            if frames - watched - ending >= self.cap or watched >= DEMO_CAP or ending >= ENDING_CAP:
                 break
             ms = self._step([], log)
             frames += 1
             if gmode.is_demonstration(ms) or ms.detail == "trade":   # WP2.29: a trade's scene runs ~1,700 frames
                 watched += 1
+            elif ms.detail in ENDING_DETAILS:
+                ending += 1
             idle_run = idle_run + 1 if ms.idle else 0
         result = Settle(how, frames, ms)
         self.settled = True
@@ -2422,6 +2588,12 @@ class Executor:
         press of the bicycle on a Cycling Road slope may leave the button held for the next press of the run (see
         "Riding the slope")."""
         keep, self._keep_next = self._keep_next, False
+        try:
+            self._press(button, log, keep)
+        finally:
+            self._hold_for = None
+
+    def _press(self, button: Button, log: TextLog | None, keep: bool) -> None:
         self.settled = False
         self._box_on_screen = None
         self._passed = set()
@@ -2440,7 +2612,7 @@ class Executor:
             self._trail_at = self.profile.symbol("gObjectEvents") + avatar[AVATAR_OBJECT_ID] * OBJECT_EVENT_SIZE
             self._trail = []
             self._probe_trail()
-            hold = self._direction_hold(button, avatar[AVATAR_FLAGS])
+            hold = self._hold_for or self._direction_hold(button, avatar[AVATAR_FLAGS])
             self._biking = bool(avatar[AVATAR_FLAGS] & AVATAR_FLAG_BIKE)
             self._push = self._boulder_ahead(button, avatar[AVATAR_OBJECT_ID])
             if self._biking and (kept is not None or self._on_slope(button)):
@@ -2455,6 +2627,49 @@ class Executor:
         for _ in range(self.profile.press_release_frames):
             self._step([], log)
         self.bridge.set_keys([])
+
+    def _turn(self, t: TurnRun, index: int, before: Facts, cleared: bool, log: TextLog, settles: list[Settle],
+              records: list[PressRecord]) -> tuple[Facts, bool, str | None]:
+        """Run one ``Turn`` (see "Turning in place"): the facts after it, whether they were readable, its stop event."""
+        button = t.direction
+        ms = before.mode_state
+        if kind(ms) != FIELD or not ms.idle:
+            t.ended = "not_free"
+            return before, cleared, TURN_FAILED
+        flags = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_FLAGS)
+        way = "bicycle" if flags & AVATAR_FLAG_BIKE else "surfing" if flags & AVATAR_FLAG_SURFING else "foot"
+        if not TURN_HOLD_FRAMES[way]:
+            from harness.gen3.reader import Reader
+            held = way == "bicycle" and Reader(self.bridge, self.profile).flag("FLAG_SYS_ON_CYCLING_ROAD")
+            t.ended = "cycling_road" if held else way        # nobody gets off it there (FieldUseFunc_Bike)
+            return before, cleared, TURN_FAILED
+        if before.snapshot.facing == _DIR_WORD[button]:
+            t.ended = "already"          # a tap the way the player faces takes a step
+            return before, cleared, None
+        tm = read_tilemap(self.bridge, self.profile, ms)
+        if tm is not None and predict_step(tm, _DIR_WORD[button]) == "warp" and (
+                tm.under == PRESS_WARP or tm.at(tm.player[0], tm.player[1] - 1) == DOOR):
+            t.ended = "mat" if tm.under == PRESS_WARP else "door"       # the game takes even a tap that way through
+            return before, cleared, TURN_FAILED
+        boxes, structure = log.boxes, self._sig.structure()
+        self._before_press(ms, button, auto=False)
+        self._hold_for = TURN_HOLD_FRAMES[way]
+        Executor.press(self, button, log)     # not the adapter's listening press: a turn tries no door or exit
+        st = self.settle(log)
+        settles.append(st)
+        after, cleared = self.facts()
+        event, row = decide(View.of(before), View.of(after), button, printed=log.boxes > boxes,
+                            changed=self._sig.structure() != structure)
+        turned = kind(after.mode_state) == FIELD and after.snapshot.facing == _DIR_WORD[button] \
+            and View.of(after).pos == View.of(before).pos and View.of(after).map == View.of(before).map
+        if turned:
+            event = None                 # ``decide`` reads a direction press that did not move as blocked
+        t.ended = "turned" if turned else "moved" if event is None else "stopped"
+        t.record = PressRecord(index, button, t.run, before, after, st, log.boxes > boxes, False, "changed", event, row,
+                               passed=self._take_passed())
+        self._mark(t.record)
+        records.append(t.record)
+        return after, cleared, event
 
     def _on_slope(self, button: Button) -> bool:
         """The player's tile, or the tile ``button`` leads to, is a Cycling Road slope (WP7.63): read from the
@@ -2728,6 +2943,7 @@ class Executor:
         watch0 = read_watch(self.bridge, self.profile)        # WP2.28: elevator doors, a Pokémon sent to the PC
         self.ground.begin(before.mode_state)                  # WP7.65: the ground a script opens or closes
         clear0 = read_clearables(self.bridge, self.profile)   # WP7.66: a tree cut, a rock smashed
+        dark0 = flash_level(self.bridge, self.profile) if before.mode_state.mode == OVERWORLD else 0     # WP7.92
         watching = self.on_text_box is not None
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
@@ -2741,6 +2957,7 @@ class Executor:
         sent: list[tuple[WalkRun, WalkTo | GoTo, str]] = []   # each walk_to and go_to, as sent, and the map it was sent on
         chooses: list[ChooseRun] = []
         types: list[TypeRun] = []
+        turns: list[TurnRun] = []
         explores: list[ExploreRun] = []
         explore_ok = explore is True     # one explore that walked uses the offer up
         tests: list[ClaimTestRun] = []
@@ -2763,7 +2980,7 @@ class Executor:
         # Signs of this map read before this act (WP7.22: a run cut short by one is walked around).
         reads0 = self._sign_reads(origin_map) if walk_around is not None and auto_advance_text else {}
         early: tuple[dict[str, Any], list[PressRecord], int] | None = None   # auto-advance before a detour
-        went_on: list[int] = []     # START presses that opened the start menu with a choose after them (WP7.48)
+        went_on: list[int] = []     # START then a choose (WP7.48); B that left the player free (WP7.92)
         cut_from: int | None = None   # with ``stop``: the first entry of ``buttons`` past the item that ended the act
         item_start = before           # the facts before the item that ran last
         pagings: list[PagedRun] = []  # plain text paged before an item that cannot run while it is up (WP7.49)
@@ -2773,7 +2990,10 @@ class Executor:
         while index + 1 < len(buttons):
             index += 1
             button, run = buttons[index]
-            if auto_advance_text and isinstance(button, _PAGED_FOR) and self.last_settle is not None \
+            # item 112: a direction after a choose ("YES", DOWN) can do nothing on plain text either
+            steer = isinstance(button, Button) and button in DIRECTIONS \
+                and any(isinstance(b, Choose) for b, _ in buttons[:index])
+            if auto_advance_text and (isinstance(button, _PAGED_FOR) or steer) and self.last_settle is not None \
                     and auto_stop(before.mode_state, self.last_settle.how, cleared) is None:
                 # The walk, go_to, explore, choose or type would fail only because plain text is up (a won
                 # battle's messages after the move that won it, "Please come again!" after SEE YA!): page
@@ -2783,7 +3003,7 @@ class Executor:
                 from_map = (before.snapshot.map_group, before.snapshot.map_num)
                 before, auto_p, p.records, cleared = self._auto_advance(before, cleared, log, settles)
                 unreadable += auto_p["unresolved"]
-                p.ended, p.detail = auto_p["ended"], auto_p["detail"]
+                p.ended, p.detail, p.ways = auto_p["ended"], auto_p["detail"], auto_p.get("ways")
                 log.flush(before.mode_state)
                 p.boxes, counted = len(log.done) - counted, len(log.done)
                 pagings.append(p)
@@ -2793,7 +3013,21 @@ class Executor:
                     # tile (4,1) of the room just left: Terra T17563): as any map change, it ends the act
                     stop, cut_from = MAP_CHANGED, index
                     break
+                if steer and p.ended != "free":     # it was meant for the field, not for this menu or question
+                    stop, cut_from = MODE_CHANGED, index
+                    break
             item_start = before
+            if isinstance(button, Turn):
+                turn = TurnRun(run, Button(button.direction))
+                turns.append(turn)
+                timeline.append(turn)
+                ran.append(button)
+                before, cleared, event = self._turn(turn, index, before, cleared, log, settles, records)
+                unreadable += 0 if cleared else 1
+                if event is not None and (index < len(buttons) - 1 or event == TURN_FAILED):
+                    stop = event
+                    break
+                continue
             if isinstance(button, TypeName):
                 t = TypeRun(len(types), run, button.text)
                 types.append(t)
@@ -2849,6 +3083,12 @@ class Executor:
                     c.went_on, c.held = self._chain_goes_on(c, cleared)
                     if c.went_on:
                         continue
+                if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
+                        and buttons[index + 1][0] == Button.B and self._start_again_goes_on(c, cleared):
+                    # WP7.92 (item 159): CLOSE POKéDEX (or the like) went back to the start menu it was opened from, and
+                    # B comes next: B leaves the start menu, which the model had seen (Terra T33106, T33241, T33300)
+                    c.went_on = "start_menu"
+                    continue
                 if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
                         and not isinstance(buttons[index + 1][0], Choose) \
                         and (self._free_goes_on(c, cleared)
@@ -2943,6 +3183,8 @@ class Executor:
                 tx, ty = before.snapshot.x + dx, before.snapshot.y + dy
                 off_edge = not (0 <= tx < size[0] and 0 <= ty < size[1])
             self._before_press(before.mode_state, button, auto=False)
+            self._spoke_texts = []
+            self._spoke = (-1, (0, 0)) if button == Button.A and kind(before.mode_state) == FIELD else None
             # On a Cycling Road slope the pad stays held into the next UP, LEFT or RIGHT (see "Riding the slope")
             self._keep_next = index + 1 < len(buttons) and buttons[index + 1][0] in _HOLD_ON
             self.press(button, log)
@@ -2965,6 +3207,7 @@ class Executor:
             records.append(PressRecord(index, button, run, before, after, st, printed, changed, look, event, row,
                                        passed=self._take_passed(), off_edge=off_edge, slide=slid, push=pushed,
                                        ledge=self._over_ledge(), roll=roll, ride=ride))
+            self._take_spoke(records[-1])
             self._mark(records[-1])
             timeline.append(records[-1])
             ran.append(button)
@@ -2972,13 +3215,17 @@ class Executor:
                 note = self._blocked_note(button, after)
                 note_tile = _facing_tile(after)
                 note_from_a = False
-            elif button == Button.A and _did_nothing_in_field(records[-1]) and \
+            elif button == Button.A and records[-1].spoke is None and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
                 note = self._stepped_note(facing_note(self.bridge, self.profile, after.mode_state, names=self._names()),
                                           after, earlier, stood) or note
+                if note is not None and note.endswith(", is water.") and surf_usable(after) \
+                        and no_surf_ahead(self.bridge, self.profile):
+                    note += NO_SURF               # WP7.82: Cycling Road's water
                 note_tile, note_from_a = _facing_tile(after), True
-            elif button == Button.A and note is not None and not _did_nothing_in_field(records[-1]):
+            elif button == Button.A and note is not None and (records[-1].spoke is not None
+                                                             or not _did_nothing_in_field(records[-1])):
                 # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
                 # found an Ultra Ball with its fifth A and was told "Nothing to interact with: ... (17,21)", and then
                 # stored the ball at (17,21)); nor is A still to be pressed to Surf (Luna T42516).
@@ -3033,6 +3280,14 @@ class Executor:
                 # START opened the start menu and a choose comes next: the choose reads the menu when it
                 # runs and presses nothing on a name that is not there, so it is not blind (see "A chain
                 # of chooses"; WP7.48: Qwen 4 35B sent START then a choose on 9 turns of the Dec 4 bench).
+                went_on.append(index)
+                continue
+            if event is not None and event not in (MAP_CHANGED, BLOCKED) and button == Button.B \
+                    and index < len(buttons) - 1 and isinstance(buttons[index + 1][0], (Button, WalkTo, GoTo)) \
+                    and self._close_goes_on(records[-1], cleared):
+                # WP7.92 (item 159): B closed the start menu (or a screen of it) and left the player free in the field,
+                # idle, on the same map: a press or walk sent after it is not blind (Terra lost a turn after each of 8
+                # Pokédex checks: "The menu closed after B, so the action you sent after it was not run")
                 went_on.append(index)
                 continue
             if event is not None and index < len(buttons) - 1:
@@ -3110,6 +3365,7 @@ class Executor:
             **({"detours": [d.to_json() for d in detours]} if detours else {}),
             **({"chooses": [c.to_json() for c in chooses]} if chooses else {}),
             **({"types": [t.to_json() for t in types]} if types else {}),
+            **({"turns": [t.to_json() for t in turns]} if turns else {}),
             **({"tests": [t.to_json() for t in tests]} if tests else {}),
             **({"not_used": [{"press": r.index, "auto": r.auto, "why": not_used_cause(r)}
                              for r in all_records if not_used_cause(r)]}
@@ -3179,6 +3435,10 @@ class Executor:
             feedback += " " + sentence
         if gone:
             details["cleared"] = gone
+        if dark0 and before.mode_state.mode == OVERWORLD and not flash_level(self.bridge, self.profile) \
+                and (start_facts.snapshot.map_group, start_facts.snapshot.map_num) == (e.map_group, e.map_num):
+            feedback += " " + LIT_SENTENCE        # WP7.92 (item 157)
+            details["lit"] = True
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1], before)
         elif not_run and stopper is not None:
@@ -3216,11 +3476,19 @@ class Executor:
         details, the records and whether the last facts were readable."""
         records: list[PressRecord] = []
         unresolved = 0
+        signs: set[tuple] = set()
+        ways: list[str] = []
         while True:
             how = self.last_settle.how if self.last_settle is not None else "cap"
             ended = auto_stop(before.mode_state, how, cleared)
             if ended is not None:
                 break
+            sign = self._sign_box(before)
+            if sign is not None and sign in signs:
+                ended = "sign_again"          # WP7.82: the slope rolled the bicycle into it again
+                ways = self._slope_ways(before)
+                break
+            signs.add(sign)
             if len(records) >= AUTO_CAP:
                 ended = "limit"
                 break
@@ -3244,7 +3512,31 @@ class Executor:
             "on": [r.before.mode_state.detail for r in records],
             "unresolved": unresolved,
         }
+        if ended == "sign_again":
+            auto["ways"] = ways
         return before, auto, records, cleared
+
+    def _sign_box(self, f: Facts) -> tuple | None:
+        """The box of a sign the player moved into, as (tile, text), when the player is on a slope of Cycling Road; else
+        None. There the bicycle rolls into the sign below it again as soon as its text closes (Terra T24409, T24420, ...:
+        Route 17's sign (12,53) read 40 times in one act, eight times over)."""
+        ms = f.mode_state
+        if ms.mode == BATTLE or ms.detail != "dialog" or not ms.text or \
+                self.bridge.read8(self.profile.symbol("sMsgBoxIsCancelable")) != 1:
+            return None
+        s = f.snapshot
+        if FieldGrid(self.bridge, self.profile, s.x, s.y, 1, 1).behavior(s.x, s.y) not in _behaviors(_field_tables(self.profile)).pull_down:
+            return None
+        return _facing_tile(f), ms.text
+
+    def _slope_ways(self, f: Facts) -> list[str]:
+        """The sideways presses that move the bicycle off its slope tile (``pathfind.slope_press``): with a sign's text
+        open they close it and take it to the next lane."""
+        from harness.gen3.pathfind import read_terrain, slope_press
+        terrain, at = read_terrain(self.bridge, self.profile), (f.snapshot.x, f.snapshot.y)
+        level = FieldGrid(self.bridge, self.profile, *at, 1, 1).player_elevation
+        moves = {d: slope_press(terrain, at, level, d) for d in ("left", "right")}
+        return [d.upper() for d, m in moves.items() if m and m.reached != at]
 
     # -- what a press did, beyond the stop policy (see "Feedback line") -----------------
 
@@ -3461,7 +3753,8 @@ class Executor:
         note = blocked_note(self.bridge, self.profile, button.value.lower(), facts.mode_state, names=self._names(),
                             entered=bool(dx or dy) and tile in (self._last_trail or ()))
         if note is not None and note.startswith("Water is in the way") and surf_usable(facts):
-            note += SURF_PRESS
+            g = FieldGrid(self.bridge, self.profile, tile[0], tile[1], 1, 1)
+            note += SURF_PRESS if g.surf_starts(*tile) else NO_SURF       # WP7.82: Cycling Road's water
         if note is not None and note.startswith("A waterfall ") and button is Button.UP:
             # WP7.78: pushed back, the player faces down, so A (and the WATERFALL move) does nothing there until a
             # step UP brings them to it again (IsPlayerSurfingNorth; Terra T19773 to T19779, T21954)
@@ -3591,6 +3884,52 @@ class Executor:
     def _movers(self, terrain) -> list["pathfind.Body"]:
         """The bodies of ``terrain`` (people loaded now) whose movement type takes them off their tile (WP7.76)."""
         return [b for b in terrain.bodies if b.slot >= 0 and self._moves_of(b.slot)]
+
+    def _only_movers_close(self, terrain, start, level, targets, stops) -> bool:
+        """The way on to one of ``targets`` exists but for people who walk about (item 135): it is closed for the moment, and
+        a swim is not the way on. On Route 13 (Terra T30001, T30003) a picnicker who wanders about stood in a gap one tile
+        wide; the walk, on a way used 46 times, planned again, found none, and said "the way toward Route 14 goes on over
+        the water at (63,13)" twice."""
+        movers = self._movers(terrain)
+        if not movers:
+            return False
+        if any(pathfind.plan_avoiding(terrain, start, level, t, stops).route is not None for t in targets):
+            # WP7.92 (item 156): a way there with everyone where they stand, so nobody closes it: Pallet Town's south
+            # edge is water, the plan to it stands at its shore, and a go_to that wants to stand on it was told "the way
+            # opens if any one of these is gone" of two people far from it instead of going to the shore to Surf
+            return False
+        saved = terrain.bodies
+        try:
+            terrain.bodies = tuple(b for b in saved if b not in movers)
+            return any(pathfind.plan_avoiding(terrain, start, level, t, stops).route is not None for t in targets)
+        finally:
+            terrain.bodies = saved
+
+    def _await_movers(self, walk: WalkRun, terrain, start, targets, log: TextLog, settles: list[Settle]) -> bool:
+        """Let time pass, no key held, until those who walk about and alone close the way (``_only_movers_close``) have
+        stepped off it, at most ``MOVER_WAIT_FRAMES`` (item 135): a walk that is refused presses nothing, so the game would
+        stand still and the same walk sent again would meet them on the same tile. True when a way is there now;
+        ``terrain`` then holds the people as they stand. Nothing is stepped when nobody who walks about closes the way."""
+        if type(walk) not in (WalkRun, GoRun):
+            return False
+        _, level = pathfind.read_bodies(self.bridge, self.profile)
+        if not self._only_movers_close(terrain, start, level, targets, walk.stops):
+            return False
+        for n in range(1, MOVER_WAIT_FRAMES + 1):
+            self.settled = False
+            ms = self._step([], log)
+            walk.waited += 1
+            if ms.mode != OVERWORLD or not ms.idle:
+                break                                  # a trainer saw the player, a scene began: the caller reads on
+            if n % MOVER_WAIT_LOOK:
+                continue
+            terrain.bodies, _ = pathfind.read_bodies(self.bridge, self.profile)
+            if any(pathfind.plan_avoiding(terrain, start, level, t, walk.stops).route is not None for t in targets):
+                settles.append(self.settle(log))
+                return True
+        settles.append(self.settle(log))
+        terrain.bodies, _ = pathfind.read_bodies(self.bridge, self.profile)
+        return False
 
     def _mover_words(self, b: "pathfind.Body") -> str:
         """``a person (fighter) who walks left and right stands on (14,64) now``, or ``... is stepping from (14,64) onto
@@ -3758,16 +4097,30 @@ class Executor:
     def _no_way_notes(self, walk: WalkRun, key: str, here: tuple[int, int]) -> None:
         """What the memory adds to a walk_to that found no way from the start (see "Why no way was
         found"): the target's part of this place, and the one other place that holds something named at
-        those coordinates when this place holds nothing there and the tile cannot be stood on."""
+        those coordinates when this place holds nothing there and the tile cannot be stood on; else the place
+        just left, when those coordinates are a way there that leads here (WP7.82)."""
         memory = self.memory
         if memory is None or type(walk) is not WalkRun:
             return
-        walk.part = _parts.other_part_words(memory, key, walk.target, here)
+        mat = memory.exit_at(key, here)
+        if walk.why is not None and mat is not None and mat.kind in ("mat", "stairs") \
+                and mat.direction and walk.target == _ahead(here, mat.direction):
+            # WP7.82: the tile past the mat underfoot ("no tile next to it can be reached from here", Mistral T56)
+            walk.why = _replace(walk.why, reason="past_mat", words=(
+                f"it is past the {'exit mat' if mat.kind == 'mat' else 'stairs'} you stand on: press "
+                f"{mat.direction.upper()} to go out",))
+            return
+        if not (walk.why is not None and any("Strength is in use" in w for w in walk.why.words)):
+            # item 133: a push named just before opens the way, so "no way you have used reaches the south part now" of the
+            # floor the player stands on, with the boulder between, read as another way in being needed (T56949)
+            walk.part = _parts.other_part_words(memory, key, walk.target, here)
         if walk.why is not None and walk.why.reason == "not_standable" and not walk.why.arrow \
                 and not memory.holds_named(key, walk.target):
             found = memory.elsewhere_list(key, walk.target, limit=2)
             if len(found) == 1:
                 walk.elsewhere = found[0][0].upper() + found[0][1:] + "."
+        if walk.elsewhere is None:
+            walk.elsewhere = memory.led_here(key, walk.target)
 
     def _pad_lead(self, facts: Facts, tile) -> tuple[int, int] | None:
         """Where the warp pad at ``tile`` of the map ``facts`` are on puts the player, when its destination is this
@@ -3784,6 +4137,8 @@ class Executor:
         """When no plan was found: the walk to the shore where Surf would take the way on (``pathfind.surf_route``),
         if the party can Surf (``surf_usable``); else None (WP7.64). Not for a way around a blocked run."""
         if type(walk) not in (WalkRun, GoRun) or not surf_usable(facts):
+            return None
+        if self._only_movers_close(terrain, start, level, [walk.aim], walk.stops):      # item 135
             return None
         route = pathfind.surf_route(terrain, start, level, walk.aim, walk.stops)
         if route is not None:
@@ -3842,6 +4197,13 @@ class Executor:
         # x=7..10): the plan to it is "stand beside it", at its shore, and the edge was then pressed into from there
         by_surf = isinstance(walk, GoRun) and walk.by_surf
         route = None if by_surf else self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if route is None and not by_surf and self._await_movers(walk, terrain, (s.x, s.y), [walk.aim], log, settles):
+            route = self._plan(walk, terrain, (s.x, s.y), terrain.player_elevation, s)
+        if walk.waited:
+            before, cleared = self.facts()
+            if before.mode_state.mode != OVERWORLD or not before.mode_state.idle:
+                walk.ended, walk.reason = "not_free", _busy_reason(before.mode_state, cleared)
+                return before, cleared, WALK_FAILED
         if route is None:
             route = self._surf_plan(walk, terrain, (s.x, s.y), terrain.player_elevation, before)
         if route is not None and route.kind == "warp":
@@ -3856,6 +4218,7 @@ class Executor:
         if route is None:
             walk.ended = "no_way"
             walk.why = self._why(terrain, (s.x, s.y), terrain.player_elevation, target, before)
+            walk.solid = pathfind.solid(terrain, target, terrain.player_elevation)
             if walk.why.reason == "closed_off" and type(walk) is WalkRun and surf_usable(before):      # WP7.80
                 walk.why = self._surf_why(walk, terrain, (s.x, s.y), terrain.player_elevation) or walk.why
             self._no_way_notes(walk, f"{s.map_group}.{s.map_num}", (s.x, s.y))
@@ -3885,6 +4248,9 @@ class Executor:
                 walk.moved = them.current      # the one walked to has moved: plan to stand beside them
             here = (before.snapshot.x, before.snapshot.y)
             again = None if by_surf else self._plan(walk, terrain, here, elevation, before.snapshot)
+            if again is None and not by_surf and self._await_movers(walk, terrain, here, [walk.aim], log, settles):
+                before, cleared = self.facts()
+                again = self._plan(walk, terrain, here, elevation, before.snapshot)
             if again is not None:
                 walk.surf = None
             else:
@@ -4011,6 +4377,13 @@ class Executor:
 
         if route.face is not None and before.snapshot.facing != route.face:
             here = (before.snapshot.x, before.snapshot.y)
+            dx, dy = DIRECTIONS[_BUTTON_OF[route.face]]
+            if self._boulder_at((here[0] + dx, here[1] + dy)):
+                # With Strength in use a full press toward a boulder pushes it, and the result said nothing of it
+                # (Luna T51957: "Walked 4 steps to (7,19), next to (7,18), facing up, then nothing changed", and the
+                # boulder stood at (7,17)); a short one only turns the player (item 108).
+                flags = self.bridge.read8(self.profile.symbol("gPlayerAvatar") + AVATAR_FLAGS)
+                self._hold_for = None if flags & (AVATAR_FLAG_BIKE | AVATAR_FLAG_SURFING) else TURN_HOLD_FRAMES["foot"]
             before, cleared, event = self._walk_step(walk, index, _BUTTON_OF[route.face], before, log,
                                                      settles, records)
             if event in (MAP_CHANGED, MODE_CHANGED, DIALOG_CHANGED):
@@ -4219,7 +4592,16 @@ class Executor:
             best = walk_into(terrain, (s.x, s.y), terrain.player_elevation, [o[1] for o in res.options])
         else:
             best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
-        if best is None and surf_usable(before):
+        if best is None and self._await_movers(go, terrain, (s.x, s.y), [t for _, o in res.options for t in o.tiles], log,
+                                               settles):
+            best = choose_exit(terrain, (s.x, s.y), terrain.player_elevation, res.options, go.stops)
+        if go.waited:
+            before, cleared = self.facts()
+            if before.mode_state.mode != OVERWORLD or not before.mode_state.idle:
+                go.ended, go.reason = "not_free", _busy_reason(before.mode_state, cleared)
+                return before, cleared, WALK_FAILED
+        if best is None and surf_usable(before) and not self._only_movers_close(
+                terrain, (s.x, s.y), terrain.player_elevation, [t for _, o in res.options for t in o.tiles], go.stops):
             # WP7.64: no way on foot (or on the water the player is on) to any first exit, but one with Surf: the
             # walk goes to the shore (``_walk``'s fall-back) and says how to go on (sol T3591, terra T3216)
             for _, option in res.options:
@@ -4432,6 +4814,32 @@ class Executor:
         no message printed on the way, and the settled screen is the start menu, idle, with the entries
         the reader lists. Reads only."""
         if not cleared or r.printed or r.button != Button.START or kind(r.before.mode_state) != FIELD:
+            return False
+        ms = self.menu_reading()
+        return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
+
+    def _close_goes_on(self, r: PressRecord, cleared: bool) -> bool:
+        """Whether the act goes on to the press or walk after a B (WP7.92, item 159): the B was pressed on the start menu
+        or on a screen opened from it (``START_SCREENS``), out of battle, printed nothing, the map did not change, and
+        the settled screen is the field, free and idle, with no text up. Never after a dialog or a question closed by B.
+        Reads only."""
+        b = r.before.mode_state
+        if not cleared or r.printed or r.button != Button.B or b.mode == BATTLE or b.detail not in START_SCREENS:
+            return False
+        if (r.before.snapshot.map_group, r.before.snapshot.map_num) != (r.after.snapshot.map_group,
+                                                                         r.after.snapshot.map_num):
+            return False
+        ms = self.menu_reading()
+        return kind(ms) == FIELD and ms.idle and ms.text is None and ms.mode == OVERWORLD
+
+    def _start_again_goes_on(self, c: ChooseRun, cleared: bool) -> bool:
+        """Whether the act goes on to a B after ``c`` (WP7.92, item 159): its A, on a screen opened from the start menu
+        (``START_SCREENS``, out of battle), brought the start menu back, idle and listed, with no message on the way.
+        B on the start menu closes it; ``_close_goes_on`` then decides on what follows. Reads only."""
+        last = c.records[-1] if c.records else None
+        if c.ended != "chosen" or last is None or last.button != Button.A or not cleared or last.printed:
+            return False
+        if c.detail not in START_SCREENS or c.detail == "start_menu" or last.before.mode_state.mode == BATTLE:
             return False
         ms = self.menu_reading()
         return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
@@ -4739,7 +5147,8 @@ def _entry_index(menu: Menu, target: Choice) -> int | None:
 def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
     """The press that takes the cursor a step toward entry ``at``, leaving out the presses in
     ``tried`` (they did not move it); None when none is left. A COLUMN goes UP or DOWN (the shorter
-    way round when the menu wraps); a GRID goes UP or DOWN to the row, then LEFT or RIGHT."""
+    way round when the menu wraps), by LEFT or RIGHT while the entry is a whole ``page`` away (WP7.84); a GRID
+    goes UP or DOWN to the row, then LEFT or RIGHT."""
     cursor, n = menu.cursor, len(menu.shown)
     if menu.layout == MAP:
         # the Fly map (WP2.28): from the cursor's square to the entry's, rows first, one square a press
@@ -4759,6 +5168,8 @@ def _cursor_toward(menu: Menu, at: int, tried: set[Button]) -> Button | None:
         down, up = (at - cursor) % n, (cursor - at) % n
         if not menu.wraps:
             order = [Button.DOWN, Button.UP] if at > cursor else [Button.UP, Button.DOWN]
+            if menu.page and abs(at - cursor) >= menu.page:
+                order.insert(0, Button.RIGHT if at > cursor else Button.LEFT)
         else:
             order = [Button.DOWN, Button.UP] if down <= up else [Button.UP, Button.DOWN]
     else:
@@ -4776,6 +5187,8 @@ def _offered(menu: Menu) -> list[str]:
         from harness.gen3.boxes import BOX_TITLE, BUTTONS, IN_PARTY, PARTY_SIZE
         return ["the Pokémon listed on the screen"] + [
             c.label for c in menu.choices if c.at[0] in (BOX_TITLE, BUTTONS) or c.at == (IN_PARTY, PARTY_SIZE)]
+    if any(c.names is not None for c in menu.choices):     # WP7.84: up to 386 entries
+        return ["the Pokémon this list names, by their whole names (----- is one you have not seen)"]
     labels = [normal_name(c.label) for c in menu.choices]
     if len(set(labels)) < len(labels):
         return [c.line for c in menu.choices]
@@ -4793,7 +5206,7 @@ def _no_menu_reason(ms: ModeState, cleared: bool) -> str:
         return "text is on the screen"
     if k in (MENU_KIND, QUESTION) and not ms.idle:
         return "the menu is not ready yet"
-    if ms.detail in ("summary", "trainer_card"):
+    if ms.detail in ("summary", "trainer_card", "pokedex"):     # pokedex: a species' page (WP7.84)
         return "there is nothing to choose on this screen: B goes back"
     if k in (MENU_KIND, QUESTION):
         return "this screen's entries cannot be chosen by name"
@@ -4824,8 +5237,9 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
     """The exit tile a go_to walks to: of ``options`` (``(exits to go, places.Link)``, fewest
     first), among those with the fewest exits to go that have a tile the player can reach, the
     tile whose way (``pathfind.plan_avoiding``, keeping off ``stops`` and ``terrain.soft`` where it
-    can) crosses none of ``stops``, then the one reached in the fewest steps (ties: the first in the
-    order given). An edge tile must be one to stand on, any other exit one to go through. Returns
+    can) crosses none of ``stops``, then an edge tile from which the step over the edge is possible the way the
+    player arrives there (``Terrain.crosses``, WP7.84), then the one reached in the fewest steps (ties: the first in
+    the order given). An edge tile must be one to stand on, any other exit one to go through. Returns
     ``(exits to go, steps, link, tile)``, or None when no tile of any option can be reached (a
     one-way ledge in the way)."""
     best = rank = None
@@ -4842,7 +5256,9 @@ def choose_exit(terrain: "pathfind.Terrain", start: tuple[int, int], level: int,
             route = pathfind.plan_avoiding(terrain, start, level, tile, stops).route
             if route is None:
                 continue
-            mine = (pathfind.crossed(route, stops) is not None, len(route.steps))
+            at = route.steps[-1].elevation if route.steps else level
+            shut = is_edge(link) and kind == "arrive" and not terrain.crosses(tile, link.direction, at)
+            mine = (pathfind.crossed(route, stops) is not None, shut, len(route.steps))
             if best is None or mine < rank:
                 best, rank = (hops, len(route.steps), link, tile), mine
     return best
@@ -4878,8 +5294,18 @@ def _busy_reason(ms: ModeState, cleared: bool) -> str:
     if k == QUESTION:
         return "a question is waiting for an answer"
     if k == MENU_KIND:
-        return "a menu is open"
+        place = _PLACE_WORDS.get(ms.detail)
+        if place is None:
+            return "a menu is open"
+        back = " (B leaves it)" if ms.detail in _B_GOES_BACK else ""
+        return f"a menu is open: {place}{back}"
     return "the game is busy"
+
+
+_B_GOES_BACK = frozenset({"start_menu", "party_menu", "party_submenu", "bag", "bag_submenu", "option_menu",
+                          "trainer_card", "summary", "tm_case"})
+"""Screens of the field's START menu that B leaves, one screen at a time (item 138): "because a menu is open" named
+neither the screen nor the way out, 46 times in two games of Qwen3.5 9B."""
 
 
 # --- Feedback -----------------------------------------------------------------------------
@@ -4953,6 +5379,7 @@ _PLACE_WORDS = {
     "berry_pouch": "the Berry Pouch",
     "fly_map": "the Fly map",
     "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
+    "main_menu": "the game's main menu",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -5716,10 +6143,34 @@ def _run_words(r: PressRecord) -> _Seg | None:
     return _Seg("chose", text, button=r.button)
 
 
+def _ending_words(mb: ModeState, ma: ModeState) -> str | None:
+    """What a press did around the Hall of Fame and the end credits (WP7.88), or None: their scenery maps are no
+    places entered (Terra T32155 to T32205: "entered Viridian City", "Pewter City", ...)."""
+    if ma.detail == "credits":
+        end = ", and now THE END is on the screen" if ma.idle else ""
+        if mb.detail == "credits":
+            return "the end credits went on" + end
+        return "the end credits began" + end
+    if mb.detail == "credits":
+        if ma.detail == "title_screen":
+            return "the end credits ended, and the game restarted from its title screen"
+        return "the end credits ended"
+    if ma.detail == "hall_of_fame" and mb.detail != "hall_of_fame":
+        return "the Hall of Fame began" + (": it waits for A" if ma.idle else "")
+    if ma.detail == mb.detail == "hall_of_fame" and ma.idle and not mb.idle:
+        return "the Hall of Fame went on, and now it waits for A"
+    return None
+
+
 def _event_of(r: PressRecord) -> _Seg:
     b, a, btn = r.before, r.after, r.button
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
+    if r.spoke is not None:                                             # item 123
+        return _Seg("open", f"a message from {r.spoke} appeared and closed by itself", button=btn)
+    ending = _ending_words(mb, ma)
+    if ending is not None:
+        return _Seg("open", ending, button=btn)
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
         where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
         if mb.detail == "fly_map":       # A on the Fly map (WP2.28): the player was flown there
@@ -5781,12 +6232,18 @@ def _event_of(r: PressRecord) -> _Seg:
     tm = _tm_case_event(r)          # WP2.20
     if tm is not None:
         return tm
+    moves = _summary_moves_event(r)     # item 137
+    if moves is not None:
+        return moves
     berry = _berry_pouch_event(r)   # WP2.29
     if berry is not None:
         return berry
     box = _box_event(r)             # WP2.30
     if box is not None:
         return box
+    dex = _dex_event(r)             # WP7.84
+    if dex is not None:
+        return dex
     if ka == QUESTION and not (kb == QUESTION and message_body(ma.text) == message_body(mb.text)):
         phrase = _OPEN_WORDS.get(ma.detail, "a question appeared")
         if kb == QUESTION and btn == Button.A and cursor_label(mb.text):
@@ -5907,6 +6364,28 @@ def _party_menu_event(r: PressRecord) -> _Seg | None:
             return _Seg("open", f"chose {cursor_label(mb.text)}: its entries "
                                 f"{', '.join(_entries(ma.text))} are shown{cursor}", button=r.button)
         return _Seg("open", f"went back to the Pokémon submenu{cursor}", button=r.button)
+    return None
+
+
+def _summary_moves_event(r: PressRecord) -> _Seg | None:
+    """What A or B did on the summary's list of moves (item 137): the cursor put on the moves and taken off them, a
+    move picked up, put down, or changing places with another. None for anything else."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    if not mb.detail == ma.detail == "summary" or mb.text is None or ma.text is None \
+            or btn not in (Button.A, Button.B):
+        return None
+    lb, la = cursor_label(mb.text), cursor_label(ma.text)
+    was, now = mb.debug.get("picked"), ma.debug.get("picked")
+    if la and not lb:
+        return _Seg("open", f"a cursor appeared on the moves, on {_short_label(la)}", button=btn)
+    if lb and not la:
+        return _Seg("open", "went back to the page without a cursor", button=btn)
+    if now and not was:
+        return _Seg("open", f"picked up {now}, to change places with another move", button=btn)
+    if was and not now:
+        if btn == Button.A and _entries(mb.text) != _entries(ma.text):
+            return _Seg("open", f"{was} and {_short_label(lb)} changed places", button=btn)
+        return _Seg("open", f"put {was} down, and no move changed places", button=btn)
     return None
 
 
@@ -6112,6 +6591,40 @@ def _berry_pouch_event(r: PressRecord) -> _Seg | None:
     if mb.detail == "party_menu" and ma.detail == "trade" and btn == Button.A and lb:
         return _Seg("open", f"chose {_short_label(lb)}: the trade started", button=btn)     # an in-game trade
     return None
+
+
+def _dex_event(r: PressRecord) -> _Seg | None:
+    """Which of the Pokédex's screens a press brought up (``ModeState.debug["dex"]``, WP7.84): the data page and the
+    AREA page of a species had read the same, so A and B between them were told as "Nothing changed", and a list or a
+    habitat that opened as a cursor move. None for a press that stayed on one screen, which the menu rows tell."""
+    mb, ma, btn = r.before.mode_state, r.after.mode_state, r.button
+    if ma.detail != "pokedex" or mb.mode != ma.mode:
+        return None
+    b, a = mb.debug.get("dex"), ma.debug.get("dex")
+    if mb.detail != "pokedex":
+        return _Seg("open", "the Pokédex opened", button=btn) if a == ("contents", None) else None
+    if b is None or a is None or b == a or (b[0] == a[0] and a[0] in ("contents", "list")):
+        return None
+    screen, name = a
+    if name is None and screen != "contents":
+        return None
+    label = cursor_label(ma.text)
+    cursor = f", cursor on {label}" if label else ""
+    if screen == "area":
+        phrase = f"the AREA page of {name} is shown now"
+    elif screen == "data":
+        if b[0] == "area":
+            phrase = f"went back to the data page of {name}"
+        else:
+            phrase = f"the data page of {name} " + ("is shown now" if b[0] == "data" else "opened")
+    elif screen == "habitat":
+        phrase = {"contents": f"the habitat page opened: {name}", "habitat": f"the page shown is now {name}"}.get(
+            b[0], f"went back to the habitat page: {name}" if b[0] != "list" else f"its habitat page opened: {name}") + cursor
+    elif screen == "list":
+        phrase = ("the Pokémon list opened" if b[0] == "contents" else "went back to the Pokémon list") + cursor
+    else:
+        phrase = f"went back to the table of contents{cursor}"
+    return _Seg("open", phrase, button=btn)
 
 
 def _no_quantity(label: str) -> str:
@@ -6582,10 +7095,22 @@ _AUTO_ENDINGS = {
     "quiet": "now a screen the harness cannot read is open",
     "cap": "the game is still busy",
     "limit": "the text is still going",
+    "sign_again": "the same text is open again: each time it closes, the slope rolls you into the sign once more",
     "braille": "now a text written in Braille is on the screen",
     "unread": "now a message the harness cannot read is waiting",
     "unreadable": "then the screen changed",
+    "hall_of_fame": "now the Hall of Fame is shown",          # WP7.88
+    "credits": "now the end credits are shown",
 }
+
+
+def _auto_ending(ended: str, ways: list[str] | None) -> str:
+    """Why auto-advance stopped, in words (``_AUTO_ENDINGS``); for a sign the slope rolls the player into, with the
+    presses that lead off it (``Executor._slope_ways``, WP7.82)."""
+    text = _AUTO_ENDINGS.get(ended, "then it stopped")
+    if ended == "sign_again" and ways:
+        text += f" ({' or '.join(ways)} closes it and takes you off that lane)"
+    return text
 
 
 def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str:
@@ -6604,7 +7129,7 @@ def _auto_sentence(auto_records: list[PressRecord], auto: dict[str, Any]) -> str
     if ended == "menu":
         ending = f"now {_PLACE_WORDS.get(auto['detail'], 'a menu')} is open"
     else:
-        ending = _AUTO_ENDINGS.get(ended, "then it stopped")
+        ending = _auto_ending(ended, auto.get("ways"))
     return f"{text}, and {ending}."
 
 
@@ -6617,6 +7142,8 @@ def _auto_events(auto_records: list[PressRecord]) -> list[str]:
             events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
             events.append(_battle_end_words(b, a, r.passed))
+        if b.mode == BATTLE and a.mode == BATTLE and _new_battle(b, a):
+            events.append("that battle ended, and another" + _battle_start_words(a).removeprefix("a"))
         if (b.snapshot.map_group, b.snapshot.map_num) != (a.snapshot.map_group, a.snapshot.map_num):
             events.append(f"entered {getattr(a, 'place', a.location)}")
         passed = _passed_words(r)
@@ -6635,7 +7162,7 @@ def _paged_phrase(p: PagedRun) -> str:
     if p.ended == "menu":
         events.append(f"now {_PLACE_WORDS.get(p.detail, 'a menu')} is open")
     elif p.ended != "free":
-        events.append(_AUTO_ENDINGS.get(p.ended, "then it stopped"))
+        events.append(_auto_ending(p.ended, p.ways))
     return text + (" and " + " and ".join(events) if events else "")
 
 
@@ -6790,6 +7317,10 @@ def _plain_walk_phrase(w: WalkRun) -> str:
     if w.ended == "no_way":
         if n == 0:
             text = f"no way to {t} was found from here" + _why_words(w.why, t)
+            if w.solid and w.why is not None and (w.why.gate or w.why.reason in ("people", "boulder")):
+                # item 119: the way that is closed is one to a tile beside it (Luna T53674: "the boulder at (19,18)
+                # closes the way" to (19,19), a wall no push would let her stand on)
+                text += f". {t} itself cannot be stood on: a walk there would end beside it"
             if w.part:
                 text += f". {t} is {w.part}"
             return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text
@@ -6879,6 +7410,10 @@ def _one_blocker(what: tuple[str, str], tile: tuple[int, int], memory: "Explorer
     return f"{out}; {checked}" if checked else out
 
 
+MOVER_WAIT_FRAMES = 600
+"""At most this many frames (10 s of play) a walk waits for people who walk about to step off its only way (item 135)."""
+MOVER_WAIT_LOOK = 8
+"""The way is looked for again every so many of those frames."""
 MAX_TOGETHER = 4
 """``Executor._why_together`` names at most this many of those that close a way together."""
 
@@ -6887,11 +7422,14 @@ def _push_clause(push: tuple[tuple[int, int], str] | None, start: tuple[int, int
     """``Strength is in use: standing at (11,17), RIGHT pushes it`` for a boulder in the way that a run of pushes moves
     off it (``pathfind.NoWay.pushes``: the first push, possible now; WP7.77). At T46695 and T46707 Luna had the boulder
     on (12,17), was told only "a boulder at (12,17) is in the way; you checked it, and it showed "It's a big
-    boulder..."", and left the cave both times, which put the boulder back."""
+    boulder..."", and left the cave both times, which put the boulder back.
+    Since item 150 it says that a walk leads to that tile (``push_clears`` planned one): told (11,17) at T58549, Luna went
+    round by the exit mat (11,20), which put the boulder back for the 189th time, though the tile was 3 steps away."""
     if push is None:
         return None
     (x, y), d = push
-    where = "from where you stand" if (x, y) == tuple(start) else f"standing at ({x},{y})"
+    where = "from where you stand" if (x, y) == tuple(start) else \
+        f"standing at ({x},{y}), which a walk_to reaches from here"
     return f"Strength is in use: {where}, {d.upper()} pushes it"
 
 
@@ -6940,6 +7478,11 @@ def _across_counter(terrain, start, elevation, target) -> "pathfind.NoWay | None
     return pathfind.NoWay("counter", stand, blockers=(c,))
 
 
+def _ahead(tile: tuple[int, int], direction: str) -> tuple[int, int]:
+    dx, dy = DIRECTIONS[Button(direction.upper())]
+    return tile[0] + dx, tile[1] + dy
+
+
 def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
     """Why no way was found, as the end of a sentence (``pathfind.why_no_way``); ``tile`` is the
     target's coordinates for a walk_to, None for the exit of a go_to."""
@@ -6975,6 +7518,8 @@ def _why_words(why: "pathfind.NoWay | None", tile: str | None) -> str:
         return f": the only way found goes over the cracked ice at ({why.near[0]},{why.near[1]}), and a walk does not step on it"
     if why.reason == "waterfall":
         return f": a waterfall at ({why.near[0]},{why.near[1]}) is in the way" + (f". {why.words[0]}" if why.words else "")
+    if why.reason == "past_mat":
+        return f": {why.words[0]}"
     if why.reason == "exit_blocked":
         return ": it is blocked now, so it cannot be used as it is"
     if why.reason == "closed_off":
@@ -7257,6 +7802,50 @@ def _keyboard_words(keys) -> str:
     return ", ".join(words + [" ".join(glyphs)] if glyphs else words)
 
 
+_TURN_REFUSED = {
+    "bicycle": "a turn is only made on foot, so get off the bicycle first",
+    "cycling_road": "a turn is only made on foot, and you are on the bicycle",
+    "surfing": "a turn is only made on foot, and you are surfing",
+    "not_free": "you are not free to move",
+    "door": "the door is right there, and any press toward it takes you through it",
+    "mat": "you are standing on the way out, and any press that way takes you through it",
+}
+
+
+_STARTED = ", where you started"
+
+
+def _started_there(segs: list[_Seg], r: PressRecord | None, start: Facts) -> list[_Seg]:
+    """The events of one press with "where you started" said of a slide or a ride only when the tile it came back to is
+    the one the whole act began on (WP7.83, item 106: "Moved 3 steps left, then rode up the slope to (2,62), ..., then
+    the slope carried you down to (2,136), where you started" of an act that began at (5,136), Terra T25928)."""
+    if r is None:
+        return segs
+    b, s = r.before.snapshot, start.snapshot
+    if (b.map_group, b.map_num, b.x, b.y) != (s.map_group, s.map_num, s.x, s.y):
+        for seg in segs:
+            seg.phrase = seg.phrase.replace(_STARTED, "")
+    return segs
+
+
+def _turn_events(t: TurnRun) -> list[_Seg]:
+    """What one ``turn`` did (see "Turning in place")."""
+    way = _DIR_WORD[t.direction]
+    if t.ended == "turned":
+        return [_Seg("turned", f"turned {way}, without a step")]
+    if t.ended == "already":
+        return [_Seg("turned", f"you face {way} already, so nothing was pressed")]
+    if t.record is not None:         # it moved after all, or a battle or a sign's text came up
+        events = _events(t.record)
+        first = events[0] if events else None
+        if first is not None and first.kind not in ("move", "blocked") and not first.phrase.startswith("turned "):
+            events.insert(0, _Seg("turned", f"turned {way}"))
+        elif first is not None:
+            events[0] = _replace(first, kind="turned") if first.kind not in ("move", "blocked") else first
+        return events
+    return [_Seg("turned", f"did not turn {way}: {_TURN_REFUSED[t.ended]} (nothing was pressed)")]
+
+
 def _type_phrase(t: TypeRun) -> str:
     """What one type did (see "Typing a name"): the name the game holds after it, or why nothing was
     confirmed and what the screen takes."""
@@ -7296,6 +7885,14 @@ def _cut_sentence(c: ChooseRun, end: Facts | None = None) -> str:
     if ms is not None and ms.idle:
         if ms.detail == "battle_action_menu" and c.detail in ("yes_no", "battle_yes_no"):
             return f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now."
+        if ms.detail == "battle_action_menu":
+            # WP7.92 (item 158): SEND OUT after a faint, SHIFT, an item used in battle (Terra T33449, T33504)
+            return (f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now that "
+                    "the battle menu is open.")
+        if ms.detail == "quantity":
+            # WP7.92 (item 158): an item chosen from the Mart's list (Terra T33480 sent the amount's presses with it)
+            return (f"The quantity box was open after {c.label}, so {what} not run: send {them} again now that it "
+                    "is open.")
         if kind(ms) == FIELD and ms.text is None:
             return f"You could move again after {c.label}, so {what} not run: send {them} again now."
         if ms.detail == "party_menu" and c.detail == "party_reorder":
@@ -7310,7 +7907,8 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     send it again now that the menu is open." ``item`` is what ran last (a press record, a walk, a
     choose or a type), ``start`` and ``at_stop`` the facts before it and when the act stopped, ``end``
     the facts at the end of the act (after any auto-advance), ``n`` the actions not run, ``first`` the
-    first of them as sent (a ``Button`` or a walk; "now that you can move" is said only for a move). None for a
+    first of them as sent (a ``Button`` or a walk; "now that you can move" is said only for a move:
+    item 127, Luna T55620 sent B, START and a choose, and START closed the menu the choose was for). None for a
     choose that chose something (``_cut_sentence`` speaks for it) or when nothing was left."""
     if n < 1 or item is None:
         return None
@@ -7334,6 +7932,8 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
         label = "the walk_to"
     elif isinstance(item, TypeRun):
         label = "the name you typed"
+    elif isinstance(item, TurnRun):
+        label = "the turn"
     else:
         label = "it"
     cap = label[0].upper() + label[1:]
@@ -7341,7 +7941,7 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
     kb, ka = kind(b), kind(a)
     tail = ""
     what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
-    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, EXPLORE_UNAVAILABLE, TEST_UNAVAILABLE):
+    if event in (WALK_FAILED, CHOICE_FAILED, NAME_FAILED, TURN_FAILED, EXPLORE_UNAVAILABLE, TEST_UNAVAILABLE):
         # the item's own phrase has just said it could not be done
         return f"{what[0].upper()}{what[1:]} not run either."
     if event == BLOCKED:
@@ -7354,7 +7954,7 @@ def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end
         head = f"The battle ended after {label}"
     elif ka == FIELD and kb != FIELD:
         head = f"{'The text' if kb == TEXT else 'The menu'} closed after {label}"
-        if kind(e) == FIELD and (first in DIRECTIONS or isinstance(first, WALKS)):
+        if kind(e) == FIELD and (first in DIRECTIONS or isinstance(first, WALKS) and not isinstance(first, (Choose, TypeName))):
             tail = "now that you can move"
     elif a.detail == "start_menu" or ka == MENU_KIND:
         if a.detail != "start_menu":
@@ -7549,7 +8149,9 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
                              else [_Seg("walk", _test_phrase(t))] if isinstance(t, ClaimTestRun)
                              else [_Seg("choose", _choose_phrase(t))] if isinstance(t, ChooseRun)
                              else [_Seg("paged", _paged_phrase(t))] if isinstance(t, PagedRun)
-                             else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun) else _events(t))])
+                             else [_Seg("type", _type_phrase(t))] if isinstance(t, TypeRun)
+                             else _started_there(_turn_events(t), t.record, start) if isinstance(t, TurnRun)
+                             else _started_there(_events(t), t, start))])
     # text paged before an item (WP7.49) is told where it happened; its readings count for the changes
     records = _in_order(records, [t for t in timeline if isinstance(t, PagedRun)])
     requested = {i: Press(Button(p.button), p.count) for i, p in enumerate(presses) if not isinstance(p, WALKS)}
@@ -7568,7 +8170,12 @@ def describe(records: list[PressRecord], buttons: list[tuple[Button | WalkTo | G
         if len(phrases) > FEEDBACK_SEGMENTS:
             phrases = phrases[:2] + ["..."] + phrases[-(FEEDBACK_SEGMENTS - 3):]
         body = ", then ".join(phrases)
-        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push"):
+        last = timeline[-1]
+        if segs[-1].kind == "push" and isinstance(last, PressRecord) and last.after.snapshot is not None:
+            # item 126: the boulder went one tile and the player did not (Luna T55970 pushed, then took the step of
+            # T55971 for the next push); a push followed by more of the same act shows it by itself
+            body += f", and you stayed at ({last.after.snapshot.x},{last.after.snapshot.y})"
+        if segs[0].kind in ("move", "blocked", "walk", "choose", "type", "paged", "push", "turned"):
             line = body[0].upper() + body[1:] + "."
         else:
             line = f"Pressed {_press_list(executed)}: {body}."
@@ -7636,6 +8243,14 @@ def _field_move_usable(facts: Facts, move: str, badge: int) -> bool:
 
 
 SURF_PRESS = " You face it now: press A to Surf."
+NO_SURF = " Surf cannot be started on this water."
+"""Water whose metatiles are none to the game's Surf (``tilemap._surf_terrain``, WP7.82): A does nothing at it, and SURF
+from the Pokémon list answers "Let's enjoy cycling!"."""
+LIT_SENTENCE = "It is light here now: the dark is gone and the whole screen can be seen."
+"""WP7.92 (item 157): an act that began in the dark (``tilemap.flash_level`` not 0) and ended on the same map in full
+light (the level the game sets to 0 when Flash is used from the party menu, ``EventScript_FldEffFlash``). Terra used
+FLASH in Rock Tunnel B1F (T33748) and read only "chose FLASH: the menu closed and you can move"."""
+
 SURF_HINT = "To go on over the water, face it and press A to Surf."
 """Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
 
@@ -7657,28 +8272,62 @@ def _surfing(facts: Facts) -> bool:
     return ((getattr(facts, "data", None) or {}).get("travel") or {}).get("way") == "surfing"
 
 
-def _travel_sentence(start: Facts, end: Facts) -> str | None:
-    """How the player's way of moving changed over the act (``facts.read_travel``; WP7.61), or None."""
+def _travel_sentence(start: Facts, end: Facts, records: "list[PressRecord] | tuple" = ()) -> str | None:
+    """How the player's way of moving changed over the act (``facts.read_travel``; WP7.61), or None. An act that began
+    and ended on foot with a swim between says so (item 149): after YES to Surf and 8 steps up (Luna T58472) nothing was
+    said, and the next reply began "I'm on the water route"."""
     if BATTLE in (getattr(start, "mode", None), getattr(end, "mode", None)):
         return None                     # the field's way of moving is not read in a battle
     way0 = ((getattr(start, "data", None) or {}).get("travel") or {}).get("way")
     way1 = ((getattr(end, "data", None) or {}).get("travel") or {}).get("way")
+    if way0 is None and way1 is None and any(_surfing(f) for r in records for f in (r.before, r.after)):
+        return "You surfed, then got out of the water and are on foot."
     if way0 == way1:
         return None
     return _TRAVEL_CHANGES.get((way0, way1))
+
+
+def _itemfinder_sentences(records: list[PressRecord]) -> list[str]:
+    """What the Itemfinder played and drew, as a player sees and hears it (WP7.82): the game's text says only that it
+    responds (Terra used it some 60 times on Route 13 and was never told the arrow). Never what or where the item is.
+    An arrow that points the way the player faces says so (item 113): on the item's own tile the game has no direction and
+    draws it that way (``CreateArrowSprite``, DIR_NONE), and Terra, standing there (T26250), read "down" as a place."""
+    out = []
+    for r in records:
+        for w in r.passed:
+            if w.startswith(PASSED_ITEMFINDER):
+                n, way = w.removeprefix(PASSED_ITEMFINDER).split(":")
+                times = "once" if n == "1" else f"{n} times"
+                out.append(f"The Itemfinder dinged {times}, " + (
+                    "with a star over you each time and no arrow." if way == "star"
+                    else f"each time with an arrow pointing {way} ({_COMPASS[way]})"
+                         + (", the way you are facing." if r.after.snapshot.facing == way else ".")))
+    return out
+
+
+def _new_battle(before: Facts, after: Facts) -> bool:
+    """Two battle readings with nothing of the field read between them belong to two battles (WP7.82): none of the foes
+    of the one is in the other, and one of the battles is against wild Pokémon, which nobody sends out or calls back."""
+    b, a = before.battle, after.battle
+    if b is None or a is None or (b.is_trainer and a.is_trainer):
+        return False
+    were, are = ({x.personality for x in f.opponents if not x.absent} for f in (b, a))
+    return bool(were) and bool(are) and not were & are
 
 
 def _battle_spans(records: list[PressRecord]) -> list[tuple[Facts, Facts]]:
     """The first and last battle reading of each battle the act was in, in order: a field reading between two
     battle readings ends one battle (WP7.75: a RUN that got away and a walk into a new wild battle in one act
     compared the first battle's foe with the second's: "Foe Geodude left the battle and foe Onix came out",
-    Luna T40158, and about 1,000 turns of Terra's first Victory Road)."""
+    Luna T40158, and about 1,000 turns of Terra's first Victory Road). So does a reading with another wild Pokémon
+    (``_new_battle``): on a slope the bicycle rolls into the next wild battle before the field was ever read ("Foe Spearow
+    left the battle and foe Spearow came out (HP 100%)", Terra T24401, T24403)."""
     spans: list[list[Facts]] = []
     field_between = False
     for r in records:
         for f in (r.before, r.after):
             if f.battle is not None:
-                if not spans or field_between:
+                if not spans or field_between or _new_battle(spans[-1][1], f):
                     spans.append([f, f])
                     field_between = False
                 else:
@@ -7724,9 +8373,10 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append(f"Money {s0.money}→{s1.money}.")
     if getattr(s0, "coins", 0) != getattr(s1, "coins", 0):      # the Game Corner's coins (WP2.28)
         out.append(f"Coins {s0.coins}→{s1.coins}.")
-    travel = _travel_sentence(start, end)
+    travel = _travel_sentence(start, end, records)
     if travel:
         out.append(travel)
+    out += _itemfinder_sentences(records)
     bag0, bag1 = _bag_counts(s0), _bag_counts(s1)
     got = [f"{name} x{n - bag0.get(name, 0)}" for name, n in bag1.items() if n > bag0.get(name, 0)]
     lost = [f"{name} x{n - bag1.get(name, 0)}" for name, n in bag0.items() if bag1.get(name, 0) < n]
@@ -7736,6 +8386,11 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append("Bag lost " + ", ".join(lost) + ".")
     by_pid = {m.personality: m for m in start.party if m.usable}
     pp: list[str] = []
+    healed = _healed_sentence(records, start, end)
+    wipe = _after_wipe(records, end)
+    # WP7.88 (item 155): members the game itself healed from 0 HP (a white-out, or the full heal after the Champion
+    # with no item used) were told "(revived)", which reads as a Revive (Terra T31973, T32143)
+    game_heal = bool(wipe) or (healed is not None and not lost)
     traded = _trade_sentence(records, start, end)      # WP2.29: an in-game trade
     # WP2.30: a Pokémon that was in a PC box or in hand there was withdrawn, not met: the press says so
     pc = {p for r in records for v in (_box_view(r.before.mode_state), _box_view(r.after.mode_state)) if v is not None
@@ -7768,13 +8423,11 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
         elif m.hp != old.hp and battle_first is not None and m.personality not in fielded:
             out.append(f"{name} (not on the field) HP {old.hp}→{m.hp}/{m.max_hp}"
-                       + (" (revived)." if old.hp == 0 else " (fainted)." if m.hp == 0 else "."))
+                       + (" (revived)." if old.hp == 0 and not game_heal else " (fainted)." if m.hp == 0 else "."))
         out += _status_sentences(old, m)
         pp += _pp_sentences(old, m)
     for a, b in spans:
         out += _confusion_sentences(a, b)
-    healed = _healed_sentence(records, start, end)
-    wipe = _after_wipe(records, end)
     if not healed and not wipe:
         out += pp
     return out + wipe + ([healed] if healed else [])
@@ -7796,21 +8449,24 @@ def _trade_sentence(records: list[PressRecord], start: Facts, end: Facts) -> str
 
 
 def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None) -> str | None:
-    """"The game moved you to (36,13)." when, after the last press of the act that moved the player (a
+    """"The game moved you from (36,11) to (36,13)." when, after the last press of the act that moved the player (a
     direction press, or a walk's), a press that is not a move (A, B, START or SELECT, the model's or
     auto-advance's) was followed by the player standing on another tile of the same map, and the act ended
     out of battle on that map and not where that press began; else None (WP7.50). From the positions RAM
     gave at the settled readings only. Qwen 4 35B's game of Dec 5, 2026: at the locked Viridian Gym door,
     "Walked 50 steps to (36,11), then a dialog opened. The text was advanced for you (1 box), and you can
-    move again." while the door's script walked the player back to (36,13) (T4315, and 8 more times)."""
-    if end.mode == BATTLE:
+    move again." while the door's script walked the player back to (36,13) (T4315, and 8 more times). The tile the
+    message came at is named since item 141: a walk_to the old man at (34,11) was stopped at (22,11) by the one lying
+    beside it, the result named only (34,11), and Qwen 4 kept "an old man at (34,11) blocks the path north" in its
+    memory to the end (Dec 14, 2026, T159)."""
+    if end.mode == BATTLE or (getattr(end, "data", None) or {}).get("credits"):
         return None
     since: tuple[int, int, int, int] | None = None     # where the player stood before the game moved them
     up = False                        # the move was a climb up a waterfall (``climbed``, WP7.78)
     for r in records:
         b, a = r.before.snapshot, r.after.snapshot
-        if r.button in DIRECTIONS:
-            since = None              # the player's own move: the feedback tells it
+        if r.button in DIRECTIONS or any((getattr(f, "data", None) or {}).get("credits") for f in (r.before, r.after)):
+            since = None              # the player's own move: the feedback tells it; the credits' scenery (WP7.88)
             continue
         here, there = (b.map_group, b.map_num, b.x, b.y), (a.map_group, a.map_num, a.x, a.y)
         if _surfing(r.after) and not _surfing(r.before):
@@ -7826,7 +8482,7 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None)
         return None
     if up:
         return f"You went up the waterfall to ({e.x},{e.y})."
-    return f"The game moved you to ({e.x},{e.y})."
+    return f"The game moved you from ({since[2]},{since[3]}) to ({e.x},{e.y})."
 
 
 def read_clearables(bridge, profile) -> dict[tuple[int, int, int], tuple[str, int, int]]:
@@ -7938,24 +8594,36 @@ def _moves_learned(old, new) -> str | None:
     return words
 
 
+def _money(facts: Facts | None) -> int:
+    """The money at a reading (0 when unknown)."""
+    return int(getattr(getattr(facts, "snapshot", None), "money", 0) or 0)
+
+
 def _after_wipe(records: list[PressRecord], end: Facts) -> list[str]:
     """What is true after the whole party fainted in this act, from RAM only (WP7.34): when the act
     ends out of battle on another map, where the player was taken; when every member's HP is full
     again, that, with the numbers. Empty when no reading of the act had every member fainted. A 12B
     (Dec 1, 2026) read "Bulbasaur HP 2→0/25 (fainted)" after a white-out that had healed it at home,
     and looked for healing for 12 turns."""
-    wiped = None
+    wiped = first = None
     for r in records:
         for f in (r.before, r.after):
             usable = [m for m in f.party if m.usable and not getattr(m, "is_egg", False)]
             if usable and all(m.hp == 0 for m in usable):
                 wiped = f
+                first = first or f
     if wiped is None or end.mode == BATTLE:
         return []
     out = []
     w, e = wiped.snapshot, end.snapshot
     if (w.map_group, w.map_num) != (e.map_group, e.map_num) and end.location:
-        out.append(f"You whited out and were taken to {end.location}.")
+        # WP7.91: what the loss cost, from the money at the first reading of this act with the whole party fainted
+        # (the game takes it after that, with "RED paid ¥X to the winner." or "... panicked and lost ¥X ...") and
+        # at the act's end; nothing when it was taken in an earlier act. Terra lost about ¥212,000 over 24 League
+        # white-outs, told only as a "Money a→b" sentence among the HP changes.
+        lost = _money(first) - _money(end)
+        cost = f", and the loss cost you ¥{lost} of your money" if lost > 0 else ""
+        out.append(f"You whited out and were taken to {end.location}{cost}.")
     party = [m for m in end.party if m.usable]
     if party and all(m.hp == m.max_hp for m in party):
         # WP7.74: a white-out heals PP and status too (``HealPlayerParty``); "HP is full again" alone left Terra
@@ -7984,7 +8652,8 @@ def _replay_feedback(feedback: str, start: Facts, records: list[PressRecord], en
     readings = [start] + [f for r in records for f in (r.before, r.after)] + [end]
     if not any((getattr(f, "data", None) or {}).get("replay") for f in readings):
         return None
-    head = feedback.split(":", 1)[0] if feedback.startswith("Pressed ") else None
+    # "Chose CONTINUE" on the main menu (WP7.88) is kept as a press is
+    head = feedback.split(":", 1)[0] if feedback.startswith(("Pressed ", "Chose ")) else None
     out = (f"{head}. " if head and ":" in feedback else "") + REPLAY_SENTENCE
     if (getattr(end, "data", None) or {}).get("replay"):
         return out + " The replay is still running."

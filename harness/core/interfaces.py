@@ -115,7 +115,18 @@ class ClaimTest:
     ``Adapter.act`` (the core offers it only in a stall window, for one claim)."""
 
 
-Action = Press | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest
+@dataclass(frozen=True)
+class Turn:
+    """One entry of a model reply under the ``turn_action`` switch (``{"turn": "DOWN"}``, WP7.82): the player turns to
+    face ``direction`` (UP, DOWN, LEFT or RIGHT) without taking a step, so that a press after it acts on the next tile
+    that way even when that tile could be walked onto. Where the player cannot turn without moving (or not at all now)
+    the adapter presses nothing, says why in the feedback and ends the sequence with ``turn_failed``; never an invalid
+    reply. The reply parser accepts this entry only when the switch is on."""
+
+    direction: Button
+
+
+Action = Press | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest | Turn
 """One entry of the ``actions`` list of a reply."""
 
 @dataclass(frozen=True)
@@ -133,10 +144,10 @@ class WalkAround:
         return int(presses * self.steps_per_press) + self.extra_steps
 
 
-WALKS = (WalkTo, GoTo, Choose, Explore, TypeName, ClaimTest)
+WALKS = (WalkTo, GoTo, Choose, Explore, TypeName, ClaimTest, Turn)
 """The action types the adapter carries out by itself (walks, a menu choice under
-``menu_choice``, an explore under ``explore_action``, a typed name under ``naming`` and a claim's
-test under ``claim_test``), for
+``menu_choice``, an explore under ``explore_action``, a typed name under ``naming``, a claim's
+test under ``claim_test`` and a turn under ``turn_action``), for
 ``isinstance``: each counts as one press and is listed once, as itself, in
 ``ActResult.executed``, never as the presses it made."""
 
@@ -388,7 +399,7 @@ class Observation:
 class ActResult:
     """What happened when the adapter executed a list of presses."""
 
-    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest, ...]"
+    executed: "tuple[Button | WalkTo | GoTo | Choose | Explore | TypeName | ClaimTest | Turn, ...]"
     """Presses actually sent, in order. Shorter than requested after a stop event.
     A walk is listed once, as the ``WalkTo`` or ``GoTo`` itself, when it was tried; the
     direction presses it made are not listed (they are in the adapter's details). A ``Choose``
@@ -406,6 +417,7 @@ class ActResult:
     ``test_unavailable`` for a ``ClaimTest`` with no offer open (also as the last entry),
     ``name_failed`` for a ``TypeName`` that confirmed no name (no naming screen, a text the screen
     cannot take, a keyboard that did not do what was pressed; also as the last entry),
+    ``turn_failed`` for a ``Turn`` that pressed nothing because the player cannot turn in place (also as the last entry),
     or None if it ran to the end. A ``GoTo`` that did
     not reach its place (it went through one exit of several, was stopped, or could not
     start) sets the event even when it was the last entry."""
@@ -575,6 +587,11 @@ class Adapter(Protocol):
         A ``TypeName`` entry (only ever passed under the ``naming`` switch) types its text
         on the naming screen and confirms it, then says the name the game holds. One that
         cannot be done is said in the feedback and ends the sequence (``name_failed``).
+
+        A ``Turn`` entry (only ever passed under the ``turn_action`` switch) turns the player to face its
+        direction without a step. One that cannot be done presses nothing, is said in the feedback and ends
+        the sequence (``turn_failed``); one toward where the player faces already presses nothing and the
+        sequence goes on.
 
         With ``auto_advance_text`` the adapter itself then pages through plain
         text that only waits for a button (no choice to make), and stops at the
@@ -806,6 +823,20 @@ class Adapter(Protocol):
     #       last observation (``progress_record``, WP8.60): ``{"here": str | None, "standing": str | None,
     #       "why_not": [...]}`` or None. The core shows ``here`` and ``standing`` as two sections after the goals
     #       under the switch, and logs the answer always. Reads RAM and memory only."""
+    #
+    #   def obstacle_record(self) -> dict[str, Any] | None:
+    #       """The player's own record of an obstacle tried again and again, where it bears on the last observation
+    #       (``obstacle_record``, WP7.90): ``{"text": str, "contrast": str | None, "why": str, ...}`` or None. The core
+    #       shows ``text`` as a section right after the result of the last action under the switch, and ``contrast``
+    #       after it under ``obstacle_contrast``; it logs the answer always. Reads RAM and memory only."""
+    #
+    #   def move_record(self, scope: str, battles: int, turn: int | None = None) -> dict[str, Any] | None:
+    #       """The record of the moves of the Pokémon that is learning a move (``move_record``, WP7.91): on the
+    #       learn questions and the forget screen, ``{"lines": [str, ...], "member": ..., "to_learn": ...}``,
+    #       with uses and foes finished over the whole game (``scope`` "game") or the last ``battles`` trainer
+    #       battles ("recent"), how each move was learned and when its PP last came back to full; else None.
+    #       Asked every turn (``turn`` is the turn the next act belongs to); shown at the end of the facts under
+    #       the switch, logged always. No ranking."""
     #
     #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
     #       """The player's own record of wild battles fought while trying to catch (``battle_record``,

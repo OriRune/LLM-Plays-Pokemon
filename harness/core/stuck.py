@@ -492,17 +492,23 @@ def repeated_actions(entries: Sequence[Sequence[Any]], limit: int = MAX_ACTIONS_
     (the entry's place label differs from the entry before it) counts only when the same list was sent
     from that same place again in the stretch: a go_to that crosses several places, sent again on each
     as its feedback asks, is one journey and not a repeat, while walking through the same door again and
-    again still is. The first entry has no place before it and counts as not moved. Pure."""
+    again still is. A list with a go_to counts only the sends made again from the same situation (WP7.82): a leg
+    that ended at the step cap or in a battle leaves the player in the same place, further on. The first entry has no place before it and counts as not moved. Pure."""
     counts: Counter[str] = Counter()
     quoted: dict[str, str] = {}
     sent_from: Counter[tuple[str, Any]] = Counter()   # sends of a list from one place, moved or not
     moved: Counter[tuple[str, Any]] = Counter()
+    journeys: Counter[tuple[str, Any, Any]] = Counter()   # sends of a list with a go_to from one situation
     for i, e in enumerate(entries):
         if e[0] is None or not e[2]:
             continue
         key = action_key(e[2])
         quoted[key] = e[2]
         before = entries[i - 1][1] if i else None
+        if "go to " in key:   # WP7.82: a journey stops at the 64-step cap and at battles, and is sent again as asked
+            if len(e) > 3 and e[3] is not None:
+                journeys[(key, before, e[3])] += 1
+            continue
         sent_from[(key, before)] += 1
         if before is not None and e[1] is not None and e[1] != before:
             moved[(key, before)] += 1
@@ -511,6 +517,9 @@ def repeated_actions(entries: Sequence[Sequence[Any]], limit: int = MAX_ACTIONS_
             counts[key] += 1
     for (key, place), n in moved.items():
         if sent_from[(key, place)] >= 2:   # sent from there again: a door walked through again and again
+            counts[key] += n
+    for (key, _, _), n in journeys.items():
+        if n >= 2:
             counts[key] += n
     return tuple((quoted[k], n) for k, n in counts.most_common(limit) if n >= 2)
 

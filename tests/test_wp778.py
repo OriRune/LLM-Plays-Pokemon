@@ -335,7 +335,7 @@ def test_rom_a_boulder_on_the_exit_mat_is_named(adapter, tmp_path):
     """Luna T47012 to T47100: "that tile can be stood on, but nothing on this map connects it", "things standing now in
     Victory Road - 1F shut off its exit mat (11,20)" and "no way found from here": no text named the boulder on it."""
     o = _resume(adapter, tmp_path, "vroad_47100")
-    push = "Strength is in use: standing at (12,20), LEFT pushes it"
+    push = "Strength is in use: standing at (12,20), which a walk_to reaches from here, LEFT pushes it"
     assert _line(o.explored_reach_text, "- exit mat (11,20)").endswith(
         f"; the boulder stands on it now ({push}); no way found from here")
     r, o = _act(adapter, {"walk_to": [11, 20]})
@@ -493,11 +493,12 @@ def test_places_no_known_way_leads_to_are_not_called_nearest():
     town = MapMemory("3.0", "Town", 24, 20, seen={(1, 1)}, edges=set(full), visit=1, people={1: Person("boy", "person", 8, 4)})
     ex = Explorer()
     ex.maps = {"4.3": here, "1.2": cave, "3.0": town}
+    # Since WP7.89 another place no known way leads to is not near, and "Elsewhere" leaves it out; before, this read
+    # "Elsewhere, no way there known yet (latest visited first): in Cave: 1 thing not checked; in Town: 1 person not
+    # talked to." (none of them called nearest: WP7.78).
     line = ex.untried_text("4.3", 6, 12)
-    assert line == ("Elsewhere, no way there known yet (latest visited first): in Cave: 1 thing not checked; "
-                    "in Town: 1 person not talked to.")
-    assert untried_candidates(line, "Lab", line, True) == []
+    assert line is None
+    assert untried_candidates("Elsewhere, no way there known yet (latest visited first): in Cave: 1 thing not "
+                              "checked; in Town: 1 person not talked to.", "Lab", "", True) == []
     here.exits = {(6, 12): Exit("mat", "down", used=True, leads_to="Town", leads_key="3.0")}
-    assert ex.untried_text("4.3", 6, 12) == (
-        "Elsewhere, nearest first: in Town (through 1 exit): 1 person not talked to; "
-        "in Cave (no way there known yet): 1 thing not checked.")
+    assert ex.untried_text("4.3", 6, 12) == "Elsewhere, nearest first: in Town (through 1 exit): 1 person not talked to."

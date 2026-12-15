@@ -1,0 +1,20 @@
+# An arm of the continuation battery (tools/continue_bench.py): configs/cont/luna.toml plus the one switch
+# obstacle_record (WP7.90): at an obstacle tried three times or more, how often and whether anything changed since.
+# The points' own saves are older than the record, so it starts empty at each point and counts the tries made after it.
+#   .venv/bin/python tools/continue_bench.py dry-run --name obstacle1 --arm base=configs/cont/luna.toml --arm obstacle=configs/cont/luna_obstacle.toml --expect-diff 1 --shown "Tried before here"
+
+[model]
+# As configs/codex_luna.toml: the user's own Codex CLI under their ChatGPT subscription (WP3.11).
+backend = "codex_cli"
+allow_remote_url = true
+name = "gpt-6-luna"
+temperature = 0.2
+max_tokens = 500
+thinking = "medium"
+thinking_reflections = "none"
+outage_wait_s = 300
+request_timeout_s = 300.0
+json_schema = false
+
+[help]
+obstacle_record = true

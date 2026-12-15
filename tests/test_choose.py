@@ -285,7 +285,8 @@ def test_yes_no_save_and_forget_move(bridge):
     run(adapter, A, A)
     run(adapter, A, A)
     assert run(adapter, "yes").feedback == "Answered YES."
-    assert adapter.observe().dialog_text == ("CHARMANDER Lv13: choose a move to forget\nSCRATCH PP 33/35\nGROWL PP 40/40\n"
+    from tests.test_tm_case import _no_about
+    assert _no_about(adapter.observe().dialog_text) == ("CHARMANDER Lv13: choose a move to forget\nSCRATCH PP 33/35\nGROWL PP 40/40\n"
                                              "EMBER PP 25/25\nTACKLE PP 35/35\nMETAL CLAW (new) PP 35/35\n"
                                              'Send {"choose": "SCRATCH"} to pick one.')     # PP since WP7.75
     r = run(adapter, "tackle")
@@ -497,7 +498,8 @@ def test_chain_in_the_mart_stops_at_the_quantity_box(bridge):
     run(adapter, A)
     r = run(adapter, "buy", "potion", "yes")
     assert r.feedback == ("Chose BUY: the shop's item list opened, then chose POTION: a quantity box appeared. The "
-                          "screen changed after POTION, so the action you sent after it was not run.")
+                          "quantity box was open after POTION, so the action you sent after it was not run: send it "
+                          "again now that it is open.")      # WP7.92
     assert r.stop_event == "dialog_changed" and r.executed == (Choose("buy"), Choose("potion"))
     assert adapter.observe().dialog_text.startswith("POTION? Certainly.\nHow many would you like?\nQuantity: x01, ¥300")
 
@@ -555,8 +557,9 @@ def test_chain_ends_on_an_unknown_name_a_button_or_a_turn(bridge):
     assert r.feedback == "Chose BAG: the bag opened. The screen changed after BAG, so the action you sent after it was not run."
     adapter = start(bridge, STATES / "fx_wild_battle_menu.state")
     r = run(adapter, "fight", "growl", "fight", "scratch")     # the turn's messages: row 8, as before
-    assert r.feedback == ("Chose FIGHT: the move list opened, then chose GROWL and the turn played out. The screen "
-                          "changed after GROWL, so the 2 actions you sent after it were not run.")
+    assert r.feedback == ("Chose FIGHT: the move list opened, then chose GROWL and the turn played out. The battle "
+                          "menu was open again after GROWL, so the 2 actions you sent after it were not run: send them "
+                          "again now that the battle menu is open.")      # WP7.92
     assert r.executed == (Choose("fight"), Choose("growl")) and r.stop_event == "dialog_changed"
     assert went_on(r) == [None, None]       # FIGHT then a move goes on by row 13, not by the chain rule
 

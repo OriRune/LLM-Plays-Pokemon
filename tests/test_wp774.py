@@ -375,7 +375,9 @@ def test_rom_the_move_deleters_screen_lists_no_move_to_learn(adapter, tmp_path):
     _resume(adapter, tmp_path, "terra_deleter_9821")
     _act(adapter, Choose("VENUSAUR"))
     o = adapter.observe()
-    assert o.dialog_text.startswith("VENUSAUR Lv84: choose a move to forget\nCUT PP 30/30\nFRUSTRATION PP 20/20\n"
+    from tests.test_tm_case import _no_about
+    assert "\nDOUBLE TEAM PP 15/15: TYPE NORMAL, POWER ---, ACCURACY ---. The user creates" in o.dialog_text   # WP7.91
+    assert _no_about(o.dialog_text).startswith("VENUSAUR Lv84: choose a move to forget\nCUT PP 30/30\nFRUSTRATION PP 20/20\n"
                                     "STRENGTH PP 15/15\nDOUBLE TEAM PP 15/15\nCANCEL\nSend"), o.dialog_text   # review #6: CANCEL row
     assert "(new)" not in o.dialog_text
     r = _act(adapter, Choose("CANCEL"))                 # the row can be chosen: the cursor goes up to it
