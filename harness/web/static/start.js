@@ -77,7 +77,7 @@ async function ask(what, body) {
       headers: { "X-Token": token, "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
     answer = await r.json();
   } catch {
-    throw { title: "LLM Plays is not answering", text: "It was closed, or it is starting again. Start it, then load this page again." };
+    throw { title: "LLM Plays Pokemon is not answering", text: "It was closed, or it is starting again. Start it, then load this page again." };
   }
   if (!answer.ok) throw { title: answer.title || answer.error || "Something went wrong", text: answer.text || "" };
   return answer;
@@ -313,11 +313,10 @@ function stepPlay() {
           h("p", { class: "small", style: "margin:0" }, "Bars: steps reached of the 8 up to the first badge. Claude Haiku 5.5, one game each, 500 turns with full help and 200 for the other two. Your game will differ."))),
       h("section", { class: "stack" },
         h("div", { class: "frame" }, h("h2", {}, "What the AI gets"), h("ul", { class: "sees" }, S.gets.map(g => {
-          const on = g.from <= rank && !(g.from === 0 && !S.ai.pictures);
+          const on = (g.from <= rank || (g.memory && character)) && !(g.from === 0 && !S.ai.pictures);
           const li = check(g.text, on); if (!on) li.className = "off"; return li; }))),
         h("div", { class: "frame" },
-          h("label", { class: "opt" }, h("input", { type: "checkbox", "data-key": "character", checked: character && level === "full", disabled: level !== "full", onchange: e => set("character", e.target.checked) }),
-            h("span", {}, h("b", {}, "Give it a personality"), h("span", {}, level === "full" ? "It makes up a character for itself and comments as it plays." : "Only with full help: it needs its memory for this."))),
+          personality(character, level, set),
           h("div", { class: "field" }, h("label", { for: "start" }, "Start from"), h("select", { id: "start", "data-key": "start", onchange: e => set("start", e.target.value) },
             h("option", { value: "beginning", selected: start === "beginning" }, "The very beginning, it picks its own name"), h("option", { value: "bedroom", selected: start === "bedroom" }, "The bedroom, skipping the introduction"))),
           online && h("div", { class: "field" }, h("label", { for: "limit" }, "Stop when this game has spent"), h("select", { id: "limit", "data-key": "limit", onchange: e => set("limit", +e.target.value) },
@@ -329,6 +328,11 @@ function stepPlay() {
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. To start a new one, watch it and choose “Save and stop” in its menu (≡)."),
           starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];
 }
+// A personality needs a memory of its own: with less than full help, it brings one (the notepad's place).
+const personality = (character, level, set) => h("label", { class: "opt" },
+  h("input", { type: "checkbox", "data-key": "character", checked: !!character, onchange: e => set("character", e.target.checked) }),
+  h("span", {}, h("b", {}, "Give it a personality"), h("span", {}, "It makes up a character for itself and comments as it plays." +
+    (character && level !== "full" ? " To remember who it is, it also keeps a memory of its own, which helps it a little." : ""))));
 function turnsFor(v) {
   const per = S.ai.result?.cost_a_turn;
   if (!(per > 0)) return "";
@@ -350,7 +354,8 @@ function stepGoOn() {
   const g = goOn.game, ai = goOn.same ? g.ai : S.ai, online = ai.way === "online";
   const level = U.level ?? g.level ?? "full", character = U.character ?? g.character;
   const keep = goOn.same && !g.limit_reached, more = U.limit ?? (keep ? "keep" : 1);
-  const starting = U.starting || U.busy === "play", less = S.rank[level] < S.rank[g.level ?? "full"];
+  const starting = U.starting || U.busy === "play", less = S.rank[level] < S.rank[g.level ?? "full"]
+    || (g.character && !character && level !== "full");  // below full help its memory came with the personality
   const set = (k, v) => { U[k] = v; draw(); };
   return [title("Go on with this game", "It goes on from its last save. You can change how much help it gets first."),
     h("div", { class: "two" }, h("section", { class: "stack" },
@@ -360,14 +365,13 @@ function stepGoOn() {
       h("section", { class: "stack" },
         h("div", { class: "frame" }, gameHead(g)),
         h("div", { class: "frame" },
-          h("label", { class: "opt" }, h("input", { type: "checkbox", "data-key": "character", checked: character && level === "full", disabled: level !== "full", onchange: e => set("character", e.target.checked) }),
-            h("span", {}, h("b", {}, "Give it a personality"), h("span", {}, level === "full" ? "It makes up a character for itself and comments as it plays." : "Only with full help: it needs its memory for this."))),
+          personality(character, level, set),
           online && h("div", { class: "field" }, h("label", { for: "more" }, "How much may it spend from now on?"),
             h("select", { id: "more", "data-key": "more", onchange: e => set("limit", moreOf(e)) }, moreOptions(more, keep && left(g))),
             h("p", { class: "small", style: "margin:6px 0 0" }, more === 0 ? "It goes on until you stop it or your credit is used up." : "Then the game saves and stops by itself."))),
         h("div", { class: "frame" }, errorBox(), !U.error && S.playing.title && !starting && msg("bad", S.playing.title, S.playing.text),
           h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(ai))),
-          button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, character: character && level === "full", ...(online && more !== "keep" ? { more } : {}) }),
+          button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, character: !!character, ...(online && more !== "keep" ? { more } : {}) }),
             "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. Watch it and save and stop it there first."),
           starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];

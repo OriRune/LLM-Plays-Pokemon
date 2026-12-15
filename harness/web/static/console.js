@@ -1,4 +1,4 @@
-/* LLM Plays: the console (WP8.35). It draws the blocks the server's view models give (harness/web/console.py)
+/* LLM Plays Pokemon: the console (WP8.35). It draws the blocks the server's view models give (harness/web/console.py)
    and decides nothing about what a turn means. Text from the run is always set with textContent. */
 (() => {
   "use strict";

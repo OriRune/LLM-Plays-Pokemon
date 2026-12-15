@@ -1,4 +1,4 @@
-/* LLM Plays: the settings page (WP8.40). Builds on display.css and console.css. */
+/* LLM Plays Pokemon: the settings page (WP8.40). Builds on display.css and console.css. */
 .settings .ctop .tabs { margin: 0; }
 .settings .content { display: grid; gap: 10px; }
 .row { display: flex; align-items: end; gap: 8px 12px; }

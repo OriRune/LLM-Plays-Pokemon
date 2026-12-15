@@ -207,7 +207,8 @@ class Practice:
 
     def config(self) -> Config:
         built = gameconfig.build("full", self.player, rom=self.paths["rom"], states=self.paths["states"],
-                                 runs=self.paths["out"], saves=self.paths["out"] / "saves")
+                                 runs=self.paths["out"], saves=self.paths["out"] / "saves", character=False)
+        # no personality: each practice turn is a game of its own, and would pay for a character sheet every time
         # nobody waits ten minutes for a server that went away here, and a turn writes no checkpoints it can go on from
         return replace(built, model=replace(built.model, outage_wait_s=0.0, connection_retries=1),
                        run=replace(built.run, max_idle_frames=0, event_checkpoints=False))

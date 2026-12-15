@@ -44,8 +44,11 @@ class Player:
 
 
 def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, saves: Path, start: str = "bedroom",
-          character: bool = False, limit: float = 0.0) -> Config:
-    """Raises ``ConfigError`` when the pieces do not fit together, ``KeyError`` for an unknown level or start."""
+          character: bool = True, limit: float = 0.0) -> Config:
+    """Raises ``ConfigError`` when the pieces do not fit together, ``KeyError`` for an unknown level or start.
+
+    ``character`` (a personality, on by default since Dec 14, 2026) brings what it needs at every level: the comment
+    field and the memory it writes itself, which takes the place of the notepad where a level has one."""
     table = level_table(level)
     model, helps, run = table["model"], table["help"], table["run"]
     model |= {"base_url": player.base_url, "name": player.model}
@@ -65,7 +68,9 @@ def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, sa
     scenario, _ = STARTS[start]
     if level == "full":
         helps["naming"] = start == "beginning"  # it types its own names; only the opening asks for any so early
-        helps["character"] = bool(character)
+    helps["character"] = bool(character)
+    if character:
+        helps |= {"commentary": True, "knowledge_base": True, "notes": False}  # the memory replaces the notepad
     run |= {"scenario": scenario, "rom_path": str(rom), "states_dir": str(states), "runs_dir": str(runs), "saves_dir": str(saves),
             "stop_on_cut_prompts": True}
     if player.way == "online" and limit > 0:
@@ -83,5 +88,5 @@ def write(config: Config, folder: Path, now: datetime | None = None) -> Path:
     while path.exists():
         n += 1
         path = folder / f"{stem}-{n}.toml"
-    path.write_text("# Written by the start page of LLM Plays.\n\n" + to_toml(config), encoding="utf-8")
+    path.write_text("# Written by the start page of LLM Plays Pokemon.\n\n" + to_toml(config), encoding="utf-8")
     return path

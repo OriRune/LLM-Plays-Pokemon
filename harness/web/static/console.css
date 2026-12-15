@@ -1,4 +1,4 @@
-/* LLM Plays: the console (WP8.35). It builds on display.css (palette, frames, buttons, sheets) and is denser:
+/* LLM Plays Pokemon: the console (WP8.35). It builds on display.css (palette, frames, buttons, sheets) and is denser:
    body text in a plain readable face at 15px, prompts and logs in monospace, pixel type only for labels. */
 :root {
   --read: "DejaVu Sans", "Noto Sans", "Segoe UI", system-ui, sans-serif;

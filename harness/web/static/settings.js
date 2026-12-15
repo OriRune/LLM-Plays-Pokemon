@@ -1,4 +1,4 @@
-/* LLM Plays: the settings page (WP8.40). It draws what the server's checks say (harness/web/settings.py, models.py,
+/* LLM Plays Pokemon: the settings page (WP8.40). It draws what the server's checks say (harness/web/settings.py, models.py,
    launcher.py) and decides nothing itself: every value is checked by the harness's own config loader on the server.
    Text from files and runs is always set with textContent. */
 (() => {

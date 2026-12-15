@@ -1,4 +1,4 @@
-/* LLM Plays: the display (WP8.32). It only draws what the server's view model says (harness/web/view.py);
+/* LLM Plays Pokemon: the display (WP8.32). It only draws what the server's view model says (harness/web/view.py);
    every choice of what to show is made there. Text from the run is always set with textContent.
 
    WP8.44 adds what only the page can decide: how long each comment stays (the viewer's settings, kept in this
@@ -90,7 +90,7 @@
       const said = W(data.said, PLAIN_SAID[body && body.mode ? `${action} ${body.mode}` : action]);
       if (said) notice(said);
       return data;
-    } catch (e) { notice(W(`could not reach the viewer: ${e}`, "LLM Plays does not answer. Is it still open on your computer?"), true); return null; }
+    } catch (e) { notice(W(`could not reach the viewer: ${e}`, "LLM Plays Pokemon does not answer. Is it still open on your computer?"), true); return null; }
   }
 
   function connect() {

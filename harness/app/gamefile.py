@@ -113,24 +113,24 @@ def check_bytes(data: bytes, path: Path | str) -> GameFile:
     family, language = GAMES.get(code[:3]), LANGUAGES.get(code[3:4], "another language’s")
     if code == LEAFGREEN_US_V10.game_code:
         return _no("other_game", "This is Pokémon LeafGreen",
-                   f"LLM Plays only works with {GAME_NAME} for now. LeafGreen is its sister game, but its insides are "
+                   f"LLM Plays Pokemon only works with {GAME_NAME} for now. LeafGreen is its sister game, but its insides are "
                    "different.", path, sha1)
     if family is None or code[:3] != "BPR":
         title = data[0xA0:0xAC].split(b"\x00")[0].decode("ascii", "replace").strip()
         shown = family or (f"“{title}”" if title.isprintable() and title else "another game")
         return _no("other_game", "This is a different game",
-                   f"You picked {shown}. LLM Plays only works with {GAME_NAME} for now.", path, sha1)
+                   f"You picked {shown}. LLM Plays Pokemon only works with {GAME_NAME} for now.", path, sha1)
     if code != profile.game_code:
         return _no("other_version", "This is a different version of the game",
-                   f"You picked the {language} version of FireRed. LLM Plays reads the game’s memory, so it only works "
+                   f"You picked the {language} version of FireRed. LLM Plays Pokemon reads the game’s memory, so it only works "
                    "with the US version 1.0 for now.", path, sha1)
     if revision != profile.revision:
         return _no("other_version", "This is a different version of the game",
-                   f"You picked FireRed version 1.{revision}. LLM Plays reads the game’s memory, so it only works with "
+                   f"You picked FireRed version 1.{revision}. LLM Plays Pokemon reads the game’s memory, so it only works with "
                    "the US version 1.0 for now.", path, sha1)
     return _no("changed", "This copy was changed",
                "It says it is FireRed US 1.0, but something in it differs: a translation, a fan-made change, a cheat or "
-               "a damaged copy. LLM Plays needs an unchanged copy.", path, sha1)
+               "a damaged copy. LLM Plays Pokemon needs an unchanged copy.", path, sha1)
 
 
 # ---------------------------------------------------------------------------------------------- choosing a file

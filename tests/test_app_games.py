@@ -40,7 +40,7 @@ def made(tmp_path):
             kind="latest", record=True, badges=0, config=None, **game):
         if config is None:
             built = gameconfig.build(level, player, rom=Path("/somewhere/game.gba"), states=site.states, runs=site.runs,
-                                     saves=site.data / "saves", limit=limit)
+                                     saves=site.data / "saves", character=False, limit=limit)
             config = gameconfig.write(built, site.configs)
             if record:
                 write_record(config, player, level=level, start="bedroom", character=False, cost_a_turn=0.001)

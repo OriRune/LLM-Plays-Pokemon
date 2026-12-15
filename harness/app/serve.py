@@ -27,10 +27,10 @@ def serve(data: Path | str | None = None, *, port: int = 0, browser: bool = True
     try:
         ui = make_server(data or DEFAULT_DATA, port=port, say=say)
     except OSError as exc:
-        say(f"LLM Plays could not start: {exc}")
+        say(f"LLM Plays Pokemon could not start: {exc}")
         return 2
     ui.start()
-    out(f"LLM Plays is ready: {ui.start_url}")
+    out(f"LLM Plays Pokemon is ready: {ui.start_url}")
     if browser:
         try:
             opened = opener(ui.start_url)

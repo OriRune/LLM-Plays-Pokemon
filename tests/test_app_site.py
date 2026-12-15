@@ -181,7 +181,7 @@ def test_nothing_is_open_before_the_game_file(tmp_path):
     s = site(tmp_path)
     state = s.state()
     assert state["game"] is None and state["points"] == {"state": "none"} and state["ai"] is None
-    assert state["chosen"] == {"level": "full", "start": "beginning", "character": False, "limit": 1.0}
+    assert state["chosen"] == {"level": "full", "start": "beginning", "character": True, "limit": 1.0}
     assert [lv["key"] for lv in state["levels"]] == ["own", "some", "full"]
     for what, body in (("points/make", {}), ("ai/try", {"way": "here", "id": "x"}), ("play", {}), ("ai/more-room", {})):
         with pytest.raises(AppError) as err:
@@ -332,7 +332,7 @@ def test_from_the_game_file_to_a_game_that_is_going_on(tmp_path, rom_path):
             _wait(lambda: state()["practice"] is None, 90)
             assert state()["ai"]["result"]["ok"], state()["ai"]
             assert http.post("app/play", {"level": "nonsense"})[0] == 400
-            assert http.post("app/play", {"level": "full", "start": "bedroom", "character": False, "limit": 1.0})[0] == 200
+            assert http.post("app/play", {"level": "full", "start": "bedroom", "limit": 1.0})[0] == 200  # a personality by default
             _wait(lambda: state()["playing"].get("state") == "running", 60)
             assert http.post("app/play", {})[1]["title"] == "A game is going on already"
             run = next(p for p in (tmp_path / "data" / "runs").iterdir() if p.is_dir() and not p.name.startswith("."))
@@ -342,6 +342,7 @@ def test_from_the_game_file_to_a_game_that_is_going_on(tmp_path, rom_path):
             assert json.loads((run / "trial_1" / "trial.json").read_text())["end_reason"] == "stopped"
             written = list((tmp_path / "data" / "configs").glob("*.toml"))
             assert len(written) == 1 and "thinking_on_demand = true" in written[0].read_text()
+            assert "character = true" in written[0].read_text() and (run / "trial_1" / "character.jsonl").is_file()
             # My games: the same game goes on, from its newest save and with its config
             games = http.json("/api/app/games")["games"]
             assert [(g["ai"]["name"], g["level"], g["why"]) for g in games] == [("gemma4-12b-for-games", "full", "You stopped it.")]

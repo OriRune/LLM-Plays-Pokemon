@@ -120,9 +120,16 @@ def test_a_game_config_is_written_and_loads(tmp_path):
             config = gameconfig.build(level, who, start=start, character=True, limit=1.0, **paths)
             path = gameconfig.write(config, tmp_path / "configs")
             assert load_config(path) == config and config.run.spend_limit_usd == 1.0 and config.run.spend_limit_includes_earlier
-            assert config.help.character is (level == "full") and config.help.naming is (level == "full" and start == "beginning")
+            assert config.help.character and config.help.commentary and config.help.knowledge_base and not config.help.notes
+            assert config.help.naming is (level == "full" and start == "beginning")
             assert config.run.scenario == {"beginning": "new_game_run", "bedroom": "open_run"}[start]
     assert len(list((tmp_path / "configs").glob("*.toml"))) == 6
+    # a personality is on by default; off, every level is its own config again (the notepad back where it was)
+    assert gameconfig.build("own", who, **paths).help.character
+    for level, notes in (("full", False), ("some", True), ("own", False)):
+        plain = gameconfig.build(level, who, character=False, **paths)
+        assert not plain.help.character and plain.help.notes is notes
+        assert plain.help.knowledge_base is (level == "full") and plain.help.commentary is (level == "full")
     blind = replace(who, pictures=False)
     assert gameconfig.build("some", blind, **paths).help.screenshot is False
     with pytest.raises(ConfigError):  # nothing would be left to play from

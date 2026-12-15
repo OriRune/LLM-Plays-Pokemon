@@ -1142,7 +1142,7 @@ def serve(path: Path | str, *, port: int = 0, say: Callable[[str], None] | None 
         say(f"error: could not listen on 127.0.0.1:{port} ({exc})")
         return 2
     ui.start()
-    out(f"LLM Plays viewer: {ui.url}")
+    out(f"LLM Plays Pokemon viewer: {ui.url}")
     out(f"Stream layout (no controls): {ui.url}&layout=stream")
     out(f"OBS at 1920x1080: {ui.url}&layout=obs (also layout=obs-game, layout=obs-chat; &bg=transparent)")
     out(f"Console: {ui.console_url}")

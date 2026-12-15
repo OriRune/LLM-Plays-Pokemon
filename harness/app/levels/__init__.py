@@ -45,6 +45,8 @@ GETS: tuple[tuple[str, int], ...] = (
     ("Walking to a place by name", 2),
 )
 RANK = {"own": 0, "some": 1, "full": 2}
+MEMORY_GETS = GETS[6][0]
+"""The line a personality brings at every level: it needs a memory of its own."""
 
 
 def level(key: str) -> Level:

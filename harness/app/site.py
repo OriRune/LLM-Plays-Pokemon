@@ -25,7 +25,7 @@ from harness.app import finder, gamefile, gameconfig, starting_points
 from harness.app.gameconfig import STARTS, Player
 from harness.app.games import Game, Games, write_record
 from harness.app.keys import KeyStore
-from harness.app.levels import DEFAULT, GETS, LEVELS, RANK, STEPS as ROAD_STEPS
+from harness.app.levels import DEFAULT, GETS, LEVELS, MEMORY_GETS, RANK, STEPS as ROAD_STEPS
 from harness.core.config import ConfigError
 from harness.web.launcher import LaunchError, Launcher
 from harness.web.models import KEY_ENV, OPENROUTER, Fetch, http_json
@@ -434,7 +434,7 @@ class AppSite:
         limit = body.get("limit", DEFAULT_LIMIT)
         if start not in STARTS or not _money(limit):
             raise AppError("Something on the page was not filled in", "Load the page again.", 400)
-        character = body.get("character") is True
+        character = body.get("character", True) is True  # a personality is on unless turned off
         path = self._config(player, level, start, character, float(limit), result.get("cost_a_turn"))
         self._keep(level=level, start=start, character=character, limit=float(limit))
         self._launch(path, lambda: self.launcher.start({"config": path.name, "budget": BUDGET}), player)
@@ -458,7 +458,7 @@ class AppSite:
             self.say(f"app: the game's config does not load: {exc}")
             raise AppError("These choices do not go together", "Try another help level.") from None
         path = gameconfig.write(config, self.configs)
-        write_record(path, player, level=level, start=start, character=character and level == "full",
+        write_record(path, player, level=level, start=start, character=character,
                      cost_a_turn=cost_a_turn if _money(cost_a_turn) else None)
         return path
 
@@ -582,10 +582,10 @@ class AppSite:
             "credit": self.kept.get("credit"),
             "levels": [{**asdict(lv), "share": max(1, round(100 * lv.reached / ROAD_STEPS))}
                        for lv in sorted(LEVELS, key=lambda lv: RANK[lv.key])],  # least help first: each card adds to the one above
-            "gets": [{"text": text, "from": rank} for text, rank in GETS],
+            "gets": [{"text": text, "from": rank, "memory": text == MEMORY_GETS} for text, rank in GETS],
             "rank": RANK,
             "chosen": {"level": self.kept.get("level", DEFAULT), "start": self.kept.get("start", "beginning"),
-                       "character": bool(self.kept.get("character", False)), "limit": self.kept.get("limit", DEFAULT_LIMIT)},
+                       "character": bool(self.kept.get("character", True)), "limit": self.kept.get("limit", DEFAULT_LIMIT)},
             "limits": list(LIMITS),
             "playing": self.playing(),
         }
