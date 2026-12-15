@@ -71,7 +71,7 @@ def test_elsewhere_names_places_up_to_near_exits_away():
 def test_the_nothing_target_is_no_walk():
     from harness.gen3.explore import NOTHING_HERE, _Pick
     t = _Pick(7, None, (4, 5), 0, f"{NOTHING_HERE}.").target("1.2")
-    assert t.kind == "nothing" and t.text == "Nothing left to explore here." and t.tile == (4, 5) and t.steps == 0
+    assert t.kind == "nothing" and t.text == "Nothing left to explore here that a walk reaches." and t.tile == (4, 5) and t.steps == 0
 
 
 # ---- 125: a chase is not a stall ---------------------------------------------------------------------------------------
@@ -198,7 +198,7 @@ def test_rom_victory_road_names_no_place_seven_exits_away(play):
         E.NEAR_EXITS = 3
     a, o = play("vroad_53904")
     assert o.location == "Victory Road - 1F"
-    assert a.target_text == "Nothing left to explore here."
+    assert a.target_text == "Nothing left to explore here that a walk reaches."
     assert a.last_reach_texts[1] == "1 thing not checked yet cannot be reached from where you are."
     from harness.gen3.goal_menu import goal_candidates
     assert goal_candidates(target=a.target_text, asked=None, untried=a.last_reach_texts[1], location=o.location,

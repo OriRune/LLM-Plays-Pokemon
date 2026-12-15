@@ -763,7 +763,7 @@ whose stairs to 2F were reachable (T53904 to 53912; leaving the cave resets its 
 "Elsewhere" listed Cinnabar Island's Pokémon Center 2F at 18 exits. Another place with no known way from here is not
 near either and is left out of "Elsewhere" too (its WP7.78 form stays for the parts of the place the player is in);
 ``where_else`` and ``elsewhere_list`` answer a walk_to as before."""
-NOTHING_HERE = "Nothing left to explore here"
+NOTHING_HERE = "Nothing left to explore here that a walk reaches"   # item 160: beside "Not seen yet: ... (no way found)"
 """The target line, with a full stop, when this place has nothing left and every other place that has is more than
 ``NEAR_EXITS`` exits away (WP7.89). It speaks of this place only: never that nothing is left anywhere."""
 VISITS_SHOWN_FROM = 3
@@ -4869,7 +4869,7 @@ class _Finder:
         """``NOTHING_HERE`` as the target (kind ``nothing``: no walk; an explore finds no target), when only places
         more than ``NEAR_EXITS`` exits away have something left (WP7.89). With what was left alone here (class 6
         set aside), and in the dark, in the words of ``_elsewhere_pick``."""
-        lead = f"{NOTHING_HERE} that the light shows" if self.m.dark else NOTHING_HERE
+        lead = f"Nothing left to explore here that the light shows" if self.m.dark else NOTHING_HERE
         here = self.ex.left_here(self.m.key, *self.at)
         if here is not None:
             lead = f"Left here: {here.words(self.ex.acts)}. Apart from that, n{lead[1:]}"
