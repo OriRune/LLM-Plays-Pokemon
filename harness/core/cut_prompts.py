@@ -8,7 +8,9 @@ while the text grows.
 ``PromptWatch`` compares the characters sent in a play call with the tokens the server counted for it. Measured on our
 own logs (Dec 13, 2026: 186,845 turns with one call and a count, 1,273 trials, 27 models, with and without a picture),
 a prompt had at most 3.75 characters for each token counted, and never more than 3.6 with most models; a picture only
-adds tokens. ``MOST_CHARS`` is 4.5, a fifth above the largest of them. ``TURNS`` calls in a row above it, with none
+adds tokens. Measured again on Dec 14, 2026 (907 trials, 205,434 turns; runs/*/trial_* and runs/bench): the rule
+fires on none, the largest is 3.74 on a played turn and 4.51 on one turn whose reply was a runaway the turn skipped
+(one turn, so the rule's three in a row is not met). ``MOST_CHARS`` is 4.5, a fifth above the largest played turn. ``TURNS`` calls in a row above it, with none
 between them that was not, and the loop saves and stops at the next turn boundary as the operator's ``quit`` does, with
 ``stopped_because``. A model counts about 3.1 to 3.5 characters a token, so a cut is seen once a quarter to a third of
 the prompt is missing. A rule against the run's own earlier turns would see smaller cuts and was measured too: it would

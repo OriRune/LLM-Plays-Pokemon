@@ -208,3 +208,21 @@ def test_reading_the_list_changes_nothing_and_asks_nobody(made):
     Games(made.runs, made.configs).all()
     made.get("games")
     assert {p: p.stat().st_mtime_ns for p in made.data.rglob("*")} == files
+
+
+def test_money_without_a_limit_is_read_on_from_where_it_stopped(tmp_path):
+    run = tmp_path / "runs" / "r"
+    (run / "trial_1").mkdir(parents=True)
+    log = run / "trial_1" / "turns.jsonl"
+    line = lambda c: json.dumps({"extra": {"model_calls": [{"cost_usd": c}]}}) + "\n"
+    log.write_text(line(0.25) + line(0.5))
+    games = Games(tmp_path / "runs", tmp_path / "configs")
+    assert games._money(run) == pytest.approx(0.75)
+    with open(log, "a") as fh:
+        fh.write(line(1.0) + '{"extra": {"model_calls": [{"cost_usd": 2')  # the last one is being written
+    assert games._money(run) == pytest.approx(1.75) and games._read_to[log][1] < log.stat().st_size
+    with open(log, "a") as fh:
+        fh.write('}]}}\n')
+    assert games._money(run) == pytest.approx(3.75)
+    log.write_text(line(0.1))  # a new file in its place
+    assert games._money(run) == pytest.approx(0.1)

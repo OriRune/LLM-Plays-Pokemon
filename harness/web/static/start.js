@@ -90,7 +90,7 @@ async function act(busy, run) {                    // one button's work: no seco
   if (U.error) { tell(`${U.error.title}. ${U.error.text}`); main.querySelector('[role="alert"]')?.scrollIntoView({ block: "nearest" }); }
 }
 const tell = text => { told.textContent = text; };
-const errorBox = () => U.error && msg("bad", U.error.title, U.error.text);
+const errorBox = (at = null) => U.error && (U.error.at ?? null) === at && msg("bad", U.error.title, U.error.text);  // `at`: shown beside its field
 
 // ------------------------------------------------------------------------------------------------ the steps
 
@@ -185,17 +185,18 @@ const look = () => { U.looking = true; return act("look", async () => {
 }); };
 const addAddress = address => act("address", async () => {
   const before = new Set((U.found || []).map(f => f.id));
-  U.found = (await ask("ai/address", { address })).found;
+  try { U.found = (await ask("ai/address", { address })).found; } catch (e) { throw { ...e, at: "address" }; }
   U.pick = U.found.find(f => !before.has(f.id))?.id ?? U.pick;
 });
 const loadModels = () => act("models", async () => { U.models = (await ask("online/models", {})).models; U.model = U.model || U.models[0]?.id || null; });
 const tryOut = body => act("try", async () => { S = await ask("ai/try", body); U.again = false; poll(); });
 
 function later() {
-  const typed = h("input", { type: "text", id: "address", "data-key": "address", autocomplete: "off", spellcheck: "false", placeholder: "127.0.0.1:5000" });
+  const typed = h("input", { type: "text", id: "address", "data-key": "address", autocomplete: "off", spellcheck: "false", placeholder: "127.0.0.1:5000",
+    value: U.address || "", oninput: e => { U.address = e.target.value; } });
   return [h("details", {}, h("summary", {}, "My program is not listed"), h("form", { onsubmit: e => { e.preventDefault(); addAddress(typed.value); } },
       h("label", { for: "address", class: "small" }, "Its address on this computer. The program shows it where you switch its server on."),
-      h("div", { class: "row" }, typed, h("button", { type: "submit", disabled: !!U.busy }, U.busy === "address" ? "Looking…" : "Look there")))),
+      h("div", { class: "row" }, typed, h("button", { type: "submit", disabled: !!U.busy }, U.busy === "address" ? "Looking…" : "Look there")), U.error?.at === "address" && h("div", { style: "margin-top:10px" }, errorBox("address")))),
     h("div", { class: "later" }, ["Get a model for me", "Use a model file I have"].map(t => h("div", {}, h("span", {}, t), tag("Coming later", "quiet"))))];
 }
 function localBox() {
@@ -313,7 +314,8 @@ function stepPlay() {
           h("p", { class: "small", style: "margin:0" }, "Bars: steps reached of the 8 up to the first badge. Claude Haiku 5.5, one game each, 500 turns with full help and 200 for the other two. Your game will differ."))),
       h("section", { class: "stack" },
         h("div", { class: "frame" }, h("h2", {}, "What the AI gets"), h("ul", { class: "sees" }, S.gets.map(g => {
-          const on = (g.from <= rank || (g.memory && character)) && !(g.from === 0 && !S.ai.pictures);
+          const on = (g.from <= rank || (g.memory && character)) && !(g.from === 0 && !S.ai.pictures)
+            && !(g.notepad && character && rank < S.rank.full);  // below full help the personality's memory takes the notepad's place
           const li = check(g.text, on); if (!on) li.className = "off"; return li; }))),
         h("div", { class: "frame" },
           personality(character, level, set),
@@ -370,7 +372,9 @@ function stepGoOn() {
             h("select", { id: "more", "data-key": "more", onchange: e => set("limit", moreOf(e)) }, moreOptions(more, keep && left(g))),
             h("p", { class: "small", style: "margin:6px 0 0" }, more === 0 ? "It goes on until you stop it or your credit is used up." : "Then the game saves and stops by itself."))),
         h("div", { class: "frame" }, errorBox(), !U.error && S.playing.title && !starting && msg("bad", S.playing.title, S.playing.text),
-          h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(ai))),
+          h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(ai)),
+            h("dt", {}, "Cost"), h("dd", {}, !online ? (ai.cloud ? `Counts toward your ${ai.program} account` : "Free")
+              : (goOn.same ? g.ai.cost_a_turn : S.ai.result?.cost_a_turn) > 0 ? `About ${money((goOn.same ? g.ai.cost_a_turn : S.ai.result.cost_a_turn) * 100)} for 100 turns` : "Not known yet")),
           button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, character: !!character, ...(online && more !== "keep" ? { more } : {}) }),
             "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. Watch it and save and stop it there first."),

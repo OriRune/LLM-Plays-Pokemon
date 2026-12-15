@@ -245,7 +245,9 @@
     $("#nowTurn").textContent = n.turn ? `turn ${fmt(n.turn)}` : "";
     $("#thinks").textContent = n.reasoning || (n.invalid ? W(`(the reply could not be used: ${n.invalid})`, "(it gave an answer we could not use)") : "");
     $("#does").textContent = n.actions || "";
-    $("#result").textContent = n.result || "";
+    // the words the model is told when its reply could not be read are about its reply format: not for this page
+    $("#result").textContent = APP && n.result && (n.invalid || /\bJSON\b/.test(n.result))
+      ? "Nothing was pressed: its answer could not be used. It tries again." : n.result || "";
     if (!n.thinking) $("#ticker").textContent = n.status_kind === "pressing" ? "pressing buttons…" : "";
     else tickClock();
     if (!state.comments && n.bubble) showBubble(n.bubble);   // a server without the comments section

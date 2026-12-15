@@ -19,7 +19,7 @@ from harness.app.gameconfig import Player
 from harness.app.levels import RANK, STEPS, level
 from harness.core.config import Config, ConfigError, load_config
 from harness.core.saves import Checkpoint, SaveError, newest_checkpoint
-from harness.core.spending import run_spent
+from harness.core.spending import SPENDING_FILE, _costs, run_spent
 from harness.core.story import _resumed_from
 
 #: A level is known by its preset: each of the three has its own.
@@ -126,6 +126,7 @@ class Games:
         self.runs, self.configs = Path(runs), Path(configs)
         self._saves: dict[Path, tuple[Any, Checkpoint | None]] = {}
         self._spent: dict[Path, tuple[Any, float]] = {}
+        self._read_to: dict[Path, tuple[int, int, float]] = {}
         self._pictures: dict[Path, tuple[Any, str | None]] = {}
         self.lock = threading.Lock()
 
@@ -150,11 +151,41 @@ class Games:
         return kept[1]
 
     def _money(self, run: Path) -> float:
-        stamp = (self._stamp(run / "spending.json"), self._stamp(run / "trial_1" / "turns.jsonl"))
-        kept = self._spent.get(run)
-        if kept is None or kept[0] != stamp:
-            kept = self._spent[run] = (stamp, run_spent(run))
-        return kept[1]
+        if (run / SPENDING_FILE).is_file():
+            stamp = self._stamp(run / SPENDING_FILE)
+            kept = self._spent.get(run)
+            if kept is None or kept[0] != stamp:
+                kept = self._spent[run] = (stamp, run_spent(run))
+            return kept[1]
+        # no limit, so no meter: the costs in its logs, read on from where the last look stopped (a game that goes on
+        # for days must not be read whole again every few seconds while My games is open)
+        return sum(self._logged(log) for name in ("turns.jsonl", "story.jsonl") for log in sorted(run.glob(f"trial_*/{name}")))
+
+    def _logged(self, log: Path) -> float:
+        try:
+            stat = log.stat()
+        except OSError:
+            return 0.0
+        ino, done, total = self._read_to.get(log, (stat.st_ino, 0, 0.0))
+        if ino != stat.st_ino or stat.st_size < done:  # another file now: from the start
+            done, total = 0, 0.0
+        if stat.st_size > done:
+            try:
+                with open(log, "rb") as fh:
+                    fh.seek(done)
+                    for line in fh:
+                        if not line.endswith(b"\n"):
+                            break  # being written: the next look reads it whole
+                        done += len(line)
+                        if b"cost_usd" in line:
+                            try:
+                                total += _costs(json.loads(line))
+                            except ValueError:
+                                continue
+            except OSError:
+                pass
+        self._read_to[log] = (stat.st_ino, done, total)
+        return total
 
     def picture(self, game: Game) -> str | None:
         state = game.save.state

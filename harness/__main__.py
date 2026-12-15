@@ -241,7 +241,7 @@ def _parser() -> argparse.ArgumentParser:
                     help="a folder of story books (tools/story_book.py chapters --out) for the story sheet; "
                          "<runs>/.books is always looked in (may be given more than once)")
 
-    app = sub.add_parser("app", help="the start page for everyone: your game file, your AI, how much help, Play (opens "
+    app = sub.add_parser("app", help="LLM Plays Pokemon, the start page for everyone: your game file, your AI, how much help, Play (opens "
                                      "the browser; 127.0.0.1 only)")
     app.add_argument("--data", type=Path, default=None,
                      help="folder for everything the app keeps (default: ~/.local/share/llm-plays)")
