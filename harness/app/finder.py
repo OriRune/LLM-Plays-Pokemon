@@ -121,16 +121,21 @@ def _plain(root: str, get: Get, program: str) -> list[Found] | None:
     data = _try(get, f"{root}/v1/models")
     if not isinstance(data, dict) or not isinstance(data.get("data"), list):
         return None
+    # llama.cpp also lists its model the Ollama way, with "multimodal" among the capabilities when its picture
+    # reader is loaded
+    sees = {str(m.get("model") or m.get("name") or ""): m.get("capabilities") for m in _rows(data, "models")}
     out = []
     for m in _rows(data, "data"):
         name = str(m.get("id") or "")
         if not name or _NO_CHAT.search(name):
             continue
+        caps = sees.get(name)
+        pictures = True if isinstance(caps, list) and "multimodal" in caps else None
         owner = str(m.get("owned_by") or "").lower()
         who = "llama.cpp" if owner == "llamacpp" else "Strata" if "strata" in owner else program
         meta = m.get("meta") if isinstance(m.get("meta"), dict) else {}
         shown = re.split(r"[\\/]", name)[-1].removesuffix(".gguf")
-        out.append(Found(f"{root}|{name}", who, f"{root}/v1", name, shown, None, False, _int(meta.get("n_ctx"))))
+        out.append(Found(f"{root}|{name}", who, f"{root}/v1", name, shown, pictures, False, _int(meta.get("n_ctx"))))
     return out
 
 

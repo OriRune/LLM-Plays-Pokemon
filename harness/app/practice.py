@@ -157,6 +157,11 @@ def explain(exc: ModelError, player: Player) -> Problem:
                    "Try again, or choose another model.")
 
 
+def _log(text: str) -> None:
+    """A line for the practice log (standard error), for when a result needs explaining."""
+    print(f"practice: {text}", file=sys.stderr, flush=True)
+
+
 # ---------------------------------------------------------------------------------------------- the questions
 
 
@@ -194,8 +199,11 @@ class Practice:
     """``client`` makes a model for a config; tests give a scripted one."""
 
     def __init__(self, player: Player, paths: Mapping[str, Path], tell: Callable[[dict[str, Any]], None],
-                 client: Callable[[Config], Any] | None = None, rng: random.Random | None = None):
+                 client: Callable[[Config], Any] | None = None, rng: random.Random | None = None,
+                 says_pictures: bool | None = None):
         self.player = player
+        self.says_pictures = says_pictures
+        """What the model's program said about pictures (None: it did not say). A yes earns more tries."""
         self.paths = dict(paths)
         self.tell = tell
         self.client = client or (lambda config: ModelClient(config.model))
@@ -271,7 +279,8 @@ class Practice:
                 self.player = replace(self.player, thinks="never", thinking_style="none")
 
     def picture(self) -> bool:
-        for _ in range(2):
+        tries = 3 if self.says_pictures else 2
+        for n in range(1, tries + 1):
             number = self.rng.randint(100, 999)
             url = "data:image/png;base64," + base64.b64encode(number_picture(number)).decode("ascii")
             try:
@@ -282,7 +291,11 @@ class Practice:
             except ModelError as exc:
                 if exc.kind in ("timeout", "connection") or exc.status in (401, 402, 403, 429):
                     raise
+                _log(f"picture test {n} of {tries}: the server refused it ({exc.kind} {exc.status}): {str(exc)[:200]}")
+                if self.says_pictures and n < tries:
+                    continue  # its program says it can see: one refusal may be passing
                 return False  # a model without eyes is refused by its server
+            _log(f"picture test {n} of {tries}: showed {number}, it answered {answer.text.strip()[:80]!r}")
             if str(number) in "".join(c for c in answer.text if c.isdigit()):
                 return True
         return False
@@ -452,6 +465,12 @@ class Practice:
             self.thinking()
             self.tell({"step": 1, "steps": STEPS, "text": "Showing it a picture"})
             result.pictures = self.picture()
+            if not result.pictures and self.says_pictures:
+                result.problems.append(Problem(
+                    "pictures", "It did not read our test picture",
+                    "Its program says it can see pictures, but it did not read the number we showed it, so it will "
+                    "play from text alone. That works, with a little less to go on.",
+                    "Press “Try again” to test it once more."))
             self.player = replace(self.player, pictures=result.pictures)
             self.tell({"step": 2, "steps": STEPS, "text": "Giving it a very long text to read"})
             self.room()
@@ -514,7 +533,8 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         with contextlib.redirect_stdout(sys.stderr):
-            practice = Practice(Player.of(job["player"]), {k: Path(job[k]) for k in ("rom", "states", "out")}, say)
+            practice = Practice(Player.of(job["player"]), {k: Path(job[k]) for k in ("rom", "states", "out")}, say,
+                                says_pictures=job.get("says_pictures"))
             result = practice.run()
     except Exception as exc:  # noqa: BLE001 - the page shows it, whatever it is
         say({"error": f"{type(exc).__name__}: {exc}"})

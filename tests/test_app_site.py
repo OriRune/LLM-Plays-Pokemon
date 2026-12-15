@@ -50,11 +50,13 @@ def test_the_lists_are_only_read_and_sorted_out():
     with FakeModels("ollama", [{"name": "gemma4:latest"}, {"name": "big:cloud", "cloud": True, "vision": False},
                                {"name": "nomic-embed-text", "chat": False}]) as ol, \
             FakeModels("lmstudio", [{"name": "qwen"}, {"name": "bge", "chat": False}]) as lm, \
-            FakeModels("llamacpp", [{"name": "strange"}]) as lc:
+            FakeModels("llamacpp", [{"name": "strange"}, {"name": "older", "caps": False},
+                                    {"name": "words", "vision": False}]) as lc:
         found = finder.look(((lm.port, "LM Studio"), (1, "llama.cpp"), (lc.port, "llama.cpp"), (ol.port, "Ollama")))
+        # llama.cpp: "multimodal" among its capabilities says yes; an older list, or none, says nothing
         assert [(f.name, f.program, f.pictures, f.cloud) for f in found] == [
-            ("qwen", "LM Studio", True, False), ("strange", "llama.cpp", None, False), ("gemma4", "Ollama", True, False),
-            ("big:cloud", "Ollama", False, True)]
+            ("qwen", "LM Studio", True, False), ("strange", "llama.cpp", True, False), ("older", "llama.cpp", None, False),
+            ("words", "llama.cpp", None, False), ("gemma4", "Ollama", True, False), ("big:cloud", "Ollama", False, True)]
         assert {m for fake in (ol, lm, lc) for m, _, _ in fake.requests} == {"GET"}
 
 

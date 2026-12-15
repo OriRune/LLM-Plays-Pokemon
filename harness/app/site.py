@@ -386,6 +386,7 @@ class AppSite:
                 raise AppError("Choose a model from the list")
             player = Player("online", self.openrouter, row["id"], row["name"], "OpenRouter", api_key_env=KEY_ENV,
                             pictures=row["pictures"], price_in=row["price_in"], price_out=row["price_out"])
+            says = row["pictures"]
         else:
             found = self.found.get(str(body.get("id")))
             if found is None:
@@ -395,6 +396,7 @@ class AppSite:
                 raise AppError("This program is busy with your game", "Stop that game first: one program can play one game.")
             player = Player("here", found.base_url, found.model, found.name, found.program, found.cloud,
                             pictures=found.pictures is not False)
+            says = found.pictures
         with self.lock:
             if self.practice is not None and self.practice.state == "going":
                 raise AppError("The practice turns are still going")
@@ -402,7 +404,8 @@ class AppSite:
             out.mkdir(exist_ok=True)
             (out / practice_module.PREVIEW).unlink(missing_ok=True)  # never the last model's picture
             job = out / "job.json"
-            job.write_text(json.dumps({"player": asdict(player), "rom": game.path, "states": str(self.states), "out": str(out)},
+            job.write_text(json.dumps({"player": asdict(player), "rom": game.path, "states": str(self.states), "out": str(out),
+                                       "says_pictures": says},
                                       ensure_ascii=False), encoding="utf-8")
             self._keep(ai={"player": asdict(player), "id": str(body.get("id")), "result": None})
             self.practice = Job([self.python, "-m", "harness.app.practice", str(job)], self.keys.environ(self.base_environ),

@@ -129,7 +129,12 @@ class FakeModels:
                 return 200, {"data": [{"id": m["name"], "type": "embeddings" if not m["chat"] else "vlm" if m["vision"] else "llm",
                                        "loaded_context_length": m["room"]} for m in rows]}
             if path == ("/api/v1/models" if self.kind == "openrouter" else "/v1/models"):
-                return 200, {"data": [self._row(m) for m in rows]}
+                listed: dict[str, Any] = {"data": [self._row(m) for m in rows]}
+                if self.kind == "llamacpp":  # recent builds list it the Ollama way too, with capabilities
+                    listed["models"] = [{"name": m["name"], "model": m["name"],
+                                         "capabilities": ["completion"] + (["multimodal"] if m["vision"] else [])}
+                                        for m in rows if m.get("caps", True)]
+                return 200, listed
             if self.kind == "openrouter" and path == "/api/v1/credits":
                 if key != self.key:
                     return 401, {"error": {"message": "No auth credentials found", "code": 401}}

@@ -44,6 +44,21 @@ def test_it_finds_how_thinking_is_switched(tmp_path, way, thinks, style):
     assert config.model.max_tokens == (gameconfig.ALWAYS_THINKS_TOKENS if thinks == "always" else 500)
 
 
+def test_a_program_that_says_it_sees_gets_three_tries_and_each_answer_is_logged(tmp_path, capfd):
+    """Dec 15, 2026: Qwen3.6 on llama.cpp with its picture reader failed the test once and played a whole game from
+    text, with nothing in the log to say why; asked again later it read the number at once."""
+    with FakeModels("llamacpp", [{"name": "blind", "vision": False}]) as fake:
+        told, _ = practice(tmp_path, player(fake, "blind"))
+        told.says_pictures = True
+        assert told.picture() is False
+        assert sum(1 for _, path, body in fake.requests if path.endswith("/chat/completions")
+                   and isinstance(body["messages"][0]["content"], list)) == 3
+        plain, _ = practice(tmp_path, player(fake, "blind"))
+        assert plain.picture() is False  # a program that said nothing: no second try after a refusal
+    err = capfd.readouterr().err
+    assert err.count("picture test") == 4 and "the server refused it" in err
+
+
 def test_pictures_seen_or_not(tmp_path):
     with FakeModels("llamacpp", [{"name": "eyes"}, {"name": "blind", "vision": False}]) as fake:
         seen, _ = practice(tmp_path, player(fake, "eyes"))
