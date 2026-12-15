@@ -213,7 +213,8 @@ Character (``parse_reply(..., character=True)`` and ``parse_reflection(..., char
 is dropped, never an invalid reply, and ``character_problem`` says so. A reflection may carry ``character``:
 the whole new sheet as text (an object of parts or a list of lines is read too, ``memory.sheet_from_value``);
 one that cannot be used is dropped (``character_problem``). With the switch the reply schema makes
-``comment`` required, since the comment is asked for every turn; a reply without one is still valid.
+``comment`` required (from WP8.21, when the comment was asked for every turn); a reply without one is still
+valid. Since WP8.66 the schema lists it right after ``actions``, as the rules do; the parser takes any order.
 
 Standard library only, apart from ``harness.core.interfaces`` and
 ``harness.core.memory``.
@@ -392,7 +393,7 @@ def reply_schema(
 ) -> dict[str, Any]:
     """The reply schema for the ``knowledge_base``, ``commentary``, ``side_goals``, ``pathfinder``,
     ``place_notes`` and ``menu_choice`` switches. All off, it is ``REPLY_SCHEMA`` itself. ``comment``
-    comes first, as it is written first. ``explore`` adds the explore item: the loop passes it only on a
+    comes first, as it is written first; under ``character`` it comes right after ``actions`` (WP8.66). ``explore`` adds the explore item: the loop passes it only on a
     turn the explore action is offered (WP7.33), so the schema never names it otherwise. ``naming`` adds the
     type item (WP7.40). ``intent`` (with ``knowledge``) adds ``step`` after ``next`` (WP8.37). ``claim_test``
     adds the test item: the loop passes it only while a claim's test is offered (WP8.43). ``turn_action``
@@ -420,11 +421,17 @@ def reply_schema(
         properties.update(remember=_REMEMBER_SCHEMA, recall=_RECALL_SCHEMA)
         if place_notes:
             properties.update(place_note=_PLACE_NOTE_SCHEMA)
+    if commentary and character:
+        # written after the actions are chosen (WP8.66); not required: since WP8.23 a comment is sent only at a
+        # moment, and a required field would force one on every turn under strict schema decoding
+        ordered: dict[str, Any] = {}
+        for key, value in properties.items():
+            ordered[key] = value
+            if key == "actions":
+                ordered["comment"] = {"type": "string"}
+        return {**REPLY_SCHEMA, "properties": ordered}
     if commentary:
         properties = {"comment": _COMMENT_SCHEMA, **properties}
-        if character:   # the comment is asked for every turn (WP8.21)
-            return {**REPLY_SCHEMA, "properties": {**properties, "comment": {"type": "string"}},
-                    "required": ["comment", *REPLY_SCHEMA["required"]]}
     return {**REPLY_SCHEMA, "properties": properties}
 
 

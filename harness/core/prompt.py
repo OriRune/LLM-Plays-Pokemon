@@ -175,7 +175,12 @@ by default; 'Your comment' before WP8.23, after which Haiku sent its previous co
 times in 50 turns), and "What you said here
 before" (``said_here_section``), right after "Your character" and only under ``ram_facts``, lists up to
 ``[character] said_here`` earlier comments made in the current place (``Observation.location``) that the
-recent turns do not show, newest first, with how long ago. The reflection shows the same section, its rules offer ``character`` (the whole
+recent turns do not show, newest first, with how long ago and, since WP8.66, the actions that comment's reply
+asked for ("(then you asked RUN)"), which ran right after it. Since WP8.66 the comment is listed after "actions"
+(in the field list, the schema and every example), so the line is written once the actions are chosen, and the
+field asks it to carry on from what was said before and to say so in character when the play turns from it (a
+vow, a plan, a grudge); the character colours the words, never the choice. ``commentary`` alone keeps the
+comment first. The reflection shows the same section, its rules offer ``character`` (the whole
 new sheet) and its task ends with one line asking whether what happened changes the character
 (``REFLECTION_TASK_CHARACTER``, or ``REFLECTION_TASK_NO_CHARACTER`` while there is none). With the switch off
 nothing of this is built.
@@ -388,13 +393,17 @@ Answer with one JSON object and nothing else. It has these fields:
 _FIELD_COMMENT = """
 - "comment": optional. Your own commentary for people watching you play: what you notice, what you make of it, how it is going. Good moments: a place, person, creature or thing you have not met before, a surprise, or being stuck or repeating yourself. One or two sentences, in your own voice. Your recent comments are listed with your recent turns, so you do not repeat yourself. Leave it out when you have nothing new to say."""
 
-# The comment field under the character switch (WP8.21), in the character's voice. Optional since WP8.22 (the
+# The comment field under the character switch (WP8.21), in the character's voice. Since WP8.66 it is listed after
+# "actions" (and in every example comes after the actions list), so the line is written once the actions are chosen
+# and fits them: a model that wrote "I must avenge it!" first could still choose RUN in the same reply (the user's
+# example of Dec 14, 2026). The rule asks the line to carry on from what was said before and to say so in character
+# when the play changes course; the character colours the words, never the choice. Optional since WP8.22 (the
 # user's wish of Dec 3, 2026: a line after every step was too much). WP8.23: "optional ... when something is worth
 # it" was a permission, and Haiku and Gemma 26B both commented on 50 of 50 turns; by the user's persona guide a
 # model follows "does X when Y", so the field is a rule: the moments, the result line's ask, and none otherwise.
 # Generic: it names no game's things.
 _FIELD_COMMENT_CHARACTER = """
-- "comment": one or two sentences in your character's voice, for the people watching. Write a comment only on a turn when one of these has just happened: you met someone or found something new; you came to a place you want to go into or a thing you want to look at; a conversation ended (say what you make of what was said); a battle turn played out; a battle was won or lost; you changed your plan (say why); you are stuck. Write one too when the result of your last action asks for a comment. On every other turn leave "comment" out: walking on, moving through a menu or reading on is no reason for one. A comment is never a copy of an earlier one: say something you have not said before. Your earlier comments are shown in your recent turns after "You said"."""
+- "comment": one or two sentences in your character's voice, for the people watching, written after "reasoning" and "actions": it is how your character sees what you do in this answer. Write a comment only on a turn when one of these has just happened: you met someone or found something new; you came to a place you want to go into or a thing you want to look at; a conversation ended (say what you make of what was said); a battle turn played out; a battle was won or lost; you changed your plan (say why); you are stuck. Write one too when the result of your last action asks for a comment. On every other turn leave "comment" out: walking on, moving through a menu or reading on is no reason for one. A comment is never a copy of an earlier one: say something you have not said before. It fits what you do in this answer and carries on from what you said before: when you now do something other than what you said you would (a vow, a plan, a grudge), say so in your character's voice ("...but not like this. I need to rest first."), never as if the earlier line was not said. Your character colours your words; it never makes you choose a worse action. Your earlier comments are shown in your recent turns after "You said"."""
 
 # The sentence of _FIELD_COMMENT that holds only with prompt.comments_in_history.
 _COMMENTS_LISTED = " Your recent comments are listed with your recent turns, so you do not repeat yourself."
@@ -795,7 +804,9 @@ def rules_text(
     learning example sets a step.
 
     With ``character`` (and ``commentary``) the ``comment`` field is the character's, in its voice, at the
-    moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments.
+    moments worth one (``_FIELD_COMMENT_CHARACTER``), and the later examples carry their own comments. It is
+    listed after the ``actions`` field and its items, and in the examples it follows the actions list (WP8.66),
+    so the line is written once the actions are chosen; ``commentary`` alone keeps it first.
 
     With ``menu_choice`` the actions field explains the ``choose`` item (and that B still backs out
     of a menu), an example picks from a menu, and the press limit says a choose counts as one.
@@ -828,11 +839,13 @@ def rules_text(
     one rule says that blocked direction presses at the start of an answer are walked around.
     """
     head = _RULES_HEAD if screenshot else _RULES_HEAD.replace(_RULES_HEAD_PICTURE, _RULES_HEAD_TEXT)
+    field = ""
     if commentary:
         field = _FIELD_COMMENT_CHARACTER if character else _FIELD_COMMENT
         listed = _COMMENTS_LISTED_CHARACTER if character else _COMMENTS_LISTED
         field = field if comments_shown else field.replace(listed, "", 1)
-        head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
+        if not character:   # written first, before "reasoning" (WP8.4); under character after "actions" (WP8.66)
+            head = head.replace('\n- "reasoning"', field + '\n- "reasoning"', 1)
     parts = [head]
     if pathfinder:
         parts.append(_FIELD_WALK)
@@ -842,6 +855,8 @@ def rules_text(
         parts.append(_FIELD_TYPE)
     if turn_action:
         parts.append(_FIELD_TURN)
+    if commentary and character:
+        parts.append(field)
     if notes_enabled:
         parts.append(_RULES_NOTE_FIELD)
     side_goals = side_goals and knowledge
@@ -887,13 +902,43 @@ def rules_text(
         parts += [_GUIDE_HEAD, _GUIDE_SHOWN, *_guide_body(facts, place_notes, side_goals), _GUIDE_TURN_END]
     parts.append(_RULES_TAIL_END)
     text = "".join(parts)
-    if commentary and character:   # the later examples carry comments of their own (WP8.22)
+    if commentary and character:   # the later examples carry comments of their own (WP8.22), after the actions (WP8.66)
         for start, comment in _EXAMPLE_COMMENTS_LATER:
-            text = text.replace('\n{"reasoning": "' + start,
-                                '\n{"comment": "' + comment + '", "reasoning": "' + start, 1)
+            text = _comment_after_actions(text, '\n{"reasoning": "' + start, comment)
     game = adapter_text.strip()
     if game:
         text += "\n\n" + game
+    return text
+
+
+def _comment_after_actions(text: str, start: str, comment: str) -> str:
+    """``text`` with ``"comment": comment`` put right after the ``actions`` list of the first example line that
+    begins with ``start`` (WP8.66: under ``character`` the comment is written once the actions are chosen).
+    Unchanged when there is no such line."""
+    i = text.find(start)
+    if i < 0:
+        return text
+    j = text.find('"actions": [', i)
+    end = text.find("\n", i + 1)
+    if j < 0 or (end >= 0 and j > end):
+        return text
+    depth, k, in_string = 0, j + len('"actions": '), False
+    while k < len(text):
+        ch = text[k]
+        if in_string:
+            if ch == "\\":
+                k += 1
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch == "[":
+            depth += 1
+        elif ch == "]":
+            depth -= 1
+            if depth == 0:
+                return text[:k + 1] + ', "comment": "' + comment + '"' + text[k + 1:]
+        k += 1
     return text
 
 
@@ -1382,7 +1427,7 @@ def said_here(config, knowledge: KnowledgeBase | None, location: str | None, tur
             continue
         if any(same_words(item.text, o.text) for o in out):
             continue
-        out.append(SaidComment(item.turn, cut_text(item.text, config.character.comment_tokens)[0]))
+        out.append(SaidComment(item.turn, cut_text(item.text, config.character.comment_tokens)[0], item.asked))
         if len(out) >= limit:
             break
     return out
@@ -1390,7 +1435,8 @@ def said_here(config, knowledge: KnowledgeBase | None, location: str | None, tur
 
 def said_here_section(items: Sequence[SaidComment], turn: int | None) -> str:
     """"What you said here before": ``SAID_HERE_LINE``, then one line per comment with how long ago it was
-    said (``on turn N`` when this prompt's turn is not known)."""
+    said (``on turn N`` when this prompt's turn is not known) and, when known, the actions its reply asked for,
+    which ran right after it ("(then you asked RUN)", WP8.66), so a line the play did not keep is visible."""
     lines = [SAID_HERE_LINE]
     for item in items:
         if turn is None:
@@ -1398,7 +1444,8 @@ def said_here_section(items: Sequence[SaidComment], turn: int | None) -> str:
         else:
             ago = turn - item.turn
             when = f"{ago} turn{'s' if ago != 1 else ''} ago"
-        lines.append(f'- {when}: "{item.text}"')
+        then = f" (then you asked {item.asked})" if item.asked else ""   # what followed the words (WP8.66)
+        lines.append(f'- {when}: "{item.text}"{then}')
     return _section(SAID_HERE_TITLE, "\n".join(lines))
 
 

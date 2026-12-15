@@ -353,9 +353,11 @@ def test_a_reflection_may_send_the_whole_sheet():
     assert bad.character is None and "could not be used" in bad.character_problem
 
 
-def test_the_schemas_make_the_comment_required_and_offer_the_sheet_to_reflections():
+def test_the_schemas_list_the_comment_and_offer_the_sheet_to_reflections():
     schema = reply_schema(knowledge=True, commentary=True, character=True)
-    assert schema["required"][0] == "comment" and "comment" in schema["properties"]
+    assert "comment" not in schema["required"] and "comment" in schema["properties"]
+    # written once the actions are chosen (WP8.66): right after "actions"
+    assert list(schema["properties"])[:3] == ["reasoning", "actions", "comment"]
     assert "comment" not in reply_schema(knowledge=True, commentary=True)["required"]
     assert "character" in reflection_schema(character=True)["properties"]
     assert "character" not in reflection_schema()["properties"]

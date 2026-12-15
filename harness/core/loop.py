@@ -2046,7 +2046,8 @@ class _Trial:
             said = record.extra.get("comment")
             if (isinstance(said, dict) and isinstance(said.get("text"), str) and said["text"]
                     and said.get("held") is None):
-                self.knowledge.note_said(turn, observation.location, said["text"])  # kept by checkpoints (WP8.22)
+                self.knowledge.note_said(turn, observation.location, said["text"],   # kept by checkpoints (WP8.22)
+                                         actions_text(parsed.presses))   # what ran right after it (WP8.66)
 
         reflect_label: str | None = None
         journey_info: Any = None   # the act's ActResult.journey (WP8.47)

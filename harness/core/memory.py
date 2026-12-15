@@ -1114,13 +1114,16 @@ MAX_SAID_PLACES = 30
 
 @dataclass(frozen=True)
 class SaidComment:
-    """A comment the model made (``help.character``): its turn and text, as kept (after the cut)."""
+    """A comment the model made (``help.character``): its turn and text, as kept (after the cut), and the actions
+    the reply that carried it asked for (``asked``, the history's words; empty when not known), which ran right
+    after it was said (WP8.66)."""
 
     turn: int
     text: str
+    asked: str = ""
 
     def to_json(self) -> dict[str, object]:
-        return {"turn": self.turn, "text": self.text}
+        return {"turn": self.turn, "text": self.text, **({"asked": self.asked} if self.asked else {})}
 
 
 @dataclass(frozen=True)
@@ -2166,9 +2169,10 @@ class KnowledgeBase:
                       notice=SHEET_CUT_NOTICE if cut and by != "start" else None, place=where,
                       dropped=tuple(dropped))
 
-    def note_said(self, turn: int, place: str | None, text: str) -> bool:
-        """Keep a comment the model made on ``turn`` in ``place`` (``help.character``). A comment with the same
-        words as the place's newest is not kept again. Saves when something was kept; returns whether it was."""
+    def note_said(self, turn: int, place: str | None, text: str, asked: str = "") -> bool:
+        """Keep a comment the model made on ``turn`` in ``place`` (``help.character``), with the actions its reply
+        asked for (``asked``). A comment with the same words as the place's newest is not kept again. Saves when
+        something was kept; returns whether it was."""
         where = _clean_location(place)
         words = clean_line(text or "")
         if not where or not words:
@@ -2177,7 +2181,7 @@ class KnowledgeBase:
         self._said[where] = said   # the place commented in last goes last
         if said and same_words(said[-1].text, words):
             return False
-        said.append(SaidComment(turn, words))
+        said.append(SaidComment(turn, words, clean_line(asked or "")))
         del said[:-MAX_SAID_PER_PLACE]
         while len(self._said) > MAX_SAID_PLACES:
             del self._said[next(iter(self._said))]
@@ -3159,7 +3163,8 @@ class KnowledgeBase:
             for item in items if isinstance(items, list) else []:
                 text, turn = (item.get("text"), item.get("turn")) if isinstance(item, dict) else (None, None)
                 if isinstance(text, str) and clean_line(text) and isinstance(turn, int) and not isinstance(turn, bool):
-                    kept.append(SaidComment(turn, clean_line(text)))
+                    asked = item.get("asked")   # absent before WP8.66
+                    kept.append(SaidComment(turn, clean_line(text), clean_line(asked) if isinstance(asked, str) else ""))
             if where and kept:
                 kb._said[where] = kept[-MAX_SAID_PER_PLACE:]
         step = data.get("step")                     # absent before WP8.37 and without help.intent

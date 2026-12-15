@@ -90,11 +90,15 @@ def test_older_comments_in_this_place_are_shown_newest_first_and_logged(tmp_path
     lines = section(turn6).splitlines()
     assert lines[0] == SAID_HERE_LINE
     # turns 4 and 5 are in the recent turns with their comments; 3, 2, 1 here, newest first
-    assert lines[1:] == [f'- 3 turns ago: "{SAID[2]}"', f'- 4 turns ago: "{SAID[1]}"', f'- 5 turns ago: "{SAID[0]}"']
+    # each with what its reply asked for, which ran right after it (WP8.66)
+    assert lines[1:] == [f'- 3 turns ago: "{SAID[2]}" (then you asked RIGHT)',
+                         f'- 4 turns ago: "{SAID[1]}" (then you asked RIGHT)',
+                         f'- 5 turns ago: "{SAID[0]}" (then you asked RIGHT)']
     assert turn6.index("## Your character") < turn6.index(f"## {SAID_HERE_TITLE}") < turn6.index("## Recent turns")
     recs = records(trial)
-    assert recs[5].extra["said_here"] == [{"turn": 3, "text": SAID[2]}, {"turn": 2, "text": SAID[1]},
-                                          {"turn": 1, "text": SAID[0]}]
+    assert recs[5].extra["said_here"] == [{"turn": 3, "text": SAID[2], "asked": "RIGHT"},
+                                          {"turn": 2, "text": SAID[1], "asked": "RIGHT"},
+                                          {"turn": 1, "text": SAID[0], "asked": "RIGHT"}]
     assert section(user_text(model.of("turn")[2])) is None and "said_here" not in recs[2].extra  # turns 1, 2 listed
     assert f'"{SAID[0]}"' in section(user_text(model.of("turn")[3]))
     said = json.loads(trial.knowledge_path.read_text())["said"]["Corridor"]
@@ -138,7 +142,8 @@ def test_checkpoints_and_resumes_carry_what_was_said(tmp_path):
     resumed = resume_run(cfg, Factory(length=9), again, cp, budget_turns=1, report=lambda line: None, check_model=False)
     # the resumed history is empty, so the newest three are shown
     lines = section(user_text(again.of("turn")[0])).splitlines()[1:]
-    assert lines == [f'- 1 turn ago: "{SAID[3]}"', f'- 2 turns ago: "{SAID[2]}"', f'- 3 turns ago: "{SAID[1]}"']
+    assert lines == [f'- 1 turn ago: "{SAID[3]}" (then you asked A)', f'- 2 turns ago: "{SAID[2]}" (then you asked A)',
+                     f'- 3 turns ago: "{SAID[1]}" (then you asked A)']
     rec = read_trial(resumed.run_dir / "trial_1").records[0]
     assert rec.turn == 5 and [s["turn"] for s in rec.extra["said_here"]] == [4, 3, 2]
 
