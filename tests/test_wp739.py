@@ -93,9 +93,11 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r"go_to only follows (?:ways you have already walked|exits whose other end you know \(ones you went "
                 r"through or came out of\) and the ground between them), never a trip by Fly or by boat"),
      "go_to only follows ways you have already used"),
-    (re.compile(r"(?:The battle menu was open again|You could move again|The Pokémon list was back) after ([^,]+), "
-                r"so ((?:the action you sent after it was|the \d+ actions you sent after it were) not run): send "
-                r"(?:it|them) again now\."), r"The screen changed after \1, so \2."),
+    (re.compile(r"(?:The battle menu was open again|You could move again|The Pokémon list was back|"
+                r"The quantity box was open) after ([^,]+), so ((?:the action you sent after it was|the \d+ actions you "
+                r"sent after it were) not run): send (?:it|them) again now(?: that (?:the battle menu|it) is open)?\."),
+     r"The screen changed after \1, so \2."),      # (WP7.92 added the battle menu's and the quantity box's endings)
+    (re.compile(r" It is light here now: the dark is gone and the whole screen can be seen\."), ""),     # WP7.92
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
     # WP7.76: what a boulder search tried

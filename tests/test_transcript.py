@@ -201,7 +201,7 @@ def bridge(rom_path):
 # turn -> (the logged actions, the logged act's frames, the logged feedback): the replayed act must agree
 LOGGED = {
     7962: ([{"choose": "SHIFT"}, {"choose": "FIGHT"}, {"choose": "TACKLE"}], 619,
-           'Sent out BLASTOISE in place of DROWZEE, and the turn played out. Your Blastoise HP 133→126/136. The screen changed after SHIFT, so the 2 actions you sent after it were not run.'),
+           'Sent out BLASTOISE in place of DROWZEE, and the turn played out. Your Blastoise HP 133→126/136. The battle menu was open again after SHIFT, so the 2 actions you sent after it were not run: send them again now that the battle menu is open.'),   # WP7.92
     2110: ([{"button": "A", "count": 2}], 752,
            'Pressed A x2: the move list opened, cursor on TACKLE, then chose TACKLE and battle text appeared. The text was advanced for you (7 boxes), and now a question is waiting. Your Caterpie HP 15→17/21, foe Metapod HP 4%→0% (fainted). Caterpie grew to Lv 6.'),
     2111: ([{"button": "DOWN", "count": 1}, {"button": "A", "count": 1}], 245,

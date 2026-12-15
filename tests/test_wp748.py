@@ -243,6 +243,6 @@ def test_rom_start_then_a_button_and_b_then_moves_say_what_was_not_run(bridge):
     assert r.feedback == ("Pressed START: the start menu opened, cursor on RED. The start menu opened after START, "
                           "so the action you sent after it was not run: send it again now that the menu is open.")
     r = a.act([P("B"), P("UP"), P("UP")], auto_advance_text=True)                            # T2744
-    assert r.feedback == ("Pressed B: the menu closed and you can move. The menu closed after B, so the 2 actions "
-                          "you sent after it were not run: send them again now that you can move.")
-    assert _where(a)[1] == "Position: x=26, y=36, facing left"
+    # since WP7.92 (item 159) B that closed the start menu and left the player free goes on to the presses after it
+    assert r.feedback == "Pressed B, UP x2: the menu closed and you can move, then moved 2 steps up."
+    assert r.details["went_on"] == [0] and "not_run" not in r.details

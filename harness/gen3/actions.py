@@ -1142,6 +1142,10 @@ MENU_DETAILS = frozenset({
     "fly_map", "berry_pouch", "pc_box", "pc_box_menu", "pc_which_box",
     "main_menu",            # WP7.88: CONTINUE / NEW GAME after the credits' soft reset (Terra T32218)
 })
+START_SCREENS = frozenset({"start_menu", "pokedex", "bag", "tm_case", "berry_pouch", "party_menu", "summary",
+                           "trainer_card", "option_menu"})
+"""The start menu and the screens it opens (WP7.92, item 159): B on one of them that leaves the player free in the field
+lets the act go on to a press or walk after it (``Executor._close_goes_on``)."""
 BOX_SCREENS = frozenset({"pc_box", "pc_box_menu", "pc_which_box"})
 """The PC's box screens (WP2.30): an entry of their menus that leads back to the boxes (MOVE, PLACE, WITHDRAW, a
 box to store in) does not end the act (``decide``, row 12), so a Pokémon can be moved in one reply."""
@@ -2939,6 +2943,7 @@ class Executor:
         watch0 = read_watch(self.bridge, self.profile)        # WP2.28: elevator doors, a Pokémon sent to the PC
         self.ground.begin(before.mode_state)                  # WP7.65: the ground a script opens or closes
         clear0 = read_clearables(self.bridge, self.profile)   # WP7.66: a tree cut, a rock smashed
+        dark0 = flash_level(self.bridge, self.profile) if before.mode_state.mode == OVERWORLD else 0     # WP7.92
         watching = self.on_text_box is not None
         self._reported = ({self._box_on_screen} if self._box_on_screen else set()) if watching else None
         log = TextLog(before.mode_state, limit=AUTO_MAX_SEEN_TEXTS if auto_advance_text else MAX_SEEN_TEXTS,
@@ -2975,7 +2980,7 @@ class Executor:
         # Signs of this map read before this act (WP7.22: a run cut short by one is walked around).
         reads0 = self._sign_reads(origin_map) if walk_around is not None and auto_advance_text else {}
         early: tuple[dict[str, Any], list[PressRecord], int] | None = None   # auto-advance before a detour
-        went_on: list[int] = []     # START presses that opened the start menu with a choose after them (WP7.48)
+        went_on: list[int] = []     # START then a choose (WP7.48); B that left the player free (WP7.92)
         cut_from: int | None = None   # with ``stop``: the first entry of ``buttons`` past the item that ended the act
         item_start = before           # the facts before the item that ran last
         pagings: list[PagedRun] = []  # plain text paged before an item that cannot run while it is up (WP7.49)
@@ -3078,6 +3083,12 @@ class Executor:
                     c.went_on, c.held = self._chain_goes_on(c, cleared)
                     if c.went_on:
                         continue
+                if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
+                        and buttons[index + 1][0] == Button.B and self._start_again_goes_on(c, cleared):
+                    # WP7.92 (item 159): CLOSE POKéDEX (or the like) went back to the start menu it was opened from, and
+                    # B comes next: B leaves the start menu, which the model had seen (Terra T33106, T33241, T33300)
+                    c.went_on = "start_menu"
+                    continue
                 if event is not None and event != CHOICE_FAILED and index < len(buttons) - 1 \
                         and not isinstance(buttons[index + 1][0], Choose) \
                         and (self._free_goes_on(c, cleared)
@@ -3271,6 +3282,14 @@ class Executor:
                 # of chooses"; WP7.48: Qwen 4 35B sent START then a choose on 9 turns of the Dec 4 bench).
                 went_on.append(index)
                 continue
+            if event is not None and event not in (MAP_CHANGED, BLOCKED) and button == Button.B \
+                    and index < len(buttons) - 1 and isinstance(buttons[index + 1][0], (Button, WalkTo, GoTo)) \
+                    and self._close_goes_on(records[-1], cleared):
+                # WP7.92 (item 159): B closed the start menu (or a screen of it) and left the player free in the field,
+                # idle, on the same map: a press or walk sent after it is not blind (Terra lost a turn after each of 8
+                # Pokédex checks: "The menu closed after B, so the action you sent after it was not run")
+                went_on.append(index)
+                continue
             if event is not None and index < len(buttons) - 1:
                 if event == BLOCKED:
                     # Walking into something and then pressing A is how a player talks to a person or
@@ -3416,6 +3435,10 @@ class Executor:
             feedback += " " + sentence
         if gone:
             details["cleared"] = gone
+        if dark0 and before.mode_state.mode == OVERWORLD and not flash_level(self.bridge, self.profile) \
+                and (start_facts.snapshot.map_group, start_facts.snapshot.map_num) == (e.map_group, e.map_num):
+            feedback += " " + LIT_SENTENCE        # WP7.92 (item 157)
+            details["lit"] = True
         if chooses and chooses[-1].cut and chooses[-1].ended == "chosen":
             feedback += " " + _cut_sentence(chooses[-1], before)
         elif not_run and stopper is not None:
@@ -3869,6 +3892,11 @@ class Executor:
         the water at (63,13)" twice."""
         movers = self._movers(terrain)
         if not movers:
+            return False
+        if any(pathfind.plan_avoiding(terrain, start, level, t, stops).route is not None for t in targets):
+            # WP7.92 (item 156): a way there with everyone where they stand, so nobody closes it: Pallet Town's south
+            # edge is water, the plan to it stands at its shore, and a go_to that wants to stand on it was told "the way
+            # opens if any one of these is gone" of two people far from it instead of going to the shore to Surf
             return False
         saved = terrain.bodies
         try:
@@ -4786,6 +4814,32 @@ class Executor:
         no message printed on the way, and the settled screen is the start menu, idle, with the entries
         the reader lists. Reads only."""
         if not cleared or r.printed or r.button != Button.START or kind(r.before.mode_state) != FIELD:
+            return False
+        ms = self.menu_reading()
+        return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
+
+    def _close_goes_on(self, r: PressRecord, cleared: bool) -> bool:
+        """Whether the act goes on to the press or walk after a B (WP7.92, item 159): the B was pressed on the start menu
+        or on a screen opened from it (``START_SCREENS``), out of battle, printed nothing, the map did not change, and
+        the settled screen is the field, free and idle, with no text up. Never after a dialog or a question closed by B.
+        Reads only."""
+        b = r.before.mode_state
+        if not cleared or r.printed or r.button != Button.B or b.mode == BATTLE or b.detail not in START_SCREENS:
+            return False
+        if (r.before.snapshot.map_group, r.before.snapshot.map_num) != (r.after.snapshot.map_group,
+                                                                         r.after.snapshot.map_num):
+            return False
+        ms = self.menu_reading()
+        return kind(ms) == FIELD and ms.idle and ms.text is None and ms.mode == OVERWORLD
+
+    def _start_again_goes_on(self, c: ChooseRun, cleared: bool) -> bool:
+        """Whether the act goes on to a B after ``c`` (WP7.92, item 159): its A, on a screen opened from the start menu
+        (``START_SCREENS``, out of battle), brought the start menu back, idle and listed, with no message on the way.
+        B on the start menu closes it; ``_close_goes_on`` then decides on what follows. Reads only."""
+        last = c.records[-1] if c.records else None
+        if c.ended != "chosen" or last is None or last.button != Button.A or not cleared or last.printed:
+            return False
+        if c.detail not in START_SCREENS or c.detail == "start_menu" or last.before.mode_state.mode == BATTLE:
             return False
         ms = self.menu_reading()
         return ms.detail == "start_menu" and ms.menu is not None and ms.idle and kind(ms) == MENU_KIND
@@ -7831,6 +7885,14 @@ def _cut_sentence(c: ChooseRun, end: Facts | None = None) -> str:
     if ms is not None and ms.idle:
         if ms.detail == "battle_action_menu" and c.detail in ("yes_no", "battle_yes_no"):
             return f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now."
+        if ms.detail == "battle_action_menu":
+            # WP7.92 (item 158): SEND OUT after a faint, SHIFT, an item used in battle (Terra T33449, T33504)
+            return (f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now that "
+                    "the battle menu is open.")
+        if ms.detail == "quantity":
+            # WP7.92 (item 158): an item chosen from the Mart's list (Terra T33480 sent the amount's presses with it)
+            return (f"The quantity box was open after {c.label}, so {what} not run: send {them} again now that it "
+                    "is open.")
         if kind(ms) == FIELD and ms.text is None:
             return f"You could move again after {c.label}, so {what} not run: send {them} again now."
         if ms.detail == "party_menu" and c.detail == "party_reorder":
@@ -8184,6 +8246,11 @@ SURF_PRESS = " You face it now: press A to Surf."
 NO_SURF = " Surf cannot be started on this water."
 """Water whose metatiles are none to the game's Surf (``tilemap._surf_terrain``, WP7.82): A does nothing at it, and SURF
 from the Pokémon list answers "Let's enjoy cycling!"."""
+LIT_SENTENCE = "It is light here now: the dark is gone and the whole screen can be seen."
+"""WP7.92 (item 157): an act that began in the dark (``tilemap.flash_level`` not 0) and ended on the same map in full
+light (the level the game sets to 0 when Flash is used from the party menu, ``EventScript_FldEffFlash``). Terra used
+FLASH in Rock Tunnel B1F (T33748) and read only "chose FLASH: the menu closed and you can move"."""
+
 SURF_HINT = "To go on over the water, face it and press A to Surf."
 """Said after a walk that stopped at a shore its way goes on from over water (WP7.64)."""
 

@@ -1304,6 +1304,11 @@ def _people_in_way(terrain: Terrain, start: tuple[int, int], elevation: int,
     terrain.bodies = () if way_out else tuple(b for b in bodies if b.current == target)
     try:
         if _search(terrain, start, elevation, target, None, None) is not None:
+            terrain.bodies = bodies
+            if _search(terrain, start, elevation, target, None, None) is not None:
+                # WP7.92 (item 156): the walk is there with everyone standing where they stand (to the shore beside
+                # a water edge a go_to wants to stand on), so nobody is in its way: every one had been named
+                return None
             # Every one whose absence alone opens the way (WP7.66: on Route 25 the item ball (26,2) is
             # reached past the beaten camper at (28,4) or past the small tree at (30,3); only the camper
             # was named, on 46 walks over 85 turns of the Luna game). Fixed ones (a tree, a rock) first.
