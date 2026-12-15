@@ -824,6 +824,12 @@ class Adapter(Protocol):
     #       "why_not": [...]}`` or None. The core shows ``here`` and ``standing`` as two sections after the goals
     #       under the switch, and logs the answer always. Reads RAM and memory only."""
     #
+    #   def obstacle_record(self) -> dict[str, Any] | None:
+    #       """The player's own record of an obstacle tried again and again, where it bears on the last observation
+    #       (``obstacle_record``, WP7.90): ``{"text": str, "contrast": str | None, "why": str, ...}`` or None. The core
+    #       shows ``text`` as a section right after the result of the last action under the switch, and ``contrast``
+    #       after it under ``obstacle_contrast``; it logs the answer always. Reads RAM and memory only."""
+    #
     #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
     #       """The player's own record of wild battles fought while trying to catch (``battle_record``,
     #       WP8.45): ``{"lines": [str, ...], "goal": str | None, "facts_text": str}`` while the last

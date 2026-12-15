@@ -170,6 +170,15 @@ opened before by pushing a boulder, blocked again now: the shortest whole run of
 "Standing now because of what you did" (what it opened that is still open in this place, and where it had gone when
 earlier ones were found undone). From the adapter's optional ``progress_record``; logged as ``extra["progress_record"]``
 in every run.
+``obstacle_record`` (opt-in, in no preset, needs ``ram_facts``; WP7.90, P4; memory, not strong help) adds a section
+"Tried before here" right after the result of the last action, while the player is free to walk on the map of an
+obstacle tried at least three times (a walk_to or go_to that found no way, or a step whose message ended with the game
+putting the player back): after an act that tried it again, on arriving on its map, and on coming to a tile it was tried
+from. It counts the tries and says whether anything the game keeps changed since the last one (the boulders here, the
+ground here, the party's moves, the key items and TMs, the story's flags and vars), naming what did. From the adapter's
+optional ``obstacle_record``; logged as ``extra["obstacle_record"]`` in every run. ``obstacle_contrast`` (opt-in, needs
+``obstacle_record``; its own measured arm) adds to that section, once per visit, the openings of the same region the
+player itself made by pushing a boulder ("What has changed such an answer before, in your own record: ...").
 ``matchup_record`` (opt-in, in no preset, needs ``ram_facts`` and ``dialog_text``; WP8.52, stage 1 of the battle
 evidence feed; memory, not strong help) adds one line to the facts at the battle's action menu and move list, in a
 single battle the player fights: for each move the active Pokémon may choose now, in menu order, the explicit
@@ -366,6 +375,8 @@ HELP_SWITCHES: tuple[str, ...] = (
     "local_ledger",     # WP7.81
     "turn_action",      # WP7.82
     "move_record",      # WP7.91
+    "obstacle_record",    # WP7.90
+    "obstacle_contrast",  # WP7.90
 )
 
 # ---- NOT YET IMPLEMENTED ---------------------------------------------------
@@ -394,7 +405,8 @@ OPT_IN_SWITCHES: frozenset[str] = frozenset(
      "progress_record",                                    # WP8.60
      "local_ledger",                                       # WP7.81
      "turn_action",                                        # WP7.82
-     "move_record"}                                        # WP7.91
+     "move_record",                                        # WP7.91
+     "obstacle_record", "obstacle_contrast"}               # WP7.90
 )
 
 _BASELINE_ON = frozenset(
@@ -813,6 +825,8 @@ class HelpConfig:
     progress_record: bool | None = None  # WP8.60
     local_ledger: bool | None = None     # WP7.81
     move_record: bool | None = None      # WP7.91
+    obstacle_record: bool | None = None    # WP7.90
+    obstacle_contrast: bool | None = None  # WP7.90
 
     def __post_init__(self) -> None:
         _str("help.preset", self.preset)
@@ -989,6 +1003,15 @@ class HelpConfig:
             raise ConfigError(
                 "help: help.progress_record needs help.ram_facts on: what the player opened and whether it is still "
                 "open is read from the game's memory"
+            )
+        if self.obstacle_record and not self.ram_facts:
+            raise ConfigError(
+                "help: help.obstacle_record needs help.ram_facts on: the tries and what changed between them are read "
+                "from the game's memory"
+            )
+        if self.obstacle_contrast and not self.obstacle_record:
+            raise ConfigError(
+                "help: help.obstacle_contrast needs help.obstacle_record on: it adds a sentence to that record's section"
             )
         if self.naming and not self.dialog_text:
             raise ConfigError(

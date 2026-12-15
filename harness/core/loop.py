@@ -453,6 +453,7 @@ from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, c
 from harness.core.prompt import GOAL_TIE_OWN, GOAL_TIE_PINNED, shown_goal_tie
 from harness.core.prompt import shown_catch_facts   # WP8.53
 from harness.core.prompt import progress_sections   # WP8.60
+from harness.core.prompt import obstacle_section    # WP7.90
 from harness.core.said_pressed import SaidVsPressed   # WP8.54
 
 # A trial ends with an error after this many turns in a row where the model
@@ -1791,6 +1792,7 @@ class _Trial:
         remedy = self._remedy_record(turn)         # asked every turn, shown under help.remedy_record (WP8.55)
         move_rec = self._move_record(turn)         # asked every turn, shown under help.move_record (WP7.91)
         progress = self._progress_record(turn)     # asked every turn, shown under help.progress_record (WP8.60)
+        obstacles = self._obstacle_record(turn)    # asked every turn, shown under help.obstacle_record (WP7.90)
         said = self._said_before_prompt(turn)      # computed every turn, shown under help.said_vs_pressed (WP8.54)
         said_line = said.get("line") if said else None
         said_shown = bool(said_line and getattr(self.config.help, "said_vs_pressed", False)
@@ -1856,6 +1858,7 @@ class _Trial:
             catch_facts=catch_facts,
             remedy=remedy.get("line") if remedy else None,
             progress=progress,
+            obstacles=obstacles,
             matchup=matchup,
             move_record=move_rec.get("lines") if move_rec else None,
         )
@@ -1976,6 +1979,11 @@ class _Trial:
                                                         and self.config.help.ram_facts and self.config.help.dialog_text)
         if progress is not None:                    # WP8.60: logged whatever the switch says
             record.extra["progress_record"] = {**progress, "shown": bool(progress_sections(self.config, progress))}
+        if obstacles is not None:                   # WP7.90: logged whatever the switches say
+            record.extra["obstacle_record"] = {**obstacles, "shown": obstacle_section(self.config, obstacles) is not None,
+                                               "contrast_shown": bool(obstacles.get("contrast")) and bool(
+                                                   getattr(self.config.help, "obstacle_contrast", False))
+                                               and obstacle_section(self.config, obstacles) is not None}
         if said is not None:
             record.extra["said_vs_pressed"] = {"prompt": {**said, "shown": said_shown}}
         # --- end WP8.53 to WP8.55 ---
@@ -2968,6 +2976,10 @@ class _Trial:
         out = self._ask_adapter("move_record", getattr(p, "move_record_scope", "game"),
                                 getattr(p, "move_record_battles", 4), turn=turn)
         return out if isinstance(out, dict) and out.get("lines") else None
+    def _obstacle_record(self, turn: int) -> dict[str, Any] | None:
+        """The adapter's optional ``obstacle_record`` for the last observation (WP7.90), else None."""
+        out = self._ask_adapter("obstacle_record", turn=turn)
+        return out if isinstance(out, dict) and out.get("text") else None
 
     def _progress_record(self, turn: int) -> dict[str, Any] | None:
         """The adapter's optional ``progress_record`` for the last observation (WP8.60), else None."""

@@ -61,6 +61,8 @@ reuse its prompt cache)::
          ## Result of your last action               present iff action_feedback is on; "(none)" on turn 1.
                                                      A notice about the model's memory writes (a
                                                      refusal, a cut) is added to its end
+         ## Tried before here                        only with obstacle_record on (WP7.90) and the adapter's
+                                                     text for it (with obstacle_contrast, its sentence after)
          ## About your memory                        only when knowledge_base is on, action_feedback
                                                      is off and there is such a notice (with only
                                                      commentary on it is titled "About your last answer")
@@ -1636,6 +1638,25 @@ def _expired_claims(knowledge: KnowledgeBase, claims: ClaimChecker | None, now: 
 _GOAL_KEYS = ("pinned", "goals", "step", "side_goals", "waiting", "set_aside")
 
 
+OBSTACLE_TITLE = "Tried before here"
+"""The section of the adapter's ``obstacle_record`` text (``help.obstacle_record``, WP7.90)."""
+
+
+def obstacle_section(config: Config, obstacles: Mapping[str, Any] | None) -> str | None:
+    """The section of the adapter's ``obstacle_record`` answer, only under ``obstacle_record`` with ``ram_facts`` and a
+    text; its ``contrast`` sentence after the text only under ``obstacle_contrast``. None otherwise."""
+    switches = config.help
+    if not (obstacles and getattr(switches, "obstacle_record", False) and switches.ram_facts):
+        return None
+    text = clean_line(str(obstacles.get("text") or ""))
+    if not text:
+        return None
+    contrast = clean_line(str(obstacles.get("contrast") or ""))
+    if contrast and getattr(switches, "obstacle_contrast", False):
+        text = f"{text} {contrast}"
+    return _section(OBSTACLE_TITLE, text)
+
+
 HERE_BEFORE_TITLE = "What you did here before"
 """The section of the adapter's ``progress_record`` text ``here`` (``help.progress_record``, WP8.60)."""
 
@@ -1825,6 +1846,7 @@ SECTION_SWITCHES: dict[str, str | None] = {
     "recap": "recap", "journey": "journey", "pinned": "knowledge_base",
     "goals": "knowledge_base", "step": "intent", "side_goals": "side_goals", "set_aside": "knowledge_base",
     "waiting": "goal_ladder", "here_before": "progress_record", "standing": "progress_record",
+    "obstacles": "obstacle_record",
     "guesses": "knowledge_base", "knowledge": "knowledge_base", "knowledge_names": "knowledge_base",
     "place_notes": "place_notes", "history": None, "facts": "ram_facts", "map": "tile_grid",
     "explored": "exploration_map", "seen_text": "dialog_text", "dialog": "dialog_text", "screenshot": "screenshot",
@@ -1970,6 +1992,7 @@ def build_prompt(
     progress: Mapping[str, Any] | None = None,
     entries_note: Callable[[list[tuple[str, str | None]]], str | None] | None = None,
     move_record: Sequence[str] | None = None,
+    obstacles: Mapping[str, Any] | None = None,
 ) -> Prompt:
     """Assemble one turn's prompt. See the module docstring for the layout.
 
@@ -1997,6 +2020,9 @@ def build_prompt(
 
     ``progress`` (WP8.60) is the adapter's ``progress_record`` answer: up to two sections after the goals and their
     lists, before the recaps, only under ``progress_record`` (``progress_sections``). None or the switch off: nothing.
+
+    ``obstacles`` (WP7.90) is the adapter's ``obstacle_record`` answer: a section "Tried before here" right after the
+    result of the last action, only under ``obstacle_record`` (``obstacle_section``). None or the switch off: nothing.
 
     ``battle_record`` (WP8.45) is the adapter's ``battle_record`` facts block for this turn (the facts with the
     record of the player's own wild battles fought while catching in them), shown in place of
@@ -2207,6 +2233,10 @@ def build_prompt(
     elif notice:
         title = "About your memory" if switches.knowledge_base else "About your last answer"
         tail.append(("knowledge_notice", _section(title, notice)))
+
+    tried = obstacle_section(config, obstacles)      # WP7.90
+    if tried:
+        tail.append(("obstacles", tried))
 
     if switches.loop_detection:
         notices = []

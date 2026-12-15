@@ -154,6 +154,12 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
     "progress_record": SwitchInfo("memory", "Ground the player itself opened by pushing a boulder: the pushes that did "
                                             "it, where it is blocked again, and what is still open, with how earlier "
                                             "ones were lost.", needs=("ram_facts",)),   # WP8.60
+    "obstacle_record": SwitchInfo("memory", "At an obstacle tried three times or more (a walk with no way, a message that "
+                                            "put the player back): how often, from where, and whether anything the game "
+                                            "keeps changed since the last try.", needs=("ram_facts",)),   # WP7.90
+    "obstacle_contrast": SwitchInfo("memory", "With the obstacle record, once per visit: the ground the player itself "
+                                              "opened in this region by pushing a boulder.",
+                                    needs=("obstacle_record",)),   # WP7.90
     "matchup_record": SwitchInfo("memory", "At the battle's action menu and move list: for each move the active "
                                            "Pokémon may choose, in menu order, the effect messages the game showed "
                                            "after its earlier uses on this foe species, with the counts.",
