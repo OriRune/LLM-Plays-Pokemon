@@ -1,6 +1,6 @@
-/* LLM Plays Pokemon: the display (WP8.32). A handheld-era broadcast screen: the game is the stage on the left, a
-   column of framed panels on the right (place, goals, the model's "now"), the party and the story along
-   the bottom. One committed dark look: every colour is a 15-bit value (each channel a multiple of 8).
+/* LLM Plays Pokemon: the display (WP8.32). A handheld-era broadcast screen: the game on the left with the framed
+   panels under it (place, goals, milestones, the party, the story), and beside it, the whole height of the window,
+   the Now column: the model's words, its thinking as it streams, and its turns, newest first. One committed dark look: every colour is a 15-bit value (each channel a multiple of 8).
    Fonts are bundled (SIL Open Font License; the licence files are beside them in fonts/). */
 @font-face { font-family: "Press Start 2P"; src: url("fonts/PressStart2P-Regular.ttf") format("truetype"); font-display: swap; }
 @font-face { font-family: "Pixelify Sans"; src: url("fonts/PixelifySans.ttf") format("truetype"); font-weight: 400 700; font-display: swap; }
@@ -131,9 +131,10 @@ button.go:hover { background: #c04860; }
 .pad.on { display: grid; }
 .pad .wide { grid-column: span 3; display: flex; gap: 6px; justify-content: center; }
 .pad button { padding: 10px 0; }
+.pad .wide button { padding: 10px 8px; white-space: nowrap; }
 
 .side { display: grid; gap: 12px; }
-.place h1 { font-family: var(--display); font-size: 16px; line-height: 1.5; margin: 6px 0 2px; text-wrap: balance; text-transform: uppercase; overflow-wrap: anywhere; }
+.place h1 { font-family: var(--display); font-size: 16px; line-height: 1.5; margin: 6px 0 2px; text-wrap: balance; text-transform: uppercase; overflow-wrap: break-word; min-width: 0; }
 .place .part { font-family: var(--num); font-size: 20px; color: var(--dim); }
 .badges { display: flex; gap: 6px; margin: 10px 0 8px; flex-wrap: wrap; }
 .badge { width: 32px; height: 32px; image-rendering: pixelated; }
@@ -179,6 +180,39 @@ button.go:hover { background: #c04860; }
 .does code { font-family: var(--num); font-size: 19px; color: var(--amber); }
 .ticker { font-family: var(--num); font-size: 18px; color: var(--amber); min-height: 1.3em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ticker i { font-style: normal; color: var(--dim); }
+
+/* The Now column: the thinking as it streams, then the turns. Only the OBS screens keep the one-reply summary
+   (.latest), since nothing can scroll there. */
+.now { display: flex; flex-direction: column; min-height: 0; }
+.now > * { flex: none; }
+body:not(.obs) .now .latest { display: none; }
+body.obs #feed, body.obs #thinkLive { display: none !important; }
+.thinklive { display: flex; flex-direction: column; min-height: 0; max-height: 42vh; margin: 6px 0 2px;
+  background: #101830; border: 2px solid var(--ink); box-shadow: inset 2px 2px 0 #080c18; }
+.thinklive .tlhead { display: flex; align-items: center; gap: 10px; padding: 4px 8px; border-bottom: 2px solid var(--ink);
+  font-family: var(--num); font-size: 17px; color: var(--dim); }
+.thinklive .tlhead b { font-family: var(--display); font-size: 8px; color: var(--amber); letter-spacing: .1em; font-weight: 400; }
+.thinklive .tlhead button { margin-left: auto; padding: 4px 8px; font-size: 8px; }
+.tltext, .thought .ttext { white-space: pre-wrap; overflow-wrap: anywhere; overflow: auto; font-size: 16px; line-height: 1.45; color: var(--cream); }
+.tltext { padding: 8px 10px; min-height: 3em; }
+.feed { margin-top: 8px; display: grid; gap: 8px; align-content: start; min-height: 0; overflow: auto; overflow-anchor: auto; }
+.feed > p.none { margin: 4px 0; color: var(--dim); }
+.entry { display: grid; gap: 4px; padding: 8px 10px; background: var(--panel-2); border: 2px solid var(--ink); min-width: 0; }
+.entry.is-reflection { background: #283060; box-shadow: inset 3px 0 0 var(--teal); }
+.entry.is-manual { box-shadow: inset 3px 0 0 var(--rose); }
+.entry.is-character { box-shadow: inset 3px 0 0 #b878e8; }
+.entry.skipped { opacity: .75; }
+.entry .ehead { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.entry .ehead b { font-family: var(--display); font-size: 9px; color: var(--teal); letter-spacing: .1em; font-weight: 400; }
+.entry .ehead .t { font-family: var(--num); font-size: 17px; color: var(--dim); text-align: right; }
+.entry .ecomment { margin: 2px 0; color: var(--amber); font-size: 17px; overflow-wrap: anywhere; }
+.entry .thinks span { color: var(--cream); }
+.entry .sheettext { margin: 0; white-space: pre-wrap; color: var(--cream); font-size: 16px; }
+.entry .echange { font-family: var(--num); font-size: 17px; color: var(--dim); overflow-wrap: anywhere; }
+.entry .eproblem { font-family: var(--num); font-size: 17px; color: var(--rose); overflow-wrap: anywhere; }
+.thought summary { cursor: pointer; font-family: var(--display); font-size: 9px; line-height: 2; color: var(--amber); letter-spacing: .1em; text-transform: uppercase; }
+.thought .ttext { margin-top: 4px; max-height: 42vh; padding: 8px 10px; background: #101830; border: 2px solid var(--ink); }
+.thoughtnote { font-family: var(--num); font-size: 17px; color: var(--dim); }
 
 /* Party */
 .party { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(220px, 1.1fr); gap: 10px; align-items: stretch; }
@@ -309,14 +343,35 @@ textarea { min-height: 6em; resize: vertical; }
 /* Stream layout: no controls, for capture software */
 body.stream .controls, body.stream .pad, body.stream .notice, body.stream .look { display: none !important; }
 
-/* Side by side with the picture: the side column takes the picture's height and no more (height 0 with a
-   min-height of 100% keeps it from stretching the row), the goals scroll past a third of it, and the Now panel
-   takes all the room left and scrolls, so long reasoning and results never push the page down or get cut. */
+/* Side by side (wide screens): the page is one grid. The game, then the place and the goals side by side, the
+   milestones, the party and the story fill the left; the Now column takes the right, from the top of the game to
+   the bottom of the window (--col-h, set by display.js with the game's scale and --left-w), and stays in sight
+   when the page scrolls. The stage and side boxes step aside (display: contents) so their panels sit in the grid;
+   the last row takes the slack, so short content never stretches a panel. */
 @media (min-width: 1101px) {
-  body:not(.obs) .stage { align-items: stretch; }
-  body:not(.obs) .side { height: 0; min-height: 100%; grid-template-rows: auto auto minmax(0, 1fr) auto; }
-  body:not(.obs) .side .goals { max-height: 34vh; overflow: auto; }
-  body:not(.obs) .side .now { min-height: 0; overflow: auto; }
+  body:not(.obs):not(.nothing) .wrap {
+    min-height: 100vh; min-height: 100dvh; align-items: start;
+    grid-template-columns: calc(var(--left-w, 744px) * .3 - 8px) calc(var(--left-w, 744px) * .42 - 8px) calc(var(--left-w, 744px) * .28 - 8px) minmax(0, 1fr);
+    grid-template-rows: auto auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "top top top top" "screen screen screen now" "place goals miles now" "party party party now" "story story story now" ". . . now";
+  }
+  body:not(.obs):not(.nothing) .stage, body:not(.obs):not(.nothing) .side { display: contents; }
+  body:not(.obs):not(.nothing) .top { grid-area: top; }
+  body:not(.obs):not(.nothing) .screen { grid-area: screen; padding: 8px; }
+  body:not(.obs):not(.nothing) .screen .caption { display: none; }
+  body:not(.obs):not(.nothing) .place { grid-area: place; align-self: stretch; }
+  body:not(.obs):not(.nothing) .place .badges { gap: 4px; }
+  body:not(.obs):not(.nothing) .place .badge, body:not(.obs):not(.nothing) .place .pip { width: 24px; height: 24px; }
+  body:not(.obs):not(.nothing) .goals { grid-area: goals; align-self: stretch; max-height: 30vh; overflow: auto; }
+  body:not(.obs):not(.nothing) .miles { grid-area: miles; align-self: stretch; }
+  /* a smaller game (3x and under): the place and the goals share the row, the milestones go under them */
+  body.leftnarrow:not(.obs):not(.nothing) .wrap { grid-template-rows: auto auto auto auto auto auto minmax(0, 1fr);
+    grid-template-areas: "top top top top" "screen screen screen now" "place goals goals now" "miles miles miles now" "party party party now" "story story story now" ". . . now"; }
+  body:not(.obs):not(.nothing) .partybox { grid-area: party; }
+  body:not(.obs):not(.nothing) .story { grid-area: story; }
+  body:not(.obs):not(.nothing) .now { grid-area: now; position: sticky; top: 12px; height: var(--col-h, calc(100vh - 110px)); overflow: hidden; }
+  body:not(.obs):not(.nothing) .now .feed { flex: 1 1 auto; }
+  body:not(.obs):not(.nothing) .party { grid-template-columns: repeat(3, minmax(0, 1fr)) minmax(200px, 1.1fr); }
 }
 
 @media (max-width: 1100px) {
@@ -325,6 +380,10 @@ body.stream .controls, body.stream .pad, body.stream .notice, body.stream .look 
   .team { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-column: span 2; }
   .party.nofoe .team { grid-column: span 2; }
   .foes { grid-column: span 2; }
+  /* one column: the Now column comes right under the game, and its turns scroll inside it */
+  body:not(.obs) .side { display: flex; flex-direction: column; gap: 12px; }
+  body:not(.obs) .side .now { order: -1; max-height: 85vh; overflow: hidden; }
+  body:not(.obs) .side .now .feed { flex: 0 1 auto; }
 }
 /* A phone (WP8.44, checked at 390px): the picture fills the width first, then what the model says, then the rest */
 @media (max-width: 620px) {

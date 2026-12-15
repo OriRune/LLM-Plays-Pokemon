@@ -33,6 +33,12 @@ they were read before and whether they come from a look-around's copy of the gam
 ``inspect_start`` / ``inspect_press`` / ``inspect_end`` (the presses so far, the screen text after the last one, and
 the result of putting the game back, with which checks matched). ``control.looking`` is set from the moment the page
 asks (``look_asked``) until the run says the look-around ended.
+
+The Now column (the user's request of Dec 15, 2026: thinking that can be read): ``turns`` is the newest ``TURNS_KEEP``
+entries of the thought log, newest first (comment, reasoning, actions, result, and the thinking whole up to
+``THINKING_CHARS`` for the newest ``THINKING_TURNS`` entries that have any, only its length for older ones); ``thinking``
+is the thinking of the call running now as it streams (its last ``THINKING_LIVE_CHARS``), None when nothing streams.
+Both are bounded, so a patch never carries unbounded text.
 """
 from __future__ import annotations
 
@@ -59,11 +65,21 @@ REASONING_CHARS = 2000
 GONE_TEXT = "The run went away: its process ended or closed the bus without a report."
 
 SECTIONS = ("link", "top", "control", "place", "goals", "now", "party", "story", "toast", "end", "cards", "inspect",
-            "milestones", "comments")
+            "milestones", "comments", "turns", "thinking")
 COMMENTS_KEEP = 20
 """Bubbles kept in the ``comments`` section for the page's queue."""
 INSPECT_KEEP = 40
 """Presses of the current look-around kept in the view (WP8.36); the log has all of them."""
+TURNS_KEEP = 12
+"""Entries of the thought log (turns, looks back, turns played by hand) in the ``turns`` section, newest first."""
+THINKING_TURNS = 3
+"""Of those, the newest this many with thinking carry its text (``THINKING_CHARS`` at most); older ones only its length."""
+THINKING_CHARS = 12000
+"""A finished entry's thinking sent to the page: its first this many characters (the console has it all)."""
+THINKING_LIVE_CHARS = 24000
+"""The thinking being streamed now: its last this many characters (``cut`` says when more came before)."""
+RESULT_CHARS = 1500
+"""An entry's result line sent to the page."""
 
 _SENTENCE = re.compile(r"(.+?[.!?])(\s|$)", re.S)
 
@@ -575,8 +591,71 @@ class ViewState:
             "inspect": {**self.look, "wanted": self.look_wanted},
             "milestones": [dict(m) for m in self.miles],
             "comments": [dict(c) for c in self.comments],
+            "turns": self._turns(),
+            "thinking": self._thinking_now(thinking),
         }
         return clean(out)
+
+    # ---------------------------------------------------------- the turns and the thinking (the Now column)
+
+    def _turns(self) -> list[dict[str, Any]]:
+        """The newest ``TURNS_KEEP`` entries of the thought log, newest first, each as the page draws it. A finished
+        entry's thinking is sent whole (up to ``THINKING_CHARS``) for the newest ``THINKING_TURNS`` entries that have
+        any; older ones say only how long it was. The thinking still streaming is in ``thinking``, not here."""
+        out: list[dict[str, Any]] = []
+        with_thinking = 0
+        log = list(self.live.log)
+        for index in range(len(log) - 1, -1, -1):
+            if len(out) >= TURNS_KEEP:
+                break
+            entry = log[index]
+            item = self._entry(entry, index)
+            if item["thinking_words"]:
+                with_thinking += 1
+                if with_thinking > THINKING_TURNS:
+                    item = {**item, "thinking": "", "thinking_cut": False}
+            out.append(item)
+        return out
+
+    def _entry(self, entry: Any, index: int) -> dict[str, Any]:
+        """One thought-log entry as plain data, cached on the entry's revision (the thinking is split into words once)."""
+        cache = self.__dict__.setdefault("_entry_cache", {})
+        key = id(entry)
+        kept = cache.get(key)
+        if kept is not None and kept[0] is entry and kept[1] == entry.rev:
+            return kept[2]
+        thinking = str(entry.thinking or "") if entry.stream is None else ""
+        words = len(thinking.split())
+        item = {
+            "key": f"{entry.kind}:{entry.turn}:{entry.trigger}",
+            "turn": entry.turn, "kind": entry.kind, "trigger": entry.trigger,
+            "pending": bool(entry.pending), "skipped": bool(entry.skipped),
+            "comment": entry.comment, "reasoning": entry.reasoning[:REASONING_CHARS],
+            "actions": entry.actions, "result": entry.result[:RESULT_CHARS],
+            "problems": list(entry.problems), "sheet": entry.sheet[:REASONING_CHARS] if entry.sheet else "",
+            "changes": list(entry.changes[:8]),
+            "latency_s": entry.latency_s,
+            "thinking": thinking[:THINKING_CHARS], "thinking_cut": len(thinking) > THINKING_CHARS,
+            "thinking_words": words,
+        }
+        if len(cache) > 4 * TURNS_KEEP + 8:   # entries that left the log
+            live = {id(e) for e in self.live.log}
+            for k in [k for k in cache if k not in live]:
+                del cache[k]
+        cache[key] = (entry, entry.rev, item)
+        return item
+
+    def _thinking_now(self, thinking: bool) -> dict[str, Any] | None:
+        """The thinking of the call running now, as it streams in (its tail when long), or None."""
+        entry = getattr(self.live, "_current", None)
+        if not thinking or entry is None or entry.stream is None:
+            return None
+        text = entry.stream.view().thinking or ""
+        if not text.strip():
+            return None
+        return {"key": f"{entry.kind}:{entry.turn}:{entry.trigger}", "turn": entry.turn, "kind": entry.kind,
+                "text": text[-THINKING_LIVE_CHARS:], "cut": len(text) > THINKING_LIVE_CHARS,
+                "words": len(text.split())}
 
     def icon(self, key: str) -> bytes | None:
         return self.live.icons.get(key)

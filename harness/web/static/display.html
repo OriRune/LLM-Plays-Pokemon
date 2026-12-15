@@ -83,14 +83,21 @@
         <ul id="goalList"></ul>
       </div>
 
-      <div class="frame now" aria-live="polite">
+      <div class="frame now">
         <div class="head"><div class="label">Now</div><div class="turn" id="nowTurn"></div></div>
-        <div class="bubble empty" id="bubble"></div>
+        <div class="bubble empty" id="bubble" aria-live="polite"></div>
         <div class="said" id="bubbleSaid"></div>
         <div class="ticker" id="ticker"></div>
-        <div class="thinks"><b>THINKS</b><span id="thinks"></span></div>
-        <div class="does"><b>DOES</b><code id="does"></code></div>
-        <div class="result"><b>RESULT</b><span id="result"></span></div>
+        <div class="thinklive" id="thinkLive" hidden>
+          <div class="tlhead"><b>THINKING</b><span id="thinkLiveInfo"></span><button type="button" id="thinkFollow" hidden>newest ↓</button></div>
+          <div class="tltext" id="thinkLiveText" tabindex="0" aria-label="What the AI is thinking now"></div>
+        </div>
+        <div class="latest">
+          <div class="thinks"><b>THINKS</b><span id="thinks"></span></div>
+          <div class="does"><b>DOES</b><code id="does"></code></div>
+          <div class="result"><b>RESULT</b><span id="result"></span></div>
+        </div>
+        <div class="feed" id="feed" aria-label="The turns, newest first"></div>
       </div>
 
       <div class="frame miles" id="miles" tabindex="0" role="button" aria-label="Open the list of milestones">
@@ -100,7 +107,7 @@
     </div>
   </section>
 
-  <section class="frame">
+  <section class="frame partybox">
     <div class="label" style="margin-bottom:8px">Party</div>
     <div class="party nofoe" id="party"><div class="team" id="team"></div><div class="foes" id="foes"></div></div>
   </section>

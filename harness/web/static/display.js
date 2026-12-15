@@ -106,7 +106,7 @@
 
   const renderers = { link: renderLink, top: renderTop, control: renderControl, place: renderPlace, goals: renderGoals,
     now: renderNow, party: renderParty, story: renderStory, toast: renderToast, end: renderEnd, cards: renderCards,
-    inspect: renderLook, milestones: renderMilestones, comments: renderComments };
+    inspect: renderLook, milestones: renderMilestones, comments: renderComments, turns: renderFeed, thinking: renderLiveThinking };
   function render(k) { const f = renderers[k]; if (f) f(); }
   function renderAll() { for (const k of Object.keys(renderers)) render(k); fitGame(); }
 
@@ -121,7 +121,11 @@
       if (APP) { $("#nogameLinks").hidden = link.state === "attached"; if (link.state === "waiting") askWhy(); }
     }
     if (link.state === "waiting") g.hidden = true;
-    document.body.classList.toggle("nothing", APP && link.state === "waiting");   // nothing to show: no empty panels
+    const nothing = APP && link.state === "waiting";
+    if (nothing !== document.body.classList.contains("nothing")) {
+      document.body.classList.toggle("nothing", nothing);   // nothing to show: no empty panels
+      fitGame();
+    }
   }
 
   // the app knows more than "no run yet": a game that is just starting, or why it could not start
@@ -173,7 +177,7 @@
       const secs = Math.max(0, Date.now() / 1000 - now.status_since).toFixed(1);
       const t2 = $("#ticker"); t2.textContent = "";
       t2.appendChild(document.createTextNode(`${W(now.status, String(now.status || "").replace(/ the prompt/, "").replace(/^(thinking back): .*/, "$1")) || "thinking…"} ${secs} s `));
-      if (now.ticker) t2.appendChild(el("i", null, `· ${now.ticker}`));
+      if (now.ticker && !liveShown()) t2.appendChild(el("i", null, `· ${now.ticker}`));
     }
   }
 
@@ -314,6 +318,105 @@
     pumpBubble();
   }
   setInterval(pumpBubble, 200);
+
+
+  /* ------------------------------------------- the turns and the thinking (the Now column) */
+  // The column beside the game: the comment bubble and the status line on top, then the thinking as it streams (a
+  // block that follows the newest text unless the person has scrolled up in it), then the turns, newest first, each
+  // with what the model said, did and got, and its thinking folded under "Thinking (N words)". Entries are kept by key
+  // and only redrawn when they change, so a fold someone opened, and where they had scrolled to, stay put.
+  const feedNodes = new Map();   // key -> { node, sig }
+  const feedChoice = new Map();  // key -> open or folded, as the person chose
+  let streamedKey = null;        // the entry whose thinking streamed on this page (its fold starts open while newest)
+  let followLive = true;         // the thinking box keeps to its newest text until the person scrolls up in it
+  const liveShown = () => !OBS && !$("#thinkLive").hidden;
+  const words = (n) => `${fmt(n)} word${n === 1 ? "" : "s"}`;
+
+  function atEnd(box) { return box.scrollHeight - box.scrollTop - box.clientHeight < 28; }
+  function renderLiveThinking() {
+    const t = state.thinking, box = $("#thinkLive"), txt = $("#thinkLiveText");
+    if (!t || OBS) { box.hidden = true; $("#thinkFollow").hidden = true; tickClock(); return; }
+    if (box.hidden || t.key !== streamedKey) followLive = true;   // a new thinking starts at its newest text
+    streamedKey = t.key;
+    box.hidden = false;
+    $("#thinkLiveInfo").textContent = `${t.kind === "reflection" ? W("looking back", "thinking back") : `turn ${fmt(t.turn)}`} · ${words(t.words)}${t.cut ? W(" · only the newest part is here", " · only the newest part") : ""}`;
+    if (txt.textContent !== t.text) txt.textContent = t.text;
+    if (followLive) txt.scrollTop = txt.scrollHeight;
+    $("#thinkFollow").hidden = followLive;
+    tickClock();
+  }
+  // only the person's own scrolling decides (a resize or new text moving the end away does not stop the following)
+  let userScroll = 0;
+  for (const ev of ["wheel", "touchmove", "keydown", "pointerdown"]) $("#thinkLiveText").addEventListener(ev, () => { userScroll = Date.now(); }, { passive: true });
+  $("#thinkLiveText").addEventListener("scroll", () => {
+    if (Date.now() - userScroll > 1000) return;
+    followLive = atEnd($("#thinkLiveText")); $("#thinkFollow").hidden = followLive;
+  });
+  $("#thinkFollow").addEventListener("click", () => { const t = $("#thinkLiveText"); followLive = true; t.scrollTop = t.scrollHeight; $("#thinkFollow").hidden = true; });
+
+  const isEmpty = (t) => t.pending && !t.comment && !t.reasoning && !t.actions && !t.result && !(t.problems || []).length && !t.thinking_words && !t.sheet;
+  function entryHead(t) {
+    if (t.kind === "reflection") return [W("LOOKING BACK", "THINKING BACK"), `after turn ${fmt(t.turn)}${t.trigger ? " · " + t.trigger : ""}`];
+    if (t.kind === "character") return [W("CHARACTER SHEET", "ITS CHARACTER"), t.trigger === "start" ? "before turn 1" : `turn ${fmt(t.turn)}`];
+    if (t.kind === "manual") return [`TURN ${fmt(t.turn)}`, "played by hand"];
+    const bits = [];
+    if (t.skipped) bits.push("skipped");
+    else if (t.pending) bits.push(t.reasoning || t.actions ? "pressing…" : "thinking…");
+    if (typeof t.latency_s === "number") bits.push(`${t.latency_s.toFixed(1)} s`);
+    return [`TURN ${fmt(t.turn)}`, bits.join(" · ")];
+  }
+  function line(cls, label, text, code) {
+    const d = el("div", cls); d.appendChild(el("b", null, label)); d.appendChild(el(code ? "code" : "span", null, text)); return d;
+  }
+  function plainResult(t) {
+    // the words the model is told when its reply could not be read are about its reply format: not for this page
+    return APP && t.result && ((t.problems || []).length || /\bJSON\b/.test(t.result)) ? "Nothing was pressed: its answer could not be used. It tries again." : t.result;
+  }
+  function buildEntry(t, open) {
+    const a = el("article", `entry is-${t.kind}${t.pending ? " pending" : ""}${t.skipped ? " skipped" : ""}`);
+    const [head, sub] = entryHead(t), h = el("div", "ehead");
+    h.appendChild(el("b", null, head)); if (sub) h.appendChild(el("span", "t", sub)); a.appendChild(h);
+    if (t.comment) a.appendChild(el("p", "ecomment", `“${t.comment}”`));
+    if (t.thinking) {
+      const det = el("details", "thought"); det.open = open;
+      const sum = el("summary", null, `Thinking (${words(t.thinking_words)})`);
+      sum.addEventListener("click", () => feedChoice.set(t.key, !det.open));
+      const body = el("div", "ttext", t.thinking + (t.thinking_cut ? W("\n\n… (the rest is in the console)", "\n\n… (it went on)") : ""));
+      body.tabIndex = 0;
+      det.append(sum, body); a.appendChild(det);
+    } else if (t.thinking_words) a.appendChild(el("div", "thoughtnote", W(`Thinking: ${words(t.thinking_words)} (only the newest turns keep it here; the console has it all)`, `Thinking: ${words(t.thinking_words)}`)));
+    if (t.sheet) { const p = el("p", "sheettext", t.sheet); a.appendChild(p); }
+    if (t.reasoning) a.appendChild(line("thinks", t.kind === "reflection" ? "SEES" : "THINKS", t.reasoning));
+    if (t.actions) a.appendChild(line("does", "DOES", t.actions, true));
+    const result = plainResult(t);
+    if (result && t.kind !== "reflection") a.appendChild(line("result", "RESULT", result));
+    for (const c of t.changes || []) a.appendChild(el("div", "echange", `✎ ${c}`));
+    for (const pr of t.problems || []) a.appendChild(el("div", "eproblem", APP ? "It gave an answer we could not use." : pr));
+    return a;
+  }
+  function renderFeed() {
+    const feed = $("#feed"), list = (state.turns || []).filter((t) => !isEmpty(t));
+    const keep = new Set();
+    for (const p of feed.querySelectorAll(":scope > p.none")) p.remove();
+    list.forEach((t, i) => {
+      keep.add(t.key);
+      const open = feedChoice.has(t.key) ? feedChoice.get(t.key) : i === 0 && t.key === streamedKey;
+      const sig = JSON.stringify(t) + (open ? "|o" : "|c");
+      let item = feedNodes.get(t.key);
+      if (!item || item.sig !== sig) {
+        const node = buildEntry(t, open);
+        if (item) {   // keep where the person had scrolled to inside its thinking
+          const old = item.node.querySelector(".ttext"), fresh = node.querySelector(".ttext");
+          if (old && fresh) requestAnimationFrame(() => { fresh.scrollTop = old.scrollTop; });
+          item.node.replaceWith(node);
+        }
+        item = { node, sig }; feedNodes.set(t.key, item);
+      }
+      if (feed.children[i] !== item.node) feed.insertBefore(item.node, feed.children[i] || null);
+    });
+    for (const [key, item] of feedNodes) if (!keep.has(key)) { item.node.remove(); feedNodes.delete(key); feedChoice.delete(key); }
+    if (!list.length) feed.appendChild(el("p", "none", "No turns yet."));
+  }
 
   function hpColor(f) { return f > 0.5 ? "var(--hp-good)" : f > 0.2 ? "var(--hp-mid)" : "var(--hp-low)"; }
   function hpRow(m, foe) {
@@ -529,6 +632,7 @@
 
   /* --------------------------------------------------------------- the frame */
 
+  const SCREEN_EDGE_WIDE = 24;   // side by side: the screen's padding (8 a side), its frame (2) and the picture's border (2)
   function fitGame() {
     const g = $("#game"), screen = $("#screen");
     if (OBS) {
@@ -537,6 +641,25 @@
       const w = LAYOUT === "obs-game" ? innerWidth : screen.clientWidth, h = LAYOUT === "obs-game" ? innerHeight : screen.clientHeight;
       const k = Math.max(1, Math.floor(Math.min((w - pad) / gameW, (h - pad) / gameH)));
       g.style.width = (gameW * k) + "px"; g.style.height = (gameH * k) + "px";
+      return;
+    }
+    if (innerWidth > 1100 && !document.body.classList.contains("nothing")) {
+      // side by side: the Now column takes the room beside the game and the whole height under the top bar; the game
+      // is the largest whole-number scale that leaves the column at least 40% of the width (380 px at the least) and
+      // leaves 100 px of the height for the panels under it (the column stays in sight when the page scrolls to them)
+      const wrap = $(".wrap"), ws = getComputedStyle(wrap);
+      const stageW = wrap.clientWidth - parseFloat(ws.paddingLeft) - parseFloat(ws.paddingRight);
+      const stageTop = $(".top").getBoundingClientRect().bottom + scrollY + 12;
+      const availH = Math.max(320, innerHeight - stageTop - parseFloat(ws.paddingBottom));
+      const roomW = stageW - 12 - Math.max(380, stageW * 0.4) - SCREEN_EDGE_WIDE;
+      let k = 1;
+      while (k < 8 && gameW * (k + 1) <= roomW && gameH * (k + 1) + SCREEN_EDGE_WIDE <= availH - 100) k++;
+      g.style.width = (gameW * k) + "px"; g.style.height = (gameH * k) + "px";
+      const root = document.documentElement.style;
+      root.setProperty("--left-w", (gameW * k + SCREEN_EDGE_WIDE) + "px");
+      document.body.classList.toggle("leftnarrow", gameW * k + SCREEN_EDGE_WIDE < 900);   // the milestones go under the place
+      root.setProperty("--col-h", Math.round(availH) + "px");
+      $("#scaleCap").textContent = g.title = `game picture, ${gameW}×${gameH} shown at ${k}×`;   // the caption itself is hidden here
       return;
     }
     const cs = getComputedStyle(screen);
@@ -555,6 +678,8 @@
     $("#scaleCap").textContent = `game picture, ${gameW}×${gameH} shown at ${k}×`;
   }
   addEventListener("resize", fitGame);
+  // the top bar can grow a line (a button that comes and goes): the column under it follows
+  if (window.ResizeObserver) new ResizeObserver(() => fitGame()).observe($(".top"));
   $("#game").addEventListener("load", () => { const g = $("#game"); if (g.naturalWidth && (g.naturalWidth !== gameW || g.naturalHeight !== gameH)) { gameW = g.naturalWidth; gameH = g.naturalHeight; fitGame(); } });
 
   /* ------------------------------------------------------------- the controls */
@@ -818,7 +943,7 @@
     if (c.looking && e.key === "Escape") { post("inspect", { mode: "end" }); return; }
     if (c.playing && e.key === "Escape") { post("control", { mode: "release" }); return; }
     if (document.body.classList.contains("stream")) { if (!OBS && (e.key === "s" || e.key === "S")) { document.body.classList.remove("stream"); notice(W("Controls shown", "Here they are again")); } return; }
-    if (e.key === " " && !(e.target.closest && e.target.closest("button"))) { e.preventDefault(); if (c.can_send) togglePause(); }
+    if (e.key === " " && !(e.target.closest && e.target.closest("button, summary, .tltext, .ttext"))) { e.preventDefault(); if (c.can_send) togglePause(); }
     if ((e.key === "n" || e.key === "N") && c.can_send && c.paused && !c.playing && !c.stepping) post("step");
   });
 

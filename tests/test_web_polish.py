@@ -214,3 +214,71 @@ def test_the_server_fills_in_the_turns_of_milestones_the_trial_began_with(tmp_pa
     assert http.view()["milestones"] == [{"name": "left_house", "title": "Left House", "turn": 3, "place": "Pallet Town",
                                           "kind": "milestone", "icon": None, "earlier": True}]
     bus.close()
+
+
+# ------------------------------------------------------------------- the Now column: turns and thinking
+
+
+def _turn(view, turn, *, thinking="", comment="", stream=True):
+    """One played turn: its thinking streamed piece by piece (when ``stream``), then the reply and the result."""
+    ev = lambda name, data: view.handle({"kind": "event", "name": name, "data": data})  # noqa: E731
+    ev("turn_start", {"turn": turn})
+    ev("model_call", {"turn": turn, "attempt": 0})
+    if thinking and stream:
+        for word in thinking.split(" "):
+            view.handle({"kind": "delta", "part": "thinking", "text": word + " "})
+    ev("reply", {"turn": turn, "thinking": thinking, "comment": comment, "reasoning": f"reasoning {turn}",
+                 "actions": "RIGHT", "latency_s": 2.0})
+    ev("turn_end", {"turn": turn, "feedback": f"Now at x={turn}."})
+
+
+def test_the_turns_go_to_the_page_newest_first_with_their_thinking_kept_for_the_newest_few():
+    from harness.web import view as view_module
+
+    view = _view()
+    assert "turns" in SECTIONS and "thinking" in SECTIONS
+    for n in range(1, 16):
+        _turn(view, n, thinking=f"thought number {n} " * 5 if n % 2 else "", comment="Onward!" if n == 15 else "")
+    turns = view.view()["turns"]
+    assert len(turns) == view_module.TURNS_KEEP and [t["turn"] for t in turns][:3] == [15, 14, 13]
+    first = turns[0]
+    assert first["comment"] == "Onward!" and first["reasoning"] == "reasoning 15" and first["actions"] == "RIGHT"
+    assert first["result"] == "Now at x=15." and not first["pending"] and first["key"] == "turn:15:"
+    with_text = [t["turn"] for t in turns if t["thinking"]]
+    assert with_text == [15, 13, 11]                                      # the newest THINKING_TURNS with any
+    assert all(t["thinking_words"] == 15 for t in turns if t["turn"] % 2)  # older ones still say how long it was
+    assert all(t["thinking_words"] == 0 for t in turns if t["turn"] % 2 == 0)
+    assert view.view()["thinking"] is None                                # nothing is streaming
+
+
+def test_the_thinking_streams_into_its_own_section_and_long_thinking_is_capped():
+    from harness.web import view as view_module
+
+    view = _view()
+    view.handle({"kind": "event", "name": "turn_start", "data": {"turn": 3}})
+    view.handle({"kind": "event", "name": "model_call", "data": {"turn": 3, "attempt": 0}})
+    for word in ("Okay,", "let", "me", "look.\n\nWait,", "the", "sign."):
+        view.handle({"kind": "delta", "part": "thinking", "text": word + " "})
+    live = view.view()["thinking"]
+    assert live["turn"] == 3 and live["kind"] == "turn" and live["words"] == 7 and not live["cut"]
+    assert live["text"].startswith("Okay, let me look.\n\nWait,")         # lines kept: the page shows it as a block
+    assert view.view()["turns"][0]["thinking"] == ""                      # not twice while it streams
+    view.handle({"kind": "delta", "part": "thinking", "text": "x" * view_module.THINKING_LIVE_CHARS})
+    live = view.view()["thinking"]
+    assert live["cut"] and len(live["text"]) == view_module.THINKING_LIVE_CHARS and live["text"].endswith("xxx")
+    long = "word " * (view_module.THINKING_CHARS // 4)
+    view.handle({"kind": "event", "name": "reply", "data": {"turn": 3, "thinking": long, "reasoning": "go", "actions": "A"}})
+    assert view.view()["thinking"] is None                                # the reply came: the thinking is the turn's now
+    entry = view.view()["turns"][0]
+    assert entry["thinking_cut"] and len(entry["thinking"]) == view_module.THINKING_CHARS
+    assert entry["thinking_words"] == view_module.THINKING_CHARS // 4
+
+
+def test_the_page_draws_the_turns_and_the_thinking_and_keeps_the_obs_screens_as_they_were():
+    js, html, css = ((STATIC / f"display.{x}").read_text() for x in ("js", "html", "css"))
+    assert "turns: renderFeed" in js and "thinking: renderLiveThinking" in js
+    for part in ('id="feed"', 'id="thinkLive"', 'id="thinkLiveText"', 'id="thinkFollow"', 'class="latest"'):
+        assert part in html, part
+    assert "body.obs #feed, body.obs #thinkLive { display: none !important; }" in css      # nothing scrolls there
+    assert "body:not(.obs) .now .latest { display: none; }" in css
+    assert "Thinking (${words(t.thinking_words)})" in js                                   # the fold under each turn
