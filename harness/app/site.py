@@ -26,7 +26,7 @@ from harness.app import practice as practice_module
 from harness.app.gameconfig import STARTS, Player
 from harness.app.games import Game, Games, write_record
 from harness.app.keys import KeyStore
-from harness.app.levels import DEFAULT, GETS, LEVELS, MEMORY_GETS, NOTEPAD_GETS, RANK, STEPS as ROAD_STEPS
+from harness.app.levels import DEFAULT, GETS_MORE, LEVELS, MEMORY_GETS, NOTEPAD_GETS, RANK, STEP_NAMES, TESTED
 from harness.core.config import ConfigError
 from harness.web.launcher import LaunchError, Launcher
 from harness.web.models import KEY_ENV, OPENROUTER, Fetch, http_json
@@ -594,9 +594,10 @@ class AppSite:
             "practice": practice,
             "key": self.keys.read() is not None,
             "credit": self.kept.get("credit"),
-            "levels": [{**asdict(lv), "share": max(1, round(100 * lv.reached / ROAD_STEPS))}
-                       for lv in sorted(LEVELS, key=lambda lv: RANK[lv.key])],  # least help first: each card adds to the one above
-            "gets": [{"text": text, "from": rank, "memory": text == MEMORY_GETS, "notepad": text == NOTEPAD_GETS} for text, rank in GETS],
+            "levels": [asdict(lv) for lv in sorted(LEVELS, key=lambda lv: RANK[lv.key])],  # least help first: each card adds to the one above
+            "gets": [{"text": text, "from": rank, "more": more, "memory": text == MEMORY_GETS, "notepad": text == NOTEPAD_GETS}
+                     for text, rank, more in GETS_MORE],
+            "steps": list(STEP_NAMES), "tested": TESTED,
             "rank": RANK,
             "chosen": {"level": self.kept.get("level", DEFAULT), "start": self.kept.get("start", "beginning"),
                        "character": bool(self.kept.get("character", True)), "limit": self.kept.get("limit", DEFAULT_LIMIT)},

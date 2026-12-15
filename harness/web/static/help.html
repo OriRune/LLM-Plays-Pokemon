@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<title>About the help - LLM Plays Pokemon</title>
+<link rel="stylesheet" href="/static/start.css">
+</head>
+<body>
+<nav aria-label="Main"><span class="brand">LLM Plays Pokemon</span>
+<a href="/start">New game</a><a href="/display">Watch</a><a href="/games">My games</a></nav>
+<main id="main" class="about">
+<h1>About the help</h1>
+<p>How much help the AI gets changes a great deal how far it gets. This page says what each level gives,
+why there is help at all, and what our own tests show.</p>
+
+<section class="frame">
+<h2>Why there is help</h2>
+<p>This project began as an experiment: how small can an AI model be and still play, at each level of help?</p>
+<p>Help never tells the AI where to go or what the story wants. It only shows it true things the game itself knows,
+such as the words on screen or where the player stands. With full help it also does some of the walking, when the AI
+asks for it.</p>
+</section>
+
+<section class="frame">
+<h2>What each level gives</h2>
+<div id="levels"><p>One moment…</p></div>
+<p class="small">A personality (on by default) needs to remember who it is, so it brings a memory of its own at every
+level. With less than full help that memory takes the notepad’s place, which helps the AI a little.</p>
+</section>
+
+<section class="frame">
+<h2>What our tests show</h2>
+<div id="tests"><p>One moment…</p></div>
+<h3>Read this with care</h3>
+<ul class="plain">
+<li><b>One game says little.</b> In another test, the same model with the same help got its first Pokémon at turn
+27, 42 or 176, depending only on chance (Qwen3.6 35B, online, Nov 30, 2026). The games above are one each.</li>
+<li><b>“On its own” was tried only once.</b> That one game is all we know of it. It is on the start page as an
+experiment, not as a way to watch a game.</li>
+<li><b>Small models do less.</b> Models that run on your own computer have done much less than large ones with the
+same help. With full help, several of them (Gemma 4 12B, Qwen3.6 35B, Qwen 4 35B) reached Viridian City or further,
+and the largest have played long games well past the first badge.</li>
+</ul>
+</section>
+
+<section class="frame">
+<h2>See for yourself</h2>
+<p>Everything the AI is given each turn, and everything it answers, is kept. While a game is going, open the menu
+(≡) on the Watch page and choose Console to read it turn by turn: the picture, the text, and what it thought.</p>
+</section>
+
+<p><a class="btn" href="/start">Back to the start page</a></p>
+</main>
+<noscript><p style="padding:20px">Part of this page needs JavaScript.</p></noscript>
+<script src="/static/help.js"></script>
+</body>
+</html>

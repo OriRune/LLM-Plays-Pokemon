@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from harness.app.levels import DEFAULT, FOLDER, GETS, LEVELS, RANK, level_table
+from harness.app.levels import DEFAULT, FOLDER, GETS, LEVELS, RANK, STEP_NAMES, STEPS, level, level_table
 from harness.core.config import OPT_IN_SWITCHES, load_config, parse_config, to_toml
 from harness.gen3.scenarios import find_scenario, scenario_table
 
@@ -29,6 +29,15 @@ def test_each_level_loads_and_full_is_the_default():
     with pytest.raises(KeyError):
         level_table("everything")
     assert {rank for _, rank in GETS} == set(RANK.values())
+
+
+def test_what_the_page_says_of_each_level():
+    """The tested games: full help reached every step, some help three, on its own none; only "On its own" warns."""
+    assert STEPS == len(STEP_NAMES) == 8
+    assert [(lv.key, lv.reached, lv.turns) for lv in LEVELS] == [("full", 8, 500), ("some", 3, 200), ("own", 0, 200)]
+    assert [lv.key for lv in LEVELS if lv.warning] == ["own"]
+    assert all(lv.for_what and lv.about and lv.result for lv in LEVELS)
+    assert level("full").for_what.startswith("What our long games use")
 
 
 def test_full_help_is_what_the_long_games_play_with():

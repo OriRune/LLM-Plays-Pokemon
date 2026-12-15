@@ -74,14 +74,31 @@ played; continue any of them from its last save.
 
 ### How much help
 
-- **Full help** (the default): the AI is told what the game knows (where it is, its team, what is on screen as
-  text, a map of what it has explored) and can walk to a place by name.
-- **Some help**: the text on screen, the basic facts and a notepad; it walks step by step.
-- **On its own**: only the picture, like a person playing.
+- **Full help** (the default, recommended): what our long games use, and the most fun to watch. On top of what
+  Some help gives, the AI gets a map of what it has seen, its own goals and a memory of what it learned, a pointer
+  to the nearest place it has not looked at, and it can walk to a spot or a place by name and choose menu entries
+  by name.
+- **Some help**: the basics, to compare with full help. On top of the picture, the AI gets the words on screen,
+  where it is, its team and its bag, what its last presses did, a notice when it seems to go in circles, and a
+  notepad it writes itself.
+- **On its own**: an experiment. The AI gets the game picture and nothing else (and a list of the buttons it
+  pressed in its last few turns).
 
-Small models need full help to get anywhere. In our own tests with full help, a 35B model running on one
-graphics card crossed Mt. Moon and won the Cascade Badge (from a save past the first gym), and strong online
-models went much further.
+Help never tells the AI where to go or what the story wants: it only shows true things the game knows, and with
+full help it does some of the walking when the AI asks. The experiment behind the project is how small a model can
+be at each level of help.
+
+What our tests show: Claude Haiku 5.5, a strong online model, played one game at each level (Nov 30, 2026). With
+full help it won the first badge at turn 454 of 500; with some help it got its first Pokémon at turn 98 and had the
+first rival battle at turn 105, then nothing more in 200 turns; on its own it never left the bedroom in 200 turns.
+That is the only game we have run on its own. One game says little: the same model with the same help can do much
+better or worse (in another test, Qwen3.6 35B online got its first Pokémon at turn 27, 42 or 176, depending only
+on chance). Models on your own computer have done much less than large ones with the same help; with full help,
+several (Gemma 4 12B, Qwen3.6 35B, Qwen 4 35B) reached Viridian City or further, and the largest have played long
+games well past the first badge.
+
+The **Play** step links to a page that says all this ("What the help does, and what our tests show"). While a
+game is going, the Watch page's menu (≡) has a **Console** showing everything the AI was given each turn.
 
 ### Personality
 

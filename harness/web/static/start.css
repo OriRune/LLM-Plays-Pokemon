@@ -64,10 +64,22 @@ main { max-width: 1240px; margin: auto; padding: clamp(18px, 3vw, 36px) max(16px
 .pick b { font: 700 20px var(--pixel); margin-right: 8px; }
 .pick b.plain { font-family: var(--text); overflow-wrap: anywhere; }
 .pick span span { display: block; color: var(--dim); }
+.pick span .lead { color: var(--cream); font-weight: 700; }
 .tag { display: inline-block !important; font-size: 15px; color: var(--ink) !important; background: var(--teal); border-radius: 3px; padding: 0 8px; }
 .tag.quiet { background: var(--dim); }
 .tag.warn { background: var(--amber); }
 .bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin-top: 18px; }
+.sees + .less { margin: 16px 0 8px; font-size: 17px; color: var(--dim); }
+.reached { width: 100%; border-collapse: collapse; margin: 12px 0 0; font-size: 16px; line-height: 1.3; }
+.reached th, .reached td { padding: 6px 6px; border-bottom: 1px solid var(--shade); }
+.reached thead th { font: 700 15px var(--pixel); color: var(--dim); text-align: center; vertical-align: bottom; width: 19%; }
+.reached thead th:first-child { text-align: left; width: auto; }
+.reached tbody th { text-align: left; font-weight: 400; }
+.reached td { text-align: center; }
+.reached td .tick { display: inline-block; margin: 0; vertical-align: middle; }
+.reached .on { background: #34488a; }
+.reached thead .on { color: var(--ink); background: var(--amber); border-radius: 4px 4px 0 0; }
+.reached .turns th, .reached .turns td { border-bottom: 0; color: var(--dim); font-size: 15px; }
 .road div { height: 16px; background: var(--night); border-radius: 3px; overflow: hidden; margin: 4px 0 12px; }
 .road i { display: block; height: 100%; background: var(--amber); transition: width .3s; }
 .sum { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 18px; margin: 0 0 14px; }
@@ -100,6 +112,16 @@ blockquote { margin: 0 0 14px; padding: 12px 14px; background: var(--cream); col
 .shot { display: block; width: 100%; height: auto; aspect-ratio: 3/2; image-rendering: pixelated; border: 3px solid var(--ink); border-radius: 3px; margin-bottom: 12px; }
 a.link { font-weight: 700; padding: 8px 2px; }
 .goon { background: #3a3050; border: 2px solid var(--amber); border-radius: 6px; padding: 10px 14px; max-width: none; }
+.about { max-width: 860px; display: grid; gap: 20px; }
+.about > p { margin: 0; }
+.about h3 { margin: 16px 0 6px; }
+.about .level { padding: 4px 0 10px; border-bottom: 2px solid var(--shade); }
+.about .level:last-child { border-bottom: 0; }
+.about .level h3 { margin-top: 10px; }
+.about .lead { color: var(--cream); font-weight: 700; margin: 4px 0 8px; }
+.gets, .plain { margin: 0 0 12px; padding-left: 22px; display: grid; gap: 8px; }
+.gets b { display: block; }
+.gets span { color: var(--dim); }
 @media (max-width: 860px) { .two { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 560px) { nav { gap: 4px; padding: 10px 12px; } nav .brand { flex: 1 0 100%; } nav a { flex: 1; text-align: center; padding: 8px 6px; } .frame { padding: 14px; } .steps button { padding: 8px 12px; } .drop { min-height: 190px; } }
+@media (max-width: 560px) { .reached { font-size: 15px; } .reached th, .reached td { padding: 6px 3px; } nav { gap: 4px; padding: 10px 12px; } nav .brand { flex: 1 0 100%; } nav a { flex: 1; text-align: center; padding: 8px 6px; } .frame { padding: 14px; } .steps button { padding: 8px 12px; } .drop { min-height: 190px; } }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; transition: none !important; } }

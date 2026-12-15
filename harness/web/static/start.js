@@ -35,10 +35,11 @@ function svg(kind) {
     dash: '<svg class="tick" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 10h10" fill="none" stroke="#a3aecb" stroke-width="3"/></svg>',
     good: '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#68d878"/><path d="M9 18l6 6 11-13" fill="none" stroke="#080810" stroke-width="4"/></svg>',
     bad: '<svg viewBox="0 0 34 34" aria-hidden="true"><path d="M17 2l16 29H1z" fill="#f8b840"/><path d="M17 12v10m0 3v4" stroke="#080810" stroke-width="4"/></svg>',
+    note: '<svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="16" fill="#68d8d0"/><path d="M17 14v12m0-18v3" stroke="#080810" stroke-width="4"/></svg>',
   }[kind];
   return t.content.firstChild;
 }
-const msg = (kind, title, ...text) => h("div", { class: "msg", role: kind === "bad" ? "alert" : null }, svg(kind),
+const msg = (kind, title, ...text) => h("div", { class: "msg", role: kind === "bad" ? "alert" : kind === "note" ? "status" : null }, svg(kind),
   h("div", {}, h("h3", {}, title), text.filter(Boolean).map(t => h("p", {}, t))));
 const button = (text, on, cls, attrs) => h("button", { type: "button", class: cls, onclick: on, "data-key": text, ...attrs }, text);
 const tag = (text, cls) => h("span", { class: "tag " + (cls || "") }, text);
@@ -66,7 +67,8 @@ function choices(label, items, chosen, on) {       // a group of cards, one of w
         on(next.value);
         main.querySelector(`[data-key="${CSS.escape(`${label}:${next.value}`)}"]`)?.focus();
       } },
-      h("i", { class: "dot" }), h("span", {}, h("b", { class: item.plain ? "plain" : null }, item.name), item.tags, h("span", {}, item.about))));
+      h("i", { class: "dot" }), h("span", {}, h("b", { class: item.plain ? "plain" : null }, item.name), item.tags,
+        item.lead && h("span", { class: "lead" }, item.lead), h("span", {}, item.about))));
   }
   return group;
 }
@@ -326,16 +328,10 @@ function stepPlay() {
   const starting = U.starting || U.busy === "play";
   return [title("How much help should it get?", "The more help, the further it gets. You can change it later under My games."),
     h("div", { class: "two" }, h("section", { class: "stack" },
-        choices("How much help", S.levels.map(l => ({ value: l.key, name: l.name, tags: tags[l.key], about: l.key === "own" && !S.ai.pictures ? "Not for this AI: it cannot see the picture, so nothing would be left." : l.about,
-          off: l.key === "own" && !S.ai.pictures })), level, v => set("level", v)),
-        level === "own" && msg("bad", "Expect very little", (online ? "Even a strong online model never left the first room in 200 turns." : "A model on your own computer will most likely never leave the first room.") + " Full help is much more fun to watch."),
-        h("div", { class: "frame" }, h("h3", {}, "How far each got in our own test"), h("div", { class: "road", style: "margin-top:14px" }, S.levels.map(l => [`${l.name}: ${l.result}`, h("div", {}, h("i", { style: `width:${l.share}%` }))])),
-          h("p", { class: "small", style: "margin:0" }, "Bars: steps reached of the 8 up to the first badge. Claude Haiku 5.5, one game each, 500 turns with full help and 200 for the other two. Your game will differ."))),
+        levelCards(S.ai, tags, level, set),
+        level === "own" && ownWarning(online), aboutLink(), testTable(level)),
       h("section", { class: "stack" },
-        h("div", { class: "frame" }, h("h2", {}, "What the AI gets"), h("ul", { class: "sees" }, S.gets.map(g => {
-          const on = (g.from <= rank || (g.memory && character)) && !(g.from === 0 && !S.ai.pictures)
-            && !(g.notepad && character && rank < S.rank.full);  // below full help the personality's memory takes the notepad's place
-          const li = check(g.text, on); if (!on) li.className = "off"; return li; }))),
+        getsBox(rank, character, S.ai.pictures),
         h("div", { class: "frame" },
           personality(character, level, set),
           h("div", { class: "field" }, h("label", { for: "start" }, "Start from"), h("select", { id: "start", "data-key": "start", onchange: e => set("start", e.target.value) },
@@ -348,6 +344,36 @@ function stepPlay() {
           button(starting ? "Starting the game…" : "Play", () => play(level, start, character, limit), "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. To start a new one, watch it and choose “Save and stop” in its menu (≡)."),
           starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];
+}
+// The three levels (S.levels, from harness/app/levels): cards to choose from, the warning on "On its own", what the AI
+// gets, and how far the tested model got with each.
+const NO_PICTURES = "Not for this AI: it cannot see the picture, so nothing would be left.";
+const levelCards = (ai, tags, level, set) => choices("How much help", S.levels.map(l => ({ value: l.key, name: l.name, tags: tags[l.key],
+  lead: l.key === "own" && !ai.pictures ? null : l.for_what, about: l.key === "own" && !ai.pictures ? NO_PICTURES : l.about,
+  off: l.key === "own" && !ai.pictures })), level, v => set("level", v));
+const ownWarning = online => msg("note", "An experiment, not much to watch", S.levels.find(l => l.key === "own").warning,
+  online ? null : "Models on your own computer have done much less than large online ones with the same help.",
+  "Full help is much more fun to watch.");
+const aboutLink = () => h("p", { class: "small", style: "margin:0" },
+  h("a", { href: "/static/help.html", target: "_blank", rel: "noopener", "data-key": "about-help" }, "What the help does, and what our tests show"), " (opens in a new tab)");
+function getsBox(rank, character, pictures) {
+  const gets = S.gets.map(g => ({ ...g, on: (g.from <= rank || (g.memory && character)) && !(g.from === 0 && !pictures)
+    && !(g.notepad && character && rank < S.rank.full) }));  // below full help the personality's memory takes the notepad's place
+  const missing = gets.filter(g => !g.on).map(g => {
+    const li = check(g.from === 0 && !pictures ? `${g.text} (this AI cannot see pictures)` : g.text, false); li.className = "off"; return li; });
+  return h("div", { class: "frame" }, h("h2", {}, "What the AI gets"), h("ul", { class: "sees" }, gets.filter(g => g.on).map(g => check(g.text))),
+    missing.length > 0 && [h("h3", { class: "less" }, "Not at this level"), h("ul", { class: "sees" }, missing)]);
+}
+function testTable(chosen) {
+  const now = S.levels.find(l => l.key === chosen);
+  const cell = (l, ok) => h("td", { class: l.key === chosen ? "on" : null }, svg(ok ? "tick" : "dash"), h("span", { class: "sr" }, ok ? "reached" : "not reached"));
+  return h("div", { class: "frame" }, h("h3", {}, "How far a strong model got in our test"),
+    h("table", { class: "reached" },
+      h("thead", {}, h("tr", {}, h("th", { scope: "col" }, "Step"), S.levels.map(l => h("th", { scope: "col", class: l.key === chosen ? "on" : null }, l.name)))),
+      h("tbody", {}, S.steps.map((step, i) => h("tr", {}, h("th", { scope: "row" }, `${i + 1}. ${step}`), S.levels.map(l => cell(l, i < l.reached)))),
+        h("tr", { class: "turns" }, h("th", { scope: "row" }, "Turns played"), S.levels.map(l => h("td", { class: l.key === chosen ? "on" : null }, String(l.turns)))))),
+    now && h("p", { style: "margin:12px 0 6px" }, `With ${now.name}, it ${now.result}.`),
+    h("p", { class: "small", style: "margin:0" }, `${S.tested}. One game says little: another game can go much better or worse, and yours will differ.`));
 }
 // A personality needs a memory of its own: with less than full help, it brings one (the notepad's place).
 const personality = (character, level, set) => h("label", { class: "opt" },
@@ -380,8 +406,8 @@ function stepGoOn() {
   const set = (k, v) => { U[k] = v; draw(); };
   return [title("Go on with this game", "It goes on from its last save. You can change how much help it gets first."),
     h("div", { class: "two" }, h("section", { class: "stack" },
-        choices("How much help", S.levels.map(l => ({ value: l.key, name: l.name, tags: l.key === g.level ? tag("As before", "quiet") : null,
-          about: l.key === "own" && !ai.pictures ? "Not for this AI: it cannot see the picture, so nothing would be left." : l.about, off: l.key === "own" && !ai.pictures })), level, v => set("level", v)),
+        levelCards(ai, g.level ? { [g.level]: tag("As before", "quiet") } : {}, level, set),
+        level === "own" && ownWarning(online), aboutLink(),
         less && msg("bad", "It will forget what it wrote down", "Its goals and its memory belong to the help it has now. They do not come back if you choose more help again later.")),
       h("section", { class: "stack" },
         h("div", { class: "frame" }, gameHead(g)),

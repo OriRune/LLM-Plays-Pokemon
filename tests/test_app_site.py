@@ -204,6 +204,10 @@ def test_the_page_and_its_token(tmp_path):
         status, page, _ = http.get("/start")
         assert status == 200 and b"start.js" in page
         assert http.get("/static/start.js")[0] == 200 and http.get("/static/start.css")[0] == 200
+        status, about, _ = http.get("/static/help.html")
+        assert status == 200 and b"help.js" in about and http.get("/static/help.js")[0] == 200
+        state = http.json("/api/app/state")
+        assert len(state["steps"]) == 8 and state["tested"] and all(g["more"] for g in state["gets"])
         assert http.json("/api/app/state")["ok"]
         assert http.get("/api/app/state", token=False)[0] == 403
         assert http.get("/api/app/nope")[0] == 404
@@ -292,6 +296,9 @@ def test_no_jargon_on_the_page():
     shown = re.findall(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', (static / "start.js").read_text(encoding="utf-8"))
     texts = [a or b for a, b in shown if " " in (a or b) and re.match(r"[A-Z]", a or b)]
     assert len(texts) > 60
+    about = re.findall(r'"((?:[^"\\]|\\.)*)"|`([^`]*)`', (static / "help.js").read_text(encoding="utf-8"))
+    texts += [a or b for a, b in about if " " in (a or b) and re.match(r"[A-Z]", a or b)]
+    texts.append(re.sub(r"<[^>]+>", " ", (static / "help.html").read_text(encoding="utf-8")))  # the page "About the help"
     for module in (levels, practice, gamefile, games, finder, site_module, keys):
         tree = ast.parse(Path(module.__file__).read_text(encoding="utf-8"))
         about = {id(n.value) for n in ast.walk(tree) if isinstance(n, ast.Expr)}  # docstrings
