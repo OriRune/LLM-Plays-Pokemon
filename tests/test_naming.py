@@ -172,6 +172,8 @@ def test_rom_a_choose_on_the_naming_screen_says_how_a_name_is_entered(rom_path, 
             adapter.act([action_from_json(x, "actions") for x in rec["actions"]], auto_advance_text=True,
                         walk_around=WalkAround(2, 4))
     assert o.dialog_text.startswith("BULBASAUR's nickname?")
+    from harness.gen3.adapter import TYPE_NAME_LINE
+    assert o.dialog_text.endswith("\n" + TYPE_NAME_LINE) is naming          # the screen's text says how, there
     r = adapter.act([Choose("K")], auto_advance_text=True)
     if naming:
         assert 'this is the naming screen: letters are typed, not chosen: send {"type": "NAME"} with the whole name' \

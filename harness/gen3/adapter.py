@@ -389,6 +389,12 @@ class _ReadingExecutor(Executor):
         return facts, cleared
 
 
+#: Under the ``naming`` switch, the last line of the naming screen's text: the rules say it once at the top of
+#: the prompt, and in the app's first real game Qwen3.6 35B pressed its way through 25 turns of letters beside
+#: a keyboard that never mentioned it.
+TYPE_NAME_LINE = 'To enter a whole name at once, send {"type": "NAME"}: it clears what is there, types it and confirms.'
+
+
 class Gen3Adapter:
     """One adapter per trial. See the module docstring."""
 
@@ -885,6 +891,9 @@ class Gen3Adapter:
             menu = self.executor.menu_reading().menu     # the same frame as the facts: nothing stepped since
             if menu is not None:
                 dialog = choice_text(menu, types=self.choice_types)
+        if self.executor.naming and dialog and facts.mode_state is not None \
+                and facts.mode_state.detail == "naming_screen":
+            dialog += "\n" + TYPE_NAME_LINE    # where the name is typed (the app's first real game, Dec 14, 2026)
         self.transcript.see_prompt(facts.data, dialog, self.events.acts)   # WP8.52: move types shown
         return Observation(
             screenshot=self.bridge.frame(),
