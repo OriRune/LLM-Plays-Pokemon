@@ -363,11 +363,11 @@ def test_a_closed_side_no_ground_shows_is_not_told_as_not_seen():
     middle = Part(0, frozenset(reach), "part")
     ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle,), {t: 0 for t in reach})}, {})
     text = ex.text("1.1", 20, 20, ways)
-    assert "Not seen yet: how far this place goes to the south (no way found from here)." in text     # a map may connect
+    assert "Not seen yet: how far this place goes to the south (beyond anything a walk reaches here)." in text     # a map may connect
     north = Part(1, frozenset({(5, 4)}), "north part")                     # other ground that shows the north's end
     ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle, north),
                                                     {**{t: 0 for t in reach}, (5, 4): 1})}, {})
-    assert "goes to the north and south (no way found from here" in ex.text("1.1", 20, 20, ways)
+    assert "goes to the north and south (beyond anything a walk reaches here" in ex.text("1.1", 20, 20, ways)
     m.closed = {"up", "down", "left", "right"}
     ex.parts = PartsBook.from_maps({"1.1": MapParts("1.1", 40, 40, (middle,), {t: 0 for t in reach})}, {})
     assert "Not seen yet" not in ex.text("1.1", 20, 20, ways)

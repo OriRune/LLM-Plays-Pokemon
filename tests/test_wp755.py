@@ -147,7 +147,7 @@ def test_rom_cerulean_city_is_the_town_and_its_back_yard(bridge, monkeypatch):
     assert ("- exit mat (31,8), press DOWN, in the east part: you came in here from Cerulean City - House 2; no way "
             "found from here") in text
     assert "- door (30,11), in the west part: leads to Cerulean City - House 2; 19 steps from here to (30,12)" in text
-    assert ("Not seen yet: how far this place goes to the south and east (no way found from here; from the east part "
+    assert ("Not seen yet: how far this place goes to the south and east (beyond anything a walk reaches here; from the east part "
             "they come into view: the east part is 2 exits away by ways you have used).") in text
     # before: "Nothing left here. In Route 4 (south-east part) (through the west edge at y=20..22, 42 steps from here
     # to (0,20) (south-west of you), then LEFT crosses it): ground not walked near (80,14)."

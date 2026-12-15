@@ -119,8 +119,10 @@ from here" when the walk is long (``LONG_WAY_RATIO`` times the straight distance
 ``LONG_WAY_EXTRA`` steps more). ``untried_text`` then names only what has a walk to it, nearest by
 the walk's length, every exit with its steps, and counts the rest ("1 more cannot be reached from
 where you are"). Since WP7.42 a side whose end no walk from here brings on screen (``_sides_in_view``)
-is "Not seen yet: how far this place goes to the north and west, and to the east (no way found from
-here)." in ``text`` and is left out of ``untried_text``'s sides sentence. The adapter builds both versions; the
+is "Not seen yet: how far this place goes to the north and west, and to the east (beyond anything a walk
+reaches here)." in ``text`` (WP7.95, item 171: "(no way found from here)" until then, beside exits with step counts,
+which two coaches read as a contradiction on Route 23) and is left out of ``untried_text``'s sides sentence. The
+adapter builds both versions; the
 core shows the marked one only under the ``pathfinder`` switch (with it off, the texts are the
 ones without ``ways``). Nothing says why there is no way or what would open one.
 
@@ -192,8 +194,8 @@ turns while Route 2's own text said "no way found from here".
 Since WP7.55, when the parts of a place follow the objects standing there (``parts.py``, "Objects"),
 the other parts of the place the player is in count as places too: the list names their sides not
 seen that no walk from here brings into view ("in Cerulean City (east part) (through 2 exits): the
-south and east not seen"), the "Not seen yet" line says which part shows such a side ("(no way found
-from here; from the east part they come into view: the east part is 2 exits away by ways you have
+south and east not seen"), the "Not seen yet" line says which part shows such a side ("(beyond anything a
+walk reaches here; from the east part they come into view: the east part is 2 exits away by ways you have
 used)"), and the target's class 4 may name one ("Nothing left here. In Cerulean City (east part) (2
 exits away, first through the door at (30,11), ...): the south side has not been seen."; its identity
 is then the current map, ``_Finder._other_parts_rank``). A part the ways used reach but no reading of
@@ -3009,8 +3011,9 @@ class Explorer:
                 sides = [SIDE_WORDS[s] for s in unseen if stopped.get(s) == stop]
                 words += (", and " if words else "") + f"to the {_and(sides)} ({say(stop)})"
             if far:
-                words += ((", and " if words else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (no way found from "
-                          f"here{self._far_sides_part(m, far, (x, y))})")
+                # WP7.95 (item 171): the ends lie past every tile a walk reaches, not "no way found" to the place
+                words += ((", and " if words else "") + f"to the {_and([SIDE_WORDS[s] for s in far])} (beyond anything a "
+                          f"walk reaches here{self._far_sides_part(m, far, (x, y))})")
             if words:
                 lines.append(f"Not seen yet: how far this place goes {words}.")
         others = sorted((o for o in self.maps.values() if o.key != key), key=lambda o: -o.visit)

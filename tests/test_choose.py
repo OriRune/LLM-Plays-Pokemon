@@ -498,8 +498,8 @@ def test_chain_in_the_mart_stops_at_the_quantity_box(bridge):
     run(adapter, A)
     r = run(adapter, "buy", "potion", "yes")
     assert r.feedback == ("Chose BUY: the shop's item list opened, then chose POTION: a quantity box appeared. The "
-                          "quantity box was open after POTION, so the action you sent after it was not run: send it "
-                          "again now that it is open.")      # WP7.92
+                          "quantity box was open after POTION, so the action you sent after it was not run.")
+    # WP7.92 added "send it again now that it is open."; WP7.95: a choose does not work in a quantity box
     assert r.stop_event == "dialog_changed" and r.executed == (Choose("buy"), Choose("potion"))
     assert adapter.observe().dialog_text.startswith("POTION? Certainly.\nHow many would you like?\nQuantity: x01, ¥300")
 

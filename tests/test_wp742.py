@@ -231,7 +231,7 @@ def test_rom_route_4s_east_is_said_to_have_no_way_from_the_west_part_t900(adapte
     o = adapter.observe()
     # logged: "Not seen yet: how far this place goes to the north, west and east." and in the notices
     # "How far this place goes to the north, west and east has not been seen."
-    assert ("Not seen yet: how far this place goes to the north and west, and to the east (no way found from here)."
+    assert ("Not seen yet: how far this place goes to the north and west, and to the east (beyond anything a walk reaches here)."
             in o.explored_reach_text.splitlines())
     assert "How far this place goes to the north and west has not been seen." in o.untried_reach_text
     assert "Not seen yet: how far this place goes to the north, west and east." in o.explored_text.splitlines()

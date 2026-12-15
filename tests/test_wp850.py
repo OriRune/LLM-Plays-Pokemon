@@ -100,7 +100,7 @@ def test_rom_route_4_east_from_its_west_half_and_from_pewter_city(bridge):
     assert a.observe().location == "Route 4"
     s = a._reading[0].snapshot
     assert (s.x, s.y) == (11, 19)                  # Route 4's west half, as at turn 4863
-    assert _not_seen(a) == ["Not seen yet: how far this place goes to the east (no way found from here)."]
+    assert _not_seen(a) == ["Not seen yet: how far this place goes to the east (beyond anything a walk reaches here)."]
     # before: "(The game shows ways not tried yet: In Route 4, its east side was never seen (you are there now).)"
     assert _line(a, EAST, written="Route 4") == (
         f"({EVIDENCE_OPEN}: In Route 4, its east side was never seen, with no way found from here "

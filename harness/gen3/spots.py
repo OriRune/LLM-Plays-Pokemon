@@ -54,6 +54,13 @@ Between 2 and 3 (WP7.67): when the goal's words (or, naming no place, its tag) n
 every coordinate and the current place holds nothing at them, the sentence is about that place even though it holds
 nothing named there ("In Rock Tunnel - 1F, (40,27) is a tile you have seen."; LUNA T12620 had read B1F's (40,27)).
 
+One coordinate on another floor (WP7.95, item 170). In a text read in the current place, a coordinate after which
+the nearest floor word before it, since the previous coordinate and in the same sentence, is another floor of the same
+building ("go down to 1F east and then reach the stairs at (25,27)": a bare "1F", "B1F", or that floor's whole label) is
+read on that floor when its memory holds something there ("In 1F, (25,27) is stairs ..."); when it holds nothing there,
+a coordinate never on screen here gets no "no way found from here" (it may be the other floor's). Luna's note on
+Pokémon Mansion - 3F (T66656) had read "(25,27) is off screen and has not been on screen yet; no way found from here."
+
 In a dark cave (WP7.62) a tile outside the light is told from the memory ("too dark to see now; you have walked on
 it"), never from the screen's dark cell (WP7.67: it had read "blocked (# on the map)"). A coordinate of the current
 place with no way to it names the one person or thing whose absence alone opens one, with what checking it showed
@@ -94,7 +101,7 @@ import unicodedata
 from dataclasses import dataclass
 
 from harness.gen3.explore import FALLS, K_EDGE, Explorer, MapMemory, Person, _and, _holds, _shortener, _way_mark, coords_in, tied_place
-from harness.gen3.explore import _named_before, _named_in, floor_named
+from harness.gen3.explore import _COORDS, _FLOOR, _named_before, _named_in, floor_named
 from harness.gen3.facts import place_label
 from harness.gen3.parts import other_part_words
 from harness.gen3.progress import tiles_words
@@ -477,8 +484,8 @@ class Spotter:
         extra = (self._whereabouts(low, tile) if self._named(low) else None) or self._left(tile)
         return _Spot(tile, f"{desc}; {extra}" if extra else desc)
 
-    def _here(self, low: str, tile) -> _Spot:
-        """What ``tile`` is in the current place."""
+    def _here(self, low: str, tile, way: bool = True) -> _Spot:
+        """What ``tile`` is in the current place (``way``: with the mark of the planner's way to it)."""
         x, y = tile
         if not self.m.inside(x, y):
             return _Spot(tile, f"not in this place, which goes from (0,0) to ({self.m.width - 1},{self.m.height - 1})",
@@ -488,7 +495,36 @@ class Spotter:
             spot = self._off_screen(low, tile, dark=True)
         else:
             spot = self._on_screen(low, tile, cell) if cell is not None else self._off_screen(low, tile)
-        return self._with_way(spot)
+        return self._with_way(spot) if way else spot
+
+    def _floors(self, text: str, coords: list[tuple[int, int]]) -> dict[tuple[int, int], MapMemory]:
+        """Each coordinate the text gives another floor of the current building for (module docstring, WP7.95): the
+        nearest floor word before it, since the previous coordinate and in the same sentence, as a bare floor ("1F")
+        or in that floor's whole label, naming another place of the current place's area; never when the words before it
+        name a place of another area ("Silph Co. - 3F")."""
+        area, sep, _ = self.m.name.partition(" - ")
+        if not sep:
+            return {}
+        floors = {o.name.partition(" - ")[2].upper(): o for o in self.ex.maps.values()
+                  if o.name.partition(" - ")[0] == area and " - " in o.name}
+        out: dict[tuple[int, int], MapMemory] = {}
+        start = 0
+        for hit in _COORDS.finditer(text):
+            groups = hit.groups()
+            x, y = next((a, b) for a, b in zip(groups[::2], groups[1::2]) if a)
+            before = text[start:hit.start()]
+            start = hit.end()
+            before = re.split(r"[.!?](?:\s|$)", before)[-1]
+            words = list(_FLOOR.finditer(before))
+            o = floors.get(words[-1].group(0).upper()) if words else None
+            named = _named_in(before, self.ex.maps.values()) if o is not None else []
+            if any(n.name.partition(" - ")[0] != area for n in named):
+                o = None
+            if o is not None and o.key != self.key:
+                tile = (int(x), int(y))
+                if tile in coords and tile not in out:
+                    out[tile] = o
+        return out
 
     def _with_way(self, spot: _Spot) -> _Spot:
         """``spot`` with the explored text's mark of the planner's way to it (``explore._way_mark``):
@@ -769,10 +805,33 @@ class Spotter:
         elif written is not None and not sure:
             sentences = self._written_elsewhere(shown, here, written)
         else:
-            sentences = self._current(here, guess=stamped is None, named=text)
+            sentences = self._other_floors(text, shown, here, low, stamped)
         if more > 0:
             sentences.append(f"{more} more {'coordinate is' if more == 1 else 'coordinates are'} not described.")
         return " ".join(sentences)
+
+    def _other_floors(self, text: str, shown: list[tuple[int, int]], here: list[_Spot], low: str,
+                      stamped: str | None) -> list[str]:
+        """``_current``, with each coordinate the text gives another floor of this building for read there when that
+        floor's memory holds something at it, else without the way mark when it was never on screen here (WP7.95)."""
+        floors = self._floors(text, shown)
+        away: dict[str, list[tuple[int, int]]] = {}
+        kept: list[_Spot] = []
+        for spot in here:
+            o = floors.get(spot.tile)
+            if o is not None and o.inside(*spot.tile) and (_holds(o, spot.tile) or spot.tile in o.looks):
+                away.setdefault(o.key, []).append(spot.tile)
+                continue
+            if o is not None and spot.inside and spot.tile not in self.m.seen:
+                spot = self._here(low, spot.tile, way=False)
+            kept.append(spot)
+        sentences = self._current(kept, guess=stamped is None, named=text) if kept else []
+        for key, tiles in away.items():
+            o = self.ex.maps[key]
+            sentences.append(f"In {self.short(o.name)}, {_clauses([self._remote(o, t) for t in tiles])}.")
+        if not kept:
+            sentences.append(f"You are in {self.place} now.")
+        return sentences
 
     def _written_elsewhere(self, shown: list[tuple[int, int]], here: list[_Spot], written: str) -> list[str]:
         """The sentences for a goal written in another place (``written``) that neither its tag, its words

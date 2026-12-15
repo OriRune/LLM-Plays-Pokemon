@@ -42,6 +42,8 @@ from harness.gen3.tilemap import on_tile_words
 _XY = r"\((-?\d+),(-?\d+)\)"
 _GO774 = ("go_to only follows exits whose other end you know (ones you went through or came out of) and the ground "
           "between them, never a trip by Fly or by boat")        # WP7.74's no-route sentence
+from tests.test_wp795 import _FORMS as _WP795_FORMS  # noqa: E402
+
 _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r"([Cc]ould not move \w+) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
     (re.compile(r"([Tt]urned \w+ but could not move) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
@@ -93,6 +95,7 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
     (re.compile(r"go_to only follows (?:ways you have already walked|exits whose other end you know \(ones you went "
                 r"through or came out of\) and the ground between them), never a trip by Fly or by boat"),
      "go_to only follows ways you have already used"),
+    *_WP795_FORMS,          # WP7.95 (item 172): the not-run endings back to WP7.92's, which the next form maps on
     (re.compile(r"(?:The battle menu was open again|You could move again|The Pokémon list was back|"
                 r"The quantity box was open) after ([^,]+), so ((?:the action you sent after it was|the \d+ actions you "
                 r"sent after it were) not run): send (?:it|them) again now(?: that (?:the battle menu|it) is open)?\."),

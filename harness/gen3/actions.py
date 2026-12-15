@@ -341,7 +341,9 @@ and the game opened it." (before WP7.42 "a step left you facing the sign", which
 the left; the planner avoids such steps where a walk of the same length does not need them:
 ``pathfind``). A walk_to, or a go_to inside one place, stopped on the way by a battle or by a trainer
 who saw the player ends with "The walk was cut short by a battle: once it is over, send the same
-walk_to again to go on." (WP7.42; never after a place's own message, which would stop it again).
+walk_to again to go on." (WP7.42; never after a place's own message, which would stop it again). A walk_to
+whose last step put the player on its tile as the battle started (an exit mat, before the press through it) is
+"Walked 6 steps to (11,20), then a battle started ...", with no such sentence (WP7.95, ``_on_target``).
 ``details['walks']`` holds, per walk, the target,
 start, kind, how it ended, the stop event, steps made and planned, replans, every plan as
 direction letters, where it ended and facing which way: for the log only.
@@ -608,7 +610,9 @@ then {"choose": "BAG"} opens the bag in one act. START then a button still stops
 When a choose's A ends the act with items left, the feedback adds one sentence: "A yes/no question came
 up after TOSS, so the action you sent after it was not run: answer it yourself." or "The screen changed
 after GROWL, so the 2 actions you sent after it were not run." (``_cut_sentence``; ``ChooseRun.cut``,
-``held``). Replays of trials logged before WP7.32 diverge at the turns whose chains were cut.
+``held``). Replays of trials logged before WP7.32 diverge at the turns whose chains were cut. An ending that
+asks for the items again ("send it again now that the battle menu is open") does so only when the first of them
+works on the screen that is open; a walk left at the battle menu is to be sent "once the battle is over" (WP7.95).
 
 Any other act a stop event ended with actions of the reply left says so too, in the same form
 (``_not_run_sentence``, ``details['not_run']``; WP7.48: Qwen 4 35B sent START then a choose and was told
@@ -1988,6 +1992,7 @@ class ChooseRun:
     went_on: str | None = None   # the A stopped by the policy table, and the next choose ran anyway: its row
     held: str | None = None      # the next choose did not run because a yes/no question came up ("yes_no")
     cut: int = 0                 # items of the reply left unrun after this choose's stop event
+    cut_first: Any = None        # ... the first of them as sent (a ``Button`` or a walk), for ``_cut_sentence``
     encore: str | None = None    # FIGHT under Encore: the move it used at once; a move choose it took: that move
 
     def to_json(self) -> dict[str, Any]:
@@ -3123,6 +3128,7 @@ class Executor:
                     stop = event        # as for presses; a choose that pressed no A says so even when last
                     if event != CHOICE_FAILED:
                         c.cut = len({r for _, r in buttons[index + 1:]})
+                        c.cut_first = next((b for b, r in buttons[index + 1:] if r != buttons[index][1]), None)
                         if c.held is None and _is_yes_no(self.menu_reading() if cleared else before.mode_state):
                             c.held = "yes_no"
                     break
@@ -7292,7 +7298,7 @@ def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], e
     Tower 6F ghost, whose coord event starts the battle on every step onto (11,15)."""
     w = walks[-1] if walks else None
     if w is None or type(w) not in (WalkRun, GoRun) or w.ended != "stopped" or not w.records \
-            or w.event not in (MODE_CHANGED, DIALOG_CHANGED):
+            or w.event not in (MODE_CHANGED, DIALOG_CHANGED) or _on_target(w):
         return None
     if isinstance(w, GoRun) and w.entered is not None:
         return None
@@ -7305,6 +7311,15 @@ def _cut_short_sentence(walks: list[WalkRun], auto_records: list[PressRecord], e
         return None
     item = "go_to" if isinstance(w, GoRun) else "walk_to"
     return f"The walk was cut short by a battle: once it is over, send the same {item} again to go on."
+
+
+def _on_target(w: WalkRun) -> bool:
+    """A walk_to stopped by a battle or a dialog with the player on the tile it was sent to (WP7.95, item 173): a walk
+    to an exit mat whose last step started a battle, before the press through it. It is told as a walk to its tile, and
+    no cut-short sentence asks for it again (Qwen 4 T19344: "Walked 6 steps toward (11,20), then a battle started ...
+    The walk was cut short by a battle", with the player on the mat at (11,20))."""
+    return (type(w) in (WalkRun, ExploreRun) and w.ended == "stopped" and w.steps > 0 and w.end is not None
+            and tuple(w.end) == tuple(w.target) and w.event in (MODE_CHANGED, DIALOG_CHANGED))
 
 
 def _walk_phrase(w: WalkRun) -> str:
@@ -7459,6 +7474,8 @@ def _plain_walk_phrase(w: WalkRun) -> str:
     if w.ended == "stopped":
         if n == 0:
             return f"started to walk toward {t}{then}"
+        if _on_target(w):
+            return f"walked {steps} to {t}{then}"         # item 173
         return f"walked {of} toward {t}{then}"
     if w.ended == "blocked":
         return _walk_blocked(f"toward {t}", n, of, end)
@@ -7964,29 +7981,44 @@ def _cut_sentence(c: ChooseRun, end: Facts | None = None) -> str:
     chooses"): a yes/no question is never answered by what was sent before it was seen. ``end``: the facts the
     act ended on; the sentence says what is open then (WP7.74: "The screen changed after NO" after the foe sent
     out its next Pokémon and the battle menu came back, Terra T12264, T12288, T13082; after a field SWITCH, when
-    the Pokémon list was back, T12963, T13077, T13163)."""
+    the Pokémon list was back, T12963, T13077, T13163). It asks for the items again now only when the first of them
+    (``ChooseRun.cut_first``) can work on the screen that is open (WP7.95, item 172: Luna T68208 sent FIGHT, CUT and
+    a walk_to, Venusaur was fully paralysed, and the walk was to be sent "again now that the battle menu is open");
+    a walk left unrun at the battle menu is to be sent once the battle is over."""
     n = c.cut
     what = "the action you sent after it was" if n == 1 else f"the {n} actions you sent after it were"
     them = "it" if n == 1 else "them"
     if c.held == "yes_no":
         return f"A yes/no question came up after {c.label}, so {what} not run: answer it yourself."
+    first = getattr(c, "cut_first", None)      # None: not known, as before WP7.95
+    on_menu = first is None or isinstance(first, (Button, Choose))       # what a menu on screen takes
     ms = end.mode_state if end is not None else None
     if ms is not None and ms.idle:
-        if ms.detail == "battle_action_menu" and c.detail in ("yes_no", "battle_yes_no"):
-            return f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now."
         if ms.detail == "battle_action_menu":
+            head = f"The battle menu was open again after {c.label}, so {what} not run"
+            if not on_menu:
+                return f"{head}: send {them} again once the battle is over." if isinstance(first, FIELD_ONLY) \
+                    else f"{head}."
+            if c.detail in ("yes_no", "battle_yes_no"):
+                return f"{head}: send {them} again now."
             # WP7.92 (item 158): SEND OUT after a faint, SHIFT, an item used in battle (Terra T33449, T33504)
-            return (f"The battle menu was open again after {c.label}, so {what} not run: send {them} again now that "
-                    "the battle menu is open.")
+            return f"{head}: send {them} again now that the battle menu is open."
         if ms.detail == "quantity":
             # WP7.92 (item 158): an item chosen from the Mart's list (Terra T33480 sent the amount's presses with it)
-            return (f"The quantity box was open after {c.label}, so {what} not run: send {them} again now that it "
-                    "is open.")
+            head = f"The quantity box was open after {c.label}, so {what} not run"
+            return f"{head}: send {them} again now that it is open." if first is None or isinstance(first, Button) \
+                else f"{head}."
         if kind(ms) == FIELD and ms.text is None:
-            return f"You could move again after {c.label}, so {what} not run: send {them} again now."
+            head = f"You could move again after {c.label}, so {what} not run"
+            return f"{head}." if isinstance(first, (Choose, TypeName)) else f"{head}: send {them} again now."
         if ms.detail == "party_menu" and c.detail == "party_reorder":
-            return f"The Pokémon list was back after {c.label}, so {what} not run: send {them} again now."
+            head = f"The Pokémon list was back after {c.label}, so {what} not run"
+            return f"{head}: send {them} again now." if on_menu else f"{head}."
     return f"The screen changed after {c.label}, so {what} not run."
+
+
+FIELD_ONLY = (WalkTo, GoTo, Explore, ClaimTest, Turn)
+"""The actions that work only while the player can move (``_cut_sentence``, WP7.95)."""
 
 
 def _not_run_sentence(event: str | None, item, start: Facts, at_stop: Facts, end: Facts, n: int,
