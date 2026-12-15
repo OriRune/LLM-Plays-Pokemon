@@ -830,6 +830,14 @@ class Adapter(Protocol):
     #       shows ``text`` as a section right after the result of the last action under the switch, and ``contrast``
     #       after it under ``obstacle_contrast``; it logs the answer always. Reads RAM and memory only."""
     #
+    #   def move_record(self, scope: str, battles: int, turn: int | None = None) -> dict[str, Any] | None:
+    #       """The record of the moves of the Pokémon that is learning a move (``move_record``, WP7.91): on the
+    #       learn questions and the forget screen, ``{"lines": [str, ...], "member": ..., "to_learn": ...}``,
+    #       with uses and foes finished over the whole game (``scope`` "game") or the last ``battles`` trainer
+    #       battles ("recent"), how each move was learned and when its PP last came back to full; else None.
+    #       Asked every turn (``turn`` is the turn the next act belongs to); shown at the end of the facts under
+    #       the switch, logged always. No ranking."""
+    #
     #   def battle_record(self, words: Sequence[str] = ()) -> dict[str, Any] | None:
     #       """The player's own record of wild battles fought while trying to catch (``battle_record``,
     #       WP8.45): ``{"lines": [str, ...], "goal": str | None, "facts_text": str}`` while the last
