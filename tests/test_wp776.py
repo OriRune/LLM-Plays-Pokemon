@@ -169,10 +169,11 @@ def test_in_the_dark_only_a_tile_whose_light_reaches_the_edge_shows_a_side():
     ("terra_rock_15232", "The north side of this place has not been seen: (22,11), 33 steps from here"),
     ("terra_rock_15249", "The north side of this place has not been seen: (26,4), 2 steps from here"),
 ])
-def test_rom_no_side_is_named_from_where_the_dark_hides_it(adapter, tmp_path, name, logged):
+def test_rom_no_side_is_named_from_where_the_dark_hides_it(adapter, tmp_path, name, logged, monkeypatch):
     """Terra T15233 and T15250, Rock Tunnel B1F without Flash ("It is dark here: you can see only about 1 tile around
     you."): the logged lines named the north side from (22,11) and (26,4), whose light showed only the rock above
     them, and the line moved on a tile or two each time (about 28 such lines, a 400-turn stall)."""
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     o = _resume(adapter, tmp_path, name)
     assert o.map_memory_text.startswith("It is dark here")
     assert not o.target_text.startswith(logged.split(":")[0])

@@ -117,8 +117,9 @@ def test_unread_signs_are_named_and_a_place_with_nothing_left_points_elsewhere()
     assert ex.untried_text("4.3", 6, 12) == (
         "The sign at (6,1) has not been read. "
         "Elsewhere, nearest first: in Pallet Town (through 1 exit): 1 exit not tried, 1 person not talked to, "
-        "the sign at (9,11) not read, the north and south not seen; in Pallet Town - House (no way there known yet): 1 person "
-        "not talked to.")                                                        # WP7.49: full labels
+        "the sign at (9,11) not read, the north and south not seen.")    # WP7.49: full labels
+    # (until WP7.89 also "; in Pallet Town - House (no way there known yet): 1 person not talked to": another place no
+    # known way leads to is not near)
     lab.signs[(6, 1)] = "PROF. OAK's notes"
     assert ex.untried_text("4.3", 6, 12).startswith("Elsewhere, nearest first: in Pallet Town (through 1 exit)")
     # one sign over two tiles (the same script), or a Center sign (no script) two tiles wide, is one

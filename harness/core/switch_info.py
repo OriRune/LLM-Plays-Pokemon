@@ -137,7 +137,8 @@ SWITCH_INFO: dict[str, SwitchInfo] = {
                                      "only once the player has been in one).",
                            needs=("exploration_map", "knowledge_base", "ram_facts")),
     "journey": SwitchInfo("memory", "A go_to trip under way: on every free turn one line before the goals saying "
-                                    "where the player was going and how to go on; no area notice mid-trip.",
+                                    "where the player was going and how to go on (since WP7.89 no area notice "
+                                    "fires mid-trip in any run).",
                           needs=("pathfinder", "exploration_map")),
     # --- WP8.53 to WP8.55 ---
     "catch_facts": SwitchInfo("memory", "In a wild battle while a goal is about catching, at its start and at the "

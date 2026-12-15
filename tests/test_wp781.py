@@ -186,7 +186,8 @@ def test_rom_the_barrier_opened_names_the_stairs_behind_it(adapter, tmp_path):  
 
 
 @pytest.mark.rom
-def test_rom_the_plain_texts_do_not_know_the_ledger(adapter, tmp_path):  # noqa: F811
+def test_rom_the_plain_texts_do_not_know_the_ledger(adapter, tmp_path, monkeypatch):  # noqa: F811
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     o = _resume(adapter, tmp_path, "vroad1f_47450")        # resumed after the opening: an older sidecar tells nothing
     assert o.ledger is None and o.target_text.startswith("Nothing left here. In Route 21 - North (")
 

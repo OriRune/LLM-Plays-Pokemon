@@ -276,7 +276,8 @@ def test_the_m2_tests_are_the_m1_tests_on_the_m2_saves():
 
 
 @pytest.mark.rom
-def test_from_the_m2_save_the_door_is_no_target_from_afar(adapter):
+def test_from_the_m2_save_the_door_is_no_target_from_afar(adapter, monkeypatch):
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     adapter.resume(BENCH / "m1c_moon_corrected.state")
     o = adapter.observe()
     assert o.location == "Pewter City"

@@ -132,7 +132,8 @@ TARGET = ("Nothing left here. In Cerulean City (east part) (2 exits away, first 
 
 
 @pytest.mark.rom
-def test_rom_cerulean_city_is_the_town_and_its_back_yard(bridge):
+def test_rom_cerulean_city_is_the_town_and_its_back_yard(bridge, monkeypatch):
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     a = _adapter(bridge)
     o = a.observe()
     assert _line(o, "Location") == "Location: Cerulean City (west part)"
@@ -152,7 +153,8 @@ def test_rom_cerulean_city_is_the_town_and_its_back_yard(bridge):
     # to (0,20) (south-west of you), then LEFT crosses it): ground not walked near (80,14)."
     assert a.target_text == TARGET
     assert o.untried_reach_text.startswith(
-        "Elsewhere, nearest first: in Cerulean City (east part) (through 2 exits): the south and east not seen;")
+        "Elsewhere, nearest first: in Cerulean City (east part) (through 2 exits): the south and east not seen")
+    # (a place no known way leads to followed it until WP7.89)
 
 
 @pytest.mark.rom

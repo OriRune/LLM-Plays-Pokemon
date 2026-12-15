@@ -109,12 +109,13 @@ def test_a_kind_checked_once_is_nothing_left_to_check():
 
 
 @pytest.mark.rom
-def test_rom_ruby_path_rocks_are_not_offered(adapter, tmp_path):
+def test_rom_ruby_path_rocks_are_not_offered(adapter, tmp_path, monkeypatch):
     """Terra T22148, T22259: "in Mt. Ember - Ruby Path 1F ...: 5 things not checked" was five cracked rocks."""
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     _, o = _resume(adapter, tmp_path, "ruby_path_22150")
     for text in (o.untried_reach_text, o.untried_text):
         assert "Ruby Path 1F" not in text and "Ruby Path B1F" not in text
-        assert "Elsewhere" in text
+        # until WP7.89 "Elsewhere" named places no known way leads to here; it names only places near now
 
 
 # ---- 79: more than one thing closes the way --------------------------------------------------------------------------

@@ -195,7 +195,8 @@ def test_rom_a_pressed_switch_holds_nothing_and_what_it_opened_is_told_later(ada
 
 
 @pytest.mark.rom
-def test_rom_with_the_barrier_open_nothing_is_left(adapter, tmp_path):
+def test_rom_with_the_barrier_open_nothing_is_left(adapter, tmp_path, monkeypatch):
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     _resume(adapter, tmp_path, "vroad1f_47450")
     assert adapter.explorer.left[3] is None
     assert adapter.target_text.startswith("Nothing left here. In Route 21 - North (")
@@ -204,9 +205,10 @@ def test_rom_with_the_barrier_open_nothing_is_left(adapter, tmp_path):
 # ---- 76: exit mats a walk_to goes through ----------------------------------------------------------------------------
 
 @pytest.mark.rom
-def test_rom_an_exit_mat_says_that_a_walk_to_goes_through(adapter, tmp_path):
+def test_rom_an_exit_mat_says_that_a_walk_to_goes_through(adapter, tmp_path, monkeypatch):
     """Luna T48479 (also T47538 and T47621): "exit mat (11,20), press DOWN", then walk_to (11,20), UP, walk_to (7,11):
     the first of them left the cave."""
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     o = _resume(adapter, tmp_path, "vroad1f_47450")
     assert _line(o.explored_reach_text, "- exit mat (11,20)").startswith("- exit mat (11,20), press DOWN (walk_to goes through)")
     assert _line(o.explored_text, "- exit mat (11,20)").startswith("- exit mat (11,20), press DOWN")

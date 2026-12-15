@@ -146,9 +146,10 @@ while it is open, on every turn the player is free to walk (after a battle, text
 the prompt shows right before the goals "You are on the way to X (go_to sent on turn N, K exits left; next
 through Y). Send {"go_to": "X"} to go on, or send something else to change plan."; and while an exit toward it
 was crossed within ``[stuck] journey_quiet_turns`` model turns the area notice and the escalation are held
-(the level 1 nudge still fires). It ends on arrival, a failed go_to, a go_to elsewhere, or ``[prompt]
-journey_turns`` model turns with no crossing toward it. Computed and logged as ``extra["journey"]`` in every
-run; the switch decides what is shown and whether the stuck detector is told.
+(the level 1 nudge still fires; held in every run since WP7.89, whatever the switch says). It ends on arrival,
+a failed go_to, a go_to elsewhere, or ``[prompt] journey_turns`` model turns with no crossing toward it. Computed
+and logged as ``extra["journey"]`` in every run; the switch decides what is shown (and, until WP7.89, whether the
+stuck detector was told).
 ``catch_facts``, ``said_vs_pressed``, ``remedy_record`` (WP8.53 to WP8.55; opt-in, in no preset; memory, not
 strong help: each shows only what this player saw, did or was told, at the decision it bears on, and is computed
 and logged whatever the switch says). ``catch_facts`` (needs ``ram_facts`` and ``knowledge_base``): in a wild
@@ -1346,8 +1347,9 @@ class StuckConfig:
     """The window of the escalation rule, in turns; also how many of the latest turns the escalated
     notice describes."""
     journey_quiet_turns: int = 5
-    """``help.journey`` (WP8.47): while a journey is open and an exit toward it was crossed within this many
-    model turns, the area notice and the escalation are held (0: never)."""
+    """While a ``go_to`` journey is open (WP8.47) and an exit toward it was crossed within this many model turns, the
+    area notice and the escalation are held (0: never). Under ``help.journey`` only until WP7.89, in every run since
+    (``harness.core.loop``, "A journey")."""
 
     def __post_init__(self) -> None:
         _set(self, "level1_window", _int("stuck.level1_window", self.level1_window, 2))

@@ -619,6 +619,11 @@ here: ..."), and "Elsewhere, nearest first" waits. After ``TARGET_ACTS`` acts in
 are set aside until something does, and the line goes on to another place: "Left here: ... Apart from that, nothing left
 here. In Route 23 (...): ...".
 
+Far leftovers (WP7.89). Another place's leftovers are named, by the target's class 4 and by "Elsewhere", only while it is
+at most ``NEAR_EXITS`` exits away over the ways used; with only farther places left the target reads "Nothing left to
+explore here." (kind ``nothing``: no walk, so an explore finds no target), a held class-4 place that has come to be
+farther ends without being set aside, and "Elsewhere" leaves such places out, and places no known way leads to.
+
 Novelty tokens (``novelty_tokens``) are opaque strings for the stuck detector's area notice. They
 are about ground, people, text and the story, never about the team's condition:
 
@@ -745,6 +750,22 @@ the same-text sentence: from the third reading with the same text (WP7.21, ``sam
 row before it gets the same-text sentence (WP7.12)."""
 MAX_ELSEWHERE = 2
 """Other places named in ``untried_text`` when the current place has nothing to name (WP7.12)."""
+NEAR_EXITS = 3
+"""Another place's leftovers (a way out not used, a side not seen, ground not walked, people, signs and things) are
+named, in the target line's "Nothing left here. In X ..." (class 4) and in the untried text's "Elsewhere, nearest
+first", only while that place is at most this many exits away over the ways used (WP7.89, the user's decision of
+Dec 14, 2026: keep each place's leftovers, bring them up when the player is back near that place). Beyond it the
+target line reads ``NOTHING_HERE`` and "Elsewhere" leaves the place out; the place keeps what it has, and the parts
+of the place the player is in are named however far. Chosen from the logs: of all class-4 lines of every run before
+this, the place named was entered within 30 turns after 72% of lines at 1 exit, 35% at 2, 30% at 3, 13% at 4 to 5
+and 2% at 6 to 7. In GPT-6 Luna's game Route 21 - North, 7 exits away, was the line on every Victory Road 1F prompt
+whose stairs to 2F were reachable (T53904 to 53912; leaving the cave resets its boulders), and in GPT-6.1 Terra's
+"Elsewhere" listed Cinnabar Island's Pokémon Center 2F at 18 exits. Another place with no known way from here is not
+near either and is left out of "Elsewhere" too (its WP7.78 form stays for the parts of the place the player is in);
+``where_else`` and ``elsewhere_list`` answer a walk_to as before."""
+NOTHING_HERE = "Nothing left to explore here"
+"""The target line, with a full stop, when this place has nothing left and every other place that has is more than
+``NEAR_EXITS`` exits away (WP7.89). It speaks of this place only: never that nothing is left anywhere."""
 VISITS_SHOWN_FROM = 3
 """The arrival and departure notes are given for a place visited at least this often (WP7.15)."""
 MAX_CROSSINGS = 12
@@ -3173,6 +3194,9 @@ class Explorer:
             for part in _parts.units(self, o):             # a place of several parts: each part (WP7.43)
                 if o.key == key and (part is None or _parts.here_part(self, key) == part):
                     continue
+                n = _parts.unit_hops(self, key, o, part)
+                if o.key != key and (n is None or n > NEAR_EXITS):
+                    continue        # another place is named once the player is near it again (WP7.89)
                 left = _left_to_try(o, _Past(*self._past_stops(o), self._reach_of(o, part), self._counters(o)),
                                     _parts.inside(self, o, part), self.unseeable(o) | _gone_over(o),
                                     self._checked_kinds())
@@ -3183,7 +3207,6 @@ class Explorer:
                         left = left + [f"the {_and(unseen)} not seen"]
                 if not left:
                     continue
-                n = _parts.unit_hops(self, key, o, part)
                 if n is None and _parts.shut_off(self, key, o, part):    # past a guard (WP7.83)
                     continue
                 rows.append((o, part, left, n))
@@ -3386,6 +3409,8 @@ class Explorer:
             p = f.side(small=True) if c == "small" else f.best(c)
             if p is not None:
                 return self._hold(key, p)
+        if f.far_left:          # only places too far away have something left: said of this place only (WP7.89)
+            return f.nothing_here().target(key)
         return None
 
     def _hold(self, key: str, p: "_Pick") -> "Target":
@@ -3982,7 +4007,7 @@ class _Pick:
     """For another place (class 4): the kind of what it has left, 1 to 3 as the classes (WP7.22)."""
 
     def target(self, key: str) -> Target:
-        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side", 6: "left_here"}[self.cls]
+        kind = {1: "exit", 2: "side", 3: "ground", 4: "elsewhere", 5: "side", 6: "left_here", 7: "nothing"}[self.cls]
         return Target(self.text, key, self.tile, self.steps, kind, self.press)
 
 
@@ -4527,6 +4552,7 @@ class _Finder:
         self._windows: dict[str, _Window] = {}
         self._near: set[tuple[int, int]] | None = None
         self._left: dict = {}          # ``_left_in`` of each place and part, while ``targets_done`` stays
+        self.far_left = False          # ``elsewhere`` left out a place with something left, too far away (WP7.89)
 
     # --- shared ------------------------------------------------------------------------
 
@@ -4801,6 +4827,7 @@ class _Finder:
         here = self.m.key
         hops = guide.hops_from(here)
         rows = []
+        far = []
         mine = self._my_part()
         for o in self.ex.maps.values():
             if (o.key == here and mine is None) or o.key not in hops or not o.seen \
@@ -4810,6 +4837,9 @@ class _Finder:
                 if o.key == here and (part is None or part == mine):
                     continue           # this place's other parts (WP7.55), never the one the player is in
                 n = hops[o.key] if part is None else _parts.unit_hops(self.ex, here, o, part)
+                if n is not None and n > NEAR_EXITS and o.key != here:
+                    far.append((o, part))      # named only once the player is near it again (WP7.89)
+                    continue
                 found = self._left_in(o, guide, hops, part) if n is not None else None
                 if found is not None and (within is None or _place_rank(found[0], n) <= within):
                     rows.append((_place_rank(found[0], n), -o.visit, o.key, -1 if part is None else part, o, found, n))
@@ -4831,7 +4861,19 @@ class _Finder:
             pick = self._elsewhere_pick(o, n, link, way, left, None if part < 0 else part)
             pick.way_out, pick.left = kind == 1, kind
             return pick
+        if only is None and within is None and not self.far_left:
+            self.far_left = any(self._left_in(o, guide, hops, part) is not None for o, part in far)
         return None
+
+    def nothing_here(self) -> _Pick:
+        """``NOTHING_HERE`` as the target (kind ``nothing``: no walk; an explore finds no target), when only places
+        more than ``NEAR_EXITS`` exits away have something left (WP7.89). With what was left alone here (class 6
+        set aside), and in the dark, in the words of ``_elsewhere_pick``."""
+        lead = f"{NOTHING_HERE} that the light shows" if self.m.dark else NOTHING_HERE
+        here = self.ex.left_here(self.m.key, *self.at)
+        if here is not None:
+            lead = f"Left here: {here.words(self.ex.acts)}. Apart from that, n{lead[1:]}"
+        return _Pick(7, None, self.at, 0, f"{lead}.")
 
     def _elsewhere_pick(self, o: MapMemory, n: int, link, way: Way, left: str, part: int | None = None) -> _Pick:
         press = link.direction if link.kind == K_EDGE else way.press
@@ -4998,6 +5040,8 @@ class _Finder:
                     return None, "reached"
             elif o is None or o.key not in hops or self._left_in(o, guide, hops) is None:
                 return None, "reached"
+            elif hops[o.key] > NEAR_EXITS:
+                return None, "far"          # named again once the player is near it (WP7.89); not set aside
             p = self.elsewhere(only=held.ident)
         return (p, "") if p is not None else (None, "unreachable")
 

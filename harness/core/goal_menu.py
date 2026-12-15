@@ -16,6 +16,8 @@ six saved stalls; this module is the part the probe and the turn loop share.
 - ``menu_prompt`` is the call: where the player is, the goals with their tags, the stall sentence, the
   options ((a) keep it, the candidates, then write your own), the question and the answer's form.
 - ``parse_pick`` reads the reply leniently where nothing is guessed.
+- ``chase_news`` tells a chase from a stall (WP7.89): a goal is not asked about while the game keeps showing
+  something new about what it names.
 
 How the loop uses it (``harness.core.loop``, "Goal menu") and the switch (``harness.core.config``) are
 described there.
@@ -27,6 +29,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Iterable, Mapping, Sequence
 
+from harness.core.interfaces import Choose
+from harness.core.clues import caps_runs, fold, text_key
 from harness.core.memory import KnowledgeBase, clean_line, is_rewording
 from harness.core.prompt import LADDER_SYSTEM, _section, _stamped_goal_lines
 from harness.core.reply import objects_in
@@ -181,6 +185,139 @@ def logged_novelty(stuck: Any) -> bool | None:
     if stuck["novel"]:
         return True
     return None if stuck.get("area_counted") is False else False
+
+
+CHASE_TURNS = 30
+"""A goal is not asked about while the game showed news about it within this many turns before the menu (``chase_news``,
+WP7.89; as many as ``prompt.menu_gap``'s default)."""
+
+CHASE_TEXTS = 3
+"""``chase_news``: a text of the game that names something a goal holds is news unless it is one of the last this many
+different texts that named it (the Pokédex's data page between two of its AREA pages is not news)."""
+
+LIST_RUNS = 8
+"""``game_texts``: a text of the game with more names in capitals than this is a list (a bag pocket with each item's
+description, a shop, a move list), whose names are no news about anything."""
+
+_CHASE_SKIP = frozenset({"pokemon", "pokedex", "hp", "pp", "yes", "no", "start", "select", "cancel", "fight", "bag",
+                         "run", "use", "toss", "give", "ok", "exit", "back", "close", "item", "items"})
+"""Words in capitals the game writes on its own screens all the time (menus, keys, the party): a goal that holds one
+is not chased by it."""
+_JOINED = re.compile(r"\b([a-z]+) (\d+)\b")
+_LETTERS = re.compile(r"[a-z0-9'_]+")
+
+
+def _names(side: Any) -> list[tuple[str, ...]]:
+    """The folded names of a side's members (``extra.team`` or ``extra.opposing``: items with a ``name``)."""
+    out = []
+    for f in side if isinstance(side, (list, tuple)) else ():
+        name = f.get("name") if isinstance(f, dict) else getattr(f, "name", None)
+        if isinstance(name, str) and name.strip():
+            out.append(tuple(_LETTERS.findall(fold(name))))
+    return out
+
+
+def _chosen(actions: Any) -> list[tuple[str, ...]]:
+    """The folded names the model picked with ``choose`` items in a turn's ``actions``."""
+    out = []
+    for a in actions if isinstance(actions, (list, tuple)) else ():
+        name = a.get("choose") if isinstance(a, dict) else a.name if isinstance(a, Choose) else None
+        if isinstance(name, str) and (words := tuple(_LETTERS.findall(fold(name)))):
+            out.append(words)
+    return out
+
+
+def game_texts(dialog: Any, seen: Any, foes: Any, team: Any = None, actions: Any = None) -> dict[str, Any]:
+    """What a turn's record holds of the game's own words for ``chase_news``: each text on screen (``dialog``,
+    ``extra.dialog_text``) or gone by in its act (``seen``, ``extra.seen_text``) that names something in capitals,
+    as (its folded key, the runs of capital words in it, line by line: ``clues.caps_runs``), and the opposing side's
+    names (``foes``: ``extra.opposing``), folded. Left out: the names of the player's own team (``team``,
+    ``extra.team``: "LAPRAS used SURF!" is no news about a goal to train Lapras), words the game's screens write all
+    the time (``_CHASE_SKIP``), and a text with more than ``LIST_RUNS`` names, a list (a bag pocket, a move list).
+    What the player's own action produced is no news either: a line that begins with a team member's name ("VENUSAUR
+    used STRENGTH!"), and a screen that offers entries to ``choose`` (a menu's names are entries, not news); the names
+    the model itself picked with ``choose`` (``actions``: its moves, its items) go to ``chase_news`` as ``chosen``, and
+    each line's first words with its names as the text's third item."""
+    own = set(_names(team))
+    texts: list[tuple[str, frozenset]] = []
+    for t in [dialog, *(seen if isinstance(seen, (list, tuple)) else ())]:
+        if isinstance(t, str) and t.strip() and '{"choose"' not in t:
+            runs, heads = set(), []
+            for line in t.splitlines():
+                words = tuple(_LETTERS.findall(fold(line)))
+                if any(n and words[:len(n)] == n for n in own):
+                    continue                    # a team member did something: the player's own action
+                line_runs = {r for r in caps_runs(line) if any(len(w) >= 3 and w not in _CHASE_SKIP for w in r)}
+                runs |= line_runs
+                heads.append((words[:4], sorted(line_runs)))
+            if 0 < len(runs) <= LIST_RUNS:
+                runs -= own
+                if runs:
+                    texts.append((text_key(t), frozenset(runs), tuple(heads)))
+    return {"texts": texts, "foes": _names(foes), "chosen": _chosen(actions)}
+
+
+def _goal_words(goal: str) -> tuple[str, ...]:
+    """The goal's words folded, a word and the number after it joined as ``caps_runs`` joins ``ROUTE 12``."""
+    return tuple(w.strip("'_") for w in _LETTERS.findall(_JOINED.sub(r"\1_\2", fold(goal))) if w.strip("'_"))
+
+
+def _starts(head: Sequence[str], chosen: tuple) -> bool:
+    """A line's first words begin with ``chosen`` or with its last words ("REPEL's" after SUPER REPEL)."""
+    head = tuple(w.split("'")[0] for w in head)
+    return any(c and head[:len(c)] == c for c in (chosen, chosen[-1:]))
+
+
+def _named_in(words: tuple[str, ...], run: tuple) -> bool:
+    n = len(run)
+    return n > 0 and any(words[i:i + n] == tuple(run) for i in range(len(words) - n + 1))
+
+
+def chase_news(goal: str, turn: int, records: Sequence[dict[str, Any]], window: int = CHASE_TURNS) -> dict[str, Any] | None:
+    """The newest news about ``goal`` in the ``window`` turns up to ``turn``, or None (WP7.89, item 125). ``records``:
+    the logged turns in order, each ``{"turn", "texts", "foes"}`` as ``game_texts`` gives them. News is a text of the
+    game that names a name the goal holds (a run of the game's capital words, ``ENTEI``, ``ROUTE 12``, ``SILPH CO.``,
+    found among the goal's words) that is none of the last ``CHASE_TEXTS`` different texts that named it, or a battle
+    begun against a foe the goal names (not on the opposing side of the turn before); in a line that begins with a
+    name the model picked itself with ``choose`` up to then (``chosen``: its item, its move) that name is what its
+    pick did, no news: a sign read again says nothing
+    new, a map that marks another place does. Turns before the window count only as what was shown
+    before. In GPT-6.1 Terra's game "Catch Entei" was offered 24 goal menus in T28095 to 29500 (keep 11 times, 13
+    times replaced by a leftover such as "Pewter City - Pokémon Center 1F: 1 person not talked to", once 14 turns
+    after meeting Entei) while its Pokédex AREA page named a new route for the roaming Entei every few turns and the
+    model travelled there. Generic: only the game's words and the opposing side's names, never a place or a rule."""
+    words = _goal_words(goal)
+    if not words:
+        return None
+    last: dict[tuple, list[str]] = {}    # each name the goal holds -> the last texts of the game that named it
+    foes_before: list = []
+    chosen: set[tuple] = set()          # names the model picked itself: "REPEL's effect wore off" after SUPER REPEL
+    found = None
+    for r in records:
+        t = r.get("turn")
+        if not isinstance(t, int) or t > turn:
+            break
+        recent = t > turn - window
+        chosen.update(tuple(c) for c in r.get("chosen") or ())
+        for key, runs, *heads in r.get("texts") or ():
+            # a line that begins with a name the model picked itself is what its pick did ("REPEL's effect wore off"):
+            # that name in it is no news
+            runs = set(runs) - {run for head, line_runs in (heads[0] if heads else ()) for run in line_runs
+                                for c in chosen if _starts(head, c) and _named_in(c, run)}
+            for run in sorted(runs):
+                if _named_in(words, run):
+                    keys = last.setdefault(run, [])
+                    if key not in keys:
+                        if recent:
+                            found = {"turn": t, "name": " ".join(run), "text": key[:120]}
+                        keys.append(key)
+                        del keys[:-CHASE_TEXTS]
+        foes = [tuple(f) for f in r.get("foes") or ()]
+        for f in foes:
+            if recent and f not in foes_before and _named_in(words, f):
+                found = {"turn": t, "name": " ".join(f), "battle": True}
+        foes_before = foes
+    return found
 
 
 def stall_sentence(goal: str, stamp_turn: int | None, turn: int, records: Sequence[dict[str, Any]]) -> tuple[str, dict]:

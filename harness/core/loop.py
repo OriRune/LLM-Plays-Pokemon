@@ -56,11 +56,13 @@ as "Tested on turn N: ..." for the cooldown's turns (``ClaimChecker.verdicts``).
 A journey (``journey``, WP8.47; ``harness.core.journey.JourneyKeeper``): a go_to that crossed an exit toward a
 place and has not arrived opens one, from ``ActResult.journey``. Computed in every run and logged on every model
 turn as ``extra["journey"]`` (``open``, ``to``, ``left``, ``next``, ``turn``, ``since``, ``shown``, ``quiet``,
-``held_notice`` under the switch or ``would_hold`` without it, and ``after``: what the act changed). Under the
-switch the prompt shows the journey line before the goals on every turn the player is free to walk (after
-a crossing too), and while an exit toward it was crossed within ``stuck.journey_quiet_turns`` model turns the stuck detector
+``held_notice``, and ``after``: what the act changed; ``would_hold`` before WP7.89 in a run without the switch). Under
+the switch the prompt shows the journey line before the goals on every turn the player is free to walk (after
+a crossing too). While an exit toward it was crossed within ``stuck.journey_quiet_turns`` model turns the stuck detector
 is told the turn is quiet (no area notice, no escalation; ``TrialResult.stuck["journey_held"]`` counts the turns
-that held one). Kept in ``.loop.json`` (``journey``, only while open) by a resume with memory; a checkpoint load
+that held one): under the switch only until WP7.89, in every run since (item 118, the user's decision of Dec 14,
+2026: GPT-6.1 Terra's go_to trips across many maps met 12 area notices and escalations in T27247 to 27610 with no
+journey line on, each starting a goal menu that could swap the goal; ``stuck.journey_quiet_turns = 0`` turns it off). Kept in ``.loop.json`` (``journey``, only while open) by a resume with memory; a checkpoint load
 ends it.
 The walk reminder (``harness.core.stuck.WalkReminder``: blocked on 3 of the model's last 5
 played turns, at most every 5 turns) is passed to ``build_prompt`` as ``blocked_turns``, which
@@ -446,7 +448,8 @@ from harness.core.reply import parse_ladder_answer
 # Goal menu (WP8.28), likewise.
 from harness.core.tips import TipBook, TipEntry, operator_tip, place_matches, split_ref, tip_ref
 from harness.core.clues import ClueIndex, match as clue_match
-from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, choose_candidates, chosen_text,
+from harness.core.goal_menu import (GOAL_MENU_SEED_OFFSET, BadPick, Candidate, chase_news, choose_candidates,
+                                    chosen_text, game_texts,
                                     held_goals, logged_novelty, menu_letters, menu_option, menu_prompt, parse_pick,
                                     stall_sentence)
 # Goal tie (WP8.46), likewise.
@@ -1693,8 +1696,7 @@ class _Trial:
             self.result.stuck["explore_windows"] = self.explore_window.windows
         if getattr(self.config.help, "claim_test", False):
             self.result.stuck["claim_test_offers"] = self.claim_tests.offers
-        if getattr(self.config.help, "journey", False):
-            self.result.stuck["journey_held"] = self._journey_held
+        self.result.stuck["journey_held"] = self._journey_held      # in every run since WP7.89
         self.trial.finalize(self.result.end_reason, error=self.result.error, turns_played=self.result.turns)
         saved_turn, saved_file = None, None
         try:  # what is on disk, read back, never assumed
@@ -1724,7 +1726,8 @@ class _Trial:
         if self.pending is not None:
             self._finish_pending(observation)
 
-        # The go_to trip under way (WP8.47): computed always; the detector is told only under help.journey.
+        # The go_to trip under way (WP8.47): computed always. Since WP7.89 the detector is told in every run (a trip
+        # crossing toward its place is purposeful travel, not a stall); help.journey decides only the line.
         journey_on = bool(getattr(self.config.help, "journey", False))
         self.journeys.begin(observation.location, self._journey_here())
         journey_quiet = self.journeys.quiet()
@@ -1737,16 +1740,13 @@ class _Trial:
             novelty=observation.novelty,
             place=observation.location,
             result=self.last_result,
-            **({"quiet": True} if journey_on and journey_quiet else {}),
+            **({"quiet": True} if journey_quiet else {}),
         )
         journey_line = self.journeys.line() if self.journeys.shown_now(getattr(observation, "free", None)) else None
         journey_log = self.journeys.log()
         journey_log.update(shown=bool(journey_on and journey_line), quiet=journey_quiet)
-        if journey_on:
-            journey_log["held_notice"] = list(status.held) or None
-            self._journey_held += bool(status.held)
-        elif journey_quiet:   # what the switch would have held, read off what fired
-            journey_log["would_hold"] = [e for e in status.events if e in (AREA, ESCALATION)] or None
+        journey_log["held_notice"] = list(status.held) or None
+        self._journey_held += bool(status.held)
         stalls = [e for e in (AREA, ESCALATION) if e in status.events]
         if stalls:   # a stall begins: the game this prompt showed is a start worth keeping (WP5.9)
             words = {AREA: "an area notice", ESCALATION: "an escalation"}
@@ -3231,7 +3231,10 @@ class _Trial:
         if self.config.help.goal_menu:  # what the stall sentence counts (harness.core.goal_menu.stall_sentence)
             notes = record.extra.get("goal_notes")
             self._menu_log.append({"turn": record.turn, "notes": dict(notes) if isinstance(notes, dict) else {},
-                                   "novel": logged_novelty(stuck)})   # a battle turn is not "nothing new" (WP8.58)
+                                   "novel": logged_novelty(stuck),    # a battle turn is not "nothing new" (WP8.58)
+                                   **game_texts(record.extra.get("dialog_text"), record.extra.get("seen_text"),
+                                                record.extra.get("opposing"), record.extra.get("team"),
+                                                record.actions)})   # WP7.89
         if record.milestones_new and self.knowledge is not None and self.knowledge.forced_off:
             # a milestone is progress: goals set aside at the review limit may be taken up again
             record.extra["review_forced_cleared"] = self.knowledge.clear_forced()
@@ -3432,6 +3435,14 @@ class _Trial:
         if not old_enough:
             info["why_not"] = "too_young"
             return pending
+        # A goal the game keeps showing news about is being chased, not stalled on (WP7.89, item 125).
+        chased = {g: news for g in old_enough if (news := chase_news(g, turn, self._menu_log)) is not None}
+        if chased:
+            info["chased"] = [{"goal": g, **news} for g, news in chased.items()]
+            old_enough = [g for g in old_enough if g not in chased]
+            if not old_enough:
+                info["why_not"] = "chase"
+                return pending
         if self._menu_turn is not None and turn - self._menu_turn < p.menu_gap:
             info.update(why_not="gap", last_menu=self._menu_turn)
             return pending

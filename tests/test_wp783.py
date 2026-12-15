@@ -71,7 +71,8 @@ def test_rom_which_stops_turn_everybody_back_now(bridge, state, pier, gym):
 
 
 @pytest.mark.rom
-def test_rom_the_ship_that_sailed_is_not_elsewhere(play):
+def test_rom_the_ship_that_sailed_is_not_elsewhere(play, monkeypatch):
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     adapter, o = play("ship_25973")
     ex = adapter.explorer
     assert o.location.startswith("Vermilion City") and any("S.S. Anne" in (m.name or "") for m in ex.maps.values())
@@ -137,8 +138,9 @@ def test_rom_reach_saved_before_the_slope_was_known_is_cleaned(play):
 # ---- 105: a side with nothing on it ----------------------------------------------------------------------------------
 
 @pytest.mark.rom
-def test_rom_a_side_of_walls_is_not_left_to_see(play):
+def test_rom_a_side_of_walls_is_not_left_to_see(play, monkeypatch):
     """The roof's last row, y 13, is a wall under four rows of wall: seen from y 8 only, and nothing is there."""
+    monkeypatch.setattr("harness.gen3.explore.NEAR_EXITS", 10 ** 6)   # WP7.89: far places named, as when written
     adapter, o = play("ship_25973")
     ex = adapter.explorer
     roof = ex.maps["10.5"]

@@ -919,9 +919,11 @@ class Gen3Adapter:
         s = facts.snapshot
         key = f"{s.map_group}.{s.map_num}"
         if self._target_at == (key, s.x, s.y):
-            return self.last_target
-        ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
-        return self.explorer.target(key, s.x, s.y, ways, count=False)
+            target = self.last_target
+        else:
+            ways = self._ways.read(self.bridge, self.profile, key, (s.x, s.y), self._dark_seen(key), self._surf())
+            target = self.explorer.target(key, s.x, s.y, ways, count=False)
+        return None if target is not None and target.kind == "nothing" else target   # nothing to walk to (WP7.89)
 
     def recap_points(self, record: dict, state=None) -> tuple[list, dict]:
         """What the game says happened by one logged turn record, for the core's recaps of earlier play
