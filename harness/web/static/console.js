@@ -369,7 +369,7 @@
       s.appendChild(el("h2", null, "A hint for the model"));
       s.appendChild(el("p", "warn", "Hints count as help: this game's results will say it was assisted."));
       const ta = el("textarea"); ta.setAttribute("aria-label", "Hint text"); s.appendChild(ta);
-      const row = el("div", "row"); const lab = el("label", null, "SHOW FOR"); const n = el("input"); n.type = "number"; n.min = "1"; n.max = "500"; n.value = "3"; n.style.width = "90px"; n.setAttribute("aria-label", "turns");
+      const row = el("div", "row"); const lab = el("label", null, "SHOW FOR"); const n = el("input"); n.type = "number"; n.min = "1"; n.max = "500"; n.value = "10"; n.style.width = "90px"; n.setAttribute("aria-label", "turns");
       row.append(lab, n, el("span", "muted", "turns")); s.appendChild(row);
       const row2 = el("div", "row");
       row2.append(button("Send hint", "go", async () => { const text = ta.value.trim(); if (!text) { ta.focus(); return; } if (await post("hint", { text, turns: Math.max(1, parseInt(n.value, 10) || 3) })) closeSheet(); }), button("Cancel"));
