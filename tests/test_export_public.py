@@ -53,6 +53,20 @@ def test_a_dry_export_passes_the_scan(tmp_path):
         ex.export(out)
 
 
+def test_the_scripts_the_app_loads_by_path_are_exported(tmp_path):
+    """The app's starting points load two scripts of tools/ by path; the first public release lacked them and
+    the start page could not make its saves (Dec 15, 2026)."""
+    import re
+    from harness.app import starting_points
+    source = Path(starting_points.__file__).read_text(encoding="utf-8")
+    names = set(re.findall(r'_tool\("(\w+)"\)', source))
+    assert names >= {"build_states", "build_state_s0"}
+    out = tmp_path / "public"
+    ex.export(out)
+    for name in names:
+        assert (out / "tools" / f"{name}.py").is_file(), name
+
+
 PLANTS = {
     "harness/contact.py": (b"WRITE_TO = 'someone@example.com'\n", "e-mail"),
     "harness/who.py": (b"# made by Orion\n", "user's name"),

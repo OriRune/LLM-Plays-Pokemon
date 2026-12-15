@@ -55,6 +55,10 @@ ALLOW = (
     "tools/check_mgba.py",
     # Checking that a model server answers text, image and JSON requests.
     "tools/probe_model.py",
+    # The app's starting points play the opening from the person's ROM with these two scripts
+    # (harness/app/starting_points.py loads them by path, so no import shows they are needed).
+    "tools/build_states.py",
+    "tools/build_state_s0.py",
     # Documentation and starter configs written for players (none yet: added after the app is merged).
     "docs/user/**",
     "configs/starter/**",
