@@ -89,6 +89,7 @@ DETAILS = frozenset({
     "town_map", "tm_case", "tm_case_submenu", "item_scene", "easy_chat", "easy_chat_yes_no", "pp_move_menu",
     "fly_map", "level_up", "berry_pouch", "berry_pouch_submenu", "trade", "egg_hatch",
     "title_screen", "main_menu", "quest_log",      # WP7.75
+    "hall_of_fame", "credits",                     # WP7.88
 })
 
 
@@ -824,6 +825,8 @@ _DEBUG_NAMES = (
         "Task_CancelAfterAorBPress",
         "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle", "Task_WaitAButtonAndCloseContextMenu",
         "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop",     # WP7.74
+        "CB2_Credits", "CB2_HofIdle", "CB2_DoHallOfFameScreen", "CB2_DoHallOfFameScreenDontSaveData",   # WP7.88
+        "Task_Hof_ExitOnKeyPressed",
     ) + _INTRO_NAMES + _PC_NAMES + _BAG_BUSY_TASKS + _TM_NAMES + _ITEM_USE_CB2 + _WP229_NAMES
     + _WP230_NAMES)
 
@@ -993,6 +996,8 @@ class _Addr:
             "sMaleNameChoices", "sFemaleNameChoices", "sRivalNameChoices", "gOtherText_NewName", "gText_Boy",
             "gText_Girl", "gText_Controls", "gText_ABUTTONNext", "gText_ABUTTONNext_BBUTTONBack")}
         self.main_menu_texts = {name: sym(name) for name in ("gText_NewGame", "gText_Continue", "gText_MysteryGift")}
+        self.credits_ptr = sym("sCreditsMgr")                                 # WP7.88
+        self.hof_tasks = (sym("Task_Hof_InitMonData") | 1, sym("Task_Hof_HandleExit") | 1)
         self.fn ={name: sym(name) | 1 for name in _DEBUG_NAMES}
         self.fn_names = {addr: name for name, addr in self.fn.items()}
 
@@ -3262,6 +3267,47 @@ def _intro_string(sig: _Signals, name: str, index: int | None = None) -> str | N
     return _string_at(sig, ptr, limit=320)
 
 
+CREDITS_WAITBUTTON = 17         # src/credits.c CREDITSSCENE_WAITBUTTON: "THE END" shown, A (or 600 frames) ends it
+CREDITS_TEXT = ("The end credits are rolling. The game plays them by itself and shows places from your journey as "
+                "scenery: you are not there, and keys do nothing until they end.")
+CREDITS_END_TEXT = ("The end credits are over: THE END is on the screen. A closes it, and the game then restarts "
+                    "from its title screen (it also does so by itself after a short wait).")
+HALL_OF_FAME_TEXT = ("The Hall of Fame: the game is entering your team into the Hall of Fame. Keys do nothing until "
+                     "it waits for A.")
+HALL_OF_FAME_WAIT_TEXT = "The Hall of Fame: you are shown as LEAGUE CHAMPION with your team. A goes on."
+"""The Hall of Fame and the end credits (WP7.88: Terra, Dec 14, 2026, T32144 to T32216, read them as ``unknown``, the
+credits' scenery maps as places entered: "Pressed A: entered Viridian City", "The game moved you from (18,16) to
+(31,29)", about 70 turns of A, B and START)."""
+
+
+def _credits(sig: _Signals) -> ModeState:
+    """The end credits (``CB2_Credits``, src/credits.c): detail ``credits``, idle only while ``sCreditsMgr->mainseqno``
+    is ``CREDITSSCENE_WAITBUTTON`` ("THE END", the one state that reads a key) and no fade runs. Their scenery scenes
+    load real maps (``Overworld_DoScrollSceneForCredits`` warps the save block there), so ``debug['scenery']`` is set:
+    the facts then read no place (``facts.read_facts``). ``RollCredits`` ends with ``SoftReset``, back to the title."""
+    ptr = sig.bridge.read32(sig.a.credits_ptr)
+    seq = sig.bridge.read8(ptr) if ptr >> 24 == 0x02 else None
+    if seq == CREDITS_WAITBUTTON:
+        return _state(OTHER, "credits", not sig.fade, MENU, CREDITS_END_TEXT, sig, "the end credits: THE END",
+                      scenery=True)
+    return _state(OTHER, "credits", False, None, CREDITS_TEXT, sig, f"the end credits, scene state {seq}",
+                  scenery=True)
+
+
+def _hall_of_fame(sig: _Signals) -> ModeState | None:
+    """The Hall of Fame after the Champion (src/hall_of_fame.c: ``CB2_HofIdle`` while the ceremony's tasks run):
+    detail ``hall_of_fame``, idle while ``Task_Hof_ExitOnKeyPressed`` waits for A ("LEAGUE CHAMPION!"). None for the
+    Hall of Fame PC's viewer, which runs on the same callback with tasks of its own (they come after
+    ``Task_Hof_HandleExit`` in the ROM; still read as ``unknown``)."""
+    if sig.has_task("Task_Hof_ExitOnKeyPressed"):
+        return _state(OTHER, "hall_of_fame", not sig.fade, MENU, HALL_OF_FAME_WAIT_TEXT, sig,
+                      "the Hall of Fame, waiting for A")
+    first, last = sig.a.hof_tasks
+    if sig.tasks and not any(first <= func <= last for func in sig.tasks):
+        return None
+    return _state(OTHER, "hall_of_fame", False, None, HALL_OF_FAME_TEXT, sig, "the Hall of Fame")
+
+
 MAIN_MENU_TYPES = {0: ("gText_NewGame",), 1: ("gText_Continue", "gText_NewGame"),
                    2: ("gText_Continue", "gText_NewGame", "gText_MysteryGift")}
 """The main menu's entries by ``tMenuType`` (src/main_menu.c: MAIN_MENU_NEWGAME, _CONTINUE, _MYSTERYGIFT)."""
@@ -4474,6 +4520,12 @@ def _read_mode(bridge, profile, a: _Addr, menu: bool = False) -> ModeState:
         return _state(OTHER, "transition", False, None, None, sig, "between the party menu and the item scene")
     if sig.is_(sig.cb2, *_TRANSITION_CB2):
         return _state(OTHER, "transition", False, None, None, sig, "map or screen loading")
+    if sig.is_(sig.cb2, "CB2_Credits"):
+        return _credits(sig)
+    if sig.is_(sig.cb2, "CB2_HofIdle", "CB2_DoHallOfFameScreen", "CB2_DoHallOfFameScreenDontSaveData"):
+        found = _hall_of_fame(sig)
+        if found is not None:
+            return found
     if sig.is_(sig.cb2, "CB2_SetUpSeagallopScene", "MainCB2_SeaGallop"):
         # WP7.74: the Seagallop ferry ride plays by itself and warps to the harbor; it read "callback2 not recognised"
         # and the quiet rule ended the settle mid-ride ("a screen the harness cannot read", Terra T11126, ten rides)

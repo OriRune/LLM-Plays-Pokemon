@@ -833,6 +833,10 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   while ``gBattlerAttacker`` is 0); in the GPT-6 Luna game of Dec 9, 2026 (T13039, T13067 and 22 more) it read
   "chose RAZOR LEAF and the turn played out". The GHOST's own turn, "GHOST: Get out…… Get out……", is in the
   text seen.
+  WP7.88 adds "fainted before it could move": battler 0's HP reached 0 on a battle frame of the press's turn while
+  ``gCurrentTurnActionNumber`` was still before battler 0's move in ``gBattlerByTurnOrder`` (Terra, Dec 14, 2026,
+  T31962, T31964, T31971, T31973: "chose SLEEP POWDER and battle text appeared", then "Your Butterfree HP 60→0/60
+  (fainted)", the foe's move first).
 - What the foe did that the HP changes do not show (WP7.68, ``Executor._probe_foe_turn``, read on every battle
   frame): a foe trainer's item, "COOLTRAINER COLBY used Hyper Potion on Tentacruel at the start of the turn."
   (before, only "Foe Tentacruel HP 5%→72%"), and a Pokémon of the player's dragged out by Roar or Whirlwind,
@@ -863,6 +867,15 @@ Battle and menu results (WP2.14), each checked in the emulator (tests/test_resul
   demonstration started: he battles a wild Weedle Lv 5 and you only watch" / "... ended, the
   old man caught the Pokémon (his battle, not yours: your party did not change)". Its frames do
   not count toward the settle cap (``DEMO_CAP`` instead), so the old man's scene settles.
+- The Hall of Fame and the end credits (WP7.88, ``mode`` details ``hall_of_fame`` and ``credits``): their frames do
+  not count toward the settle cap (``ENDING_CAP`` instead) and the quiet rule never ends them, so the Hall of Fame's
+  A runs the whole credits in one act, to THE END (about 15,300 frames, 10 s): "the end credits began, and now THE
+  END is on the screen"; A there: "the end credits ended, and the game restarted from its title screen" (A, or 600
+  frames, ends them; pret src/credits.c). Their scenery maps are no places entered and no memory (the facts read
+  them as before the world, ``data["credits"]``), auto-advance never presses A on either, and "The game moved you"
+  is not said of them. Before, in Terra's game of Dec 14, 2026 (T32144 to T32216): "Pressed A: entered Viridian
+  City", "The game moved you from (18,16) to (31,29)", about 70 turns of A, B and START. The main menu after them
+  (``main_menu``) takes a ``choose`` (T32218 had read "no menu the harness can read is open").
 - Scenes that went by inside one settle, which neither settled reading shows
   (``PressRecord.passed``, sampled every frame): "a trainer saw you and walked over to you, then
   a dialog opened"; "advanced the text, then the old man's catching demonstration played out
@@ -1005,6 +1018,9 @@ from harness.gen3.mode import (ADVANCE_TEXT, BATTLE, BOX, COLUMN, MAP, MAP_GRID_
 
 SETTLE_CAP = 1800          # frames; AGENTS.md "Settling policy"
 DEMO_CAP = 3600            # frames of a demonstration battle in one settle (the old man's takes about 1,700)
+ENDING_CAP = 20000         # frames of the Hall of Fame and the end credits in one settle (WP7.88: about 15,300 from
+                           # the Hall of Fame's A to THE END, measured on Terra's game of Dec 14, 2026)
+ENDING_DETAILS = frozenset({"hall_of_fame", "credits"})
 IDLE_FRAMES = 2            # consecutive idle frames that count as settled
 SLOPE_CAP = 4000           # frames one press may be held on a Cycling Road slope (Route 17 climbed whole: about 2,600)
 QUIET_FRAMES = 30          # consecutive frames of unchanged control signature on a never-idle screen
@@ -1102,7 +1118,10 @@ NOT_USED_WORDS = {
     "confusion": "hurt itself in its confusion instead",
     "love": "was immobilised by love and did not move",
     "scared": "was too scared to move",
+    "fainted": "fainted before it could move",       # WP7.88: knocked out earlier in the same turn
 }
+B_ACTION_USE_MOVE = 0                      # include/battle.h
+BM_HP = 0x28                               # struct BattlePokemon hp (u16; harness.gen3.party.BM_HP)
 
 # --- Kinds of screen ------------------------------------------------------------------------
 
@@ -1121,6 +1140,7 @@ MENU_DETAILS = frozenset({
     "battle_party_menu", "battle_bag", "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
     "pc_menu", "pc_item_storage", "pc_items", "pc_storage_menu", "town_map", "tm_case", "easy_chat", "pp_move_menu",
     "fly_map", "berry_pouch", "pc_box", "pc_box_menu", "pc_which_box",
+    "main_menu",            # WP7.88: CONTINUE / NEW GAME after the credits' soft reset (Terra T32218)
 })
 BOX_SCREENS = frozenset({"pc_box", "pc_box_menu", "pc_which_box"})
 """The PC's box screens (WP2.30): an entry of their menus that leads back to the boxes (MOVE, PLACE, WITHDRAW, a
@@ -1134,7 +1154,7 @@ _LIST_TEXT_DETAILS = frozenset({"start_menu", "option_menu", "party_menu", "part
                                 "forget_move", "naming_screen", "shop_list", "quantity", "pokedex",
                                 "pc_menu", "pc_item_storage", "pc_items", "pc_item_submenu", "pc_storage_menu",
                                 "pc_box", "pc_box_menu", "pc_which_box", "tm_case", "tm_case_submenu", "easy_chat", "easy_chat_yes_no",
-                                "pp_move_menu", "berry_pouch", "berry_pouch_submenu"})
+                                "pp_move_menu", "berry_pouch", "berry_pouch_submenu", "main_menu"})
 
 
 def kind(ms: ModeState) -> str:
@@ -2129,6 +2149,8 @@ def auto_stop(ms: ModeState, how: str, cleared: bool) -> str | None:
         return how
     if not cleared:
         return "unreadable"
+    if ms.detail in ENDING_DETAILS:
+        return ms.detail             # WP7.88: A there ends the Hall of Fame or the credits, the model's to press
     k = kind(ms)
     if k == FIELD:
         return "free"
@@ -2434,6 +2456,17 @@ class Executor:
             for first, after, cause in NOT_USED_SCRIPTS:
                 if p.symbol(first) <= at < p.symbol(after):
                     self._passed.add(PASSED_NOT_USED + cause)
+        if br.read16(p.symbol("gBattleMons") + BM_HP) == 0:
+            # WP7.88: battler 0 fainted while the turn's actions had not reached its move (Terra T31962: "chose SLEEP
+            # POWDER and battle text appeared", the foe's ANCIENTPOWER first). gCurrentTurnActionNumber indexes the
+            # action running now (battle_main.c RunTurnActionsFunctions); a move used, or a faint from its own move
+            # (recoil, Explosion), has the number at or past battler 0's place.
+            count = min(br.read_range(p.symbol("gBattlersCount"), 1)[0], 4)
+            order = br.read_range(p.symbol("gBattlerByTurnOrder"), 4)[:count]
+            actions = br.read_range(p.symbol("gActionsByTurnOrder"), 4)
+            now = br.read_range(p.symbol("gCurrentTurnActionNumber"), 1)[0]
+            if 0 in order and actions[order.index(0)] == B_ACTION_USE_MOVE and now < order.index(0):
+                self._passed.add(PASSED_NOT_USED + "fainted")
 
     def _probe_foe_turn(self) -> None:
         """What the foe did on this battle frame that the settled readings may not show (WP7.68; see
@@ -2512,6 +2545,7 @@ class Executor:
             log.see(ms)
         frames = 0
         watched = 0     # frames of a demonstration battle: not counted toward the cap
+        ending = 0      # frames of the Hall of Fame and the end credits: not counted either (WP7.88)
         idle_run = 1 if ms.idle else 0
         quiet_run, last_sig = 0, None
         how = "cap"
@@ -2528,12 +2562,14 @@ class Executor:
                     break
             else:
                 quiet_run, last_sig = 0, None
-            if frames - watched >= self.cap or watched >= DEMO_CAP:
+            if frames - watched - ending >= self.cap or watched >= DEMO_CAP or ending >= ENDING_CAP:
                 break
             ms = self._step([], log)
             frames += 1
             if gmode.is_demonstration(ms) or ms.detail == "trade":   # WP2.29: a trade's scene runs ~1,700 frames
                 watched += 1
+            elif ms.detail in ENDING_DETAILS:
+                ending += 1
             idle_run = idle_run + 1 if ms.idle else 0
         result = Settle(how, frames, ms)
         self.settled = True
@@ -5289,6 +5325,7 @@ _PLACE_WORDS = {
     "berry_pouch": "the Berry Pouch",
     "fly_map": "the Fly map",
     "easy_chat": "the screen for choosing words", "pp_move_menu": "the list of moves",
+    "main_menu": "the game's main menu",
 }
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
@@ -6052,12 +6089,34 @@ def _run_words(r: PressRecord) -> _Seg | None:
     return _Seg("chose", text, button=r.button)
 
 
+def _ending_words(mb: ModeState, ma: ModeState) -> str | None:
+    """What a press did around the Hall of Fame and the end credits (WP7.88), or None: their scenery maps are no
+    places entered (Terra T32155 to T32205: "entered Viridian City", "Pewter City", ...)."""
+    if ma.detail == "credits":
+        end = ", and now THE END is on the screen" if ma.idle else ""
+        if mb.detail == "credits":
+            return "the end credits went on" + end
+        return "the end credits began" + end
+    if mb.detail == "credits":
+        if ma.detail == "title_screen":
+            return "the end credits ended, and the game restarted from its title screen"
+        return "the end credits ended"
+    if ma.detail == "hall_of_fame" and mb.detail != "hall_of_fame":
+        return "the Hall of Fame began" + (": it waits for A" if ma.idle else "")
+    if ma.detail == mb.detail == "hall_of_fame" and ma.idle and not mb.idle:
+        return "the Hall of Fame went on, and now it waits for A"
+    return None
+
+
 def _event_of(r: PressRecord) -> _Seg:
     b, a, btn = r.before, r.after, r.button
     mb, ma = b.mode_state, a.mode_state
     sb, sa = b.snapshot, a.snapshot
     if r.spoke is not None:                                             # item 123
         return _Seg("open", f"a message from {r.spoke} appeared and closed by itself", button=btn)
+    ending = _ending_words(mb, ma)
+    if ending is not None:
+        return _Seg("open", ending, button=btn)
     if (sb.map_group, sb.map_num) != (sa.map_group, sa.map_num):
         where = getattr(a, "place", a.location) + (", the place you just left" if r.back else "")
         if mb.detail == "fly_map":       # A on the Fly map (WP2.28): the player was flown there
@@ -6986,6 +7045,8 @@ _AUTO_ENDINGS = {
     "braille": "now a text written in Braille is on the screen",
     "unread": "now a message the harness cannot read is waiting",
     "unreadable": "then the screen changed",
+    "hall_of_fame": "now the Hall of Fame is shown",          # WP7.88
+    "credits": "now the end credits are shown",
 }
 
 
@@ -8258,6 +8319,11 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
         out.append("Bag lost " + ", ".join(lost) + ".")
     by_pid = {m.personality: m for m in start.party if m.usable}
     pp: list[str] = []
+    healed = _healed_sentence(records, start, end)
+    wipe = _after_wipe(records, end)
+    # WP7.88 (item 155): members the game itself healed from 0 HP (a white-out, or the full heal after the Champion
+    # with no item used) were told "(revived)", which reads as a Revive (Terra T31973, T32143)
+    game_heal = bool(wipe) or (healed is not None and not lost)
     traded = _trade_sentence(records, start, end)      # WP2.29: an in-game trade
     # WP2.30: a Pokémon that was in a PC box or in hand there was withdrawn, not met: the press says so
     pc = {p for r in records for v in (_box_view(r.before.mode_state), _box_view(r.after.mode_state)) if v is not None
@@ -8290,13 +8356,11 @@ def _changes(records: list[PressRecord], start: Facts, end: Facts, foe_told: boo
             out.append(f"{name} HP {old.hp}→{m.hp}/{m.max_hp}.")
         elif m.hp != old.hp and battle_first is not None and m.personality not in fielded:
             out.append(f"{name} (not on the field) HP {old.hp}→{m.hp}/{m.max_hp}"
-                       + (" (revived)." if old.hp == 0 else " (fainted)." if m.hp == 0 else "."))
+                       + (" (revived)." if old.hp == 0 and not game_heal else " (fainted)." if m.hp == 0 else "."))
         out += _status_sentences(old, m)
         pp += _pp_sentences(old, m)
     for a, b in spans:
         out += _confusion_sentences(a, b)
-    healed = _healed_sentence(records, start, end)
-    wipe = _after_wipe(records, end)
     if not healed and not wipe:
         out += pp
     return out + wipe + ([healed] if healed else [])
@@ -8328,14 +8392,14 @@ def _script_moved_sentence(records: list[PressRecord], end: Facts, climbed=None)
     message came at is named since item 141: a walk_to the old man at (34,11) was stopped at (22,11) by the one lying
     beside it, the result named only (34,11), and Qwen 4 kept "an old man at (34,11) blocks the path north" in its
     memory to the end (Dec 14, 2026, T159)."""
-    if end.mode == BATTLE:
+    if end.mode == BATTLE or (getattr(end, "data", None) or {}).get("credits"):
         return None
     since: tuple[int, int, int, int] | None = None     # where the player stood before the game moved them
     up = False                        # the move was a climb up a waterfall (``climbed``, WP7.78)
     for r in records:
         b, a = r.before.snapshot, r.after.snapshot
-        if r.button in DIRECTIONS:
-            since = None              # the player's own move: the feedback tells it
+        if r.button in DIRECTIONS or any((getattr(f, "data", None) or {}).get("credits") for f in (r.before, r.after)):
+            since = None              # the player's own move: the feedback tells it; the credits' scenery (WP7.88)
             continue
         here, there = (b.map_group, b.map_num, b.x, b.y), (a.map_group, a.map_num, a.x, a.y)
         if _surfing(r.after) and not _surfing(r.before):
@@ -8509,7 +8573,8 @@ def _replay_feedback(feedback: str, start: Facts, records: list[PressRecord], en
     readings = [start] + [f for r in records for f in (r.before, r.after)] + [end]
     if not any((getattr(f, "data", None) or {}).get("replay") for f in readings):
         return None
-    head = feedback.split(":", 1)[0] if feedback.startswith("Pressed ") else None
+    # "Chose CONTINUE" on the main menu (WP7.88) is kept as a press is
+    head = feedback.split(":", 1)[0] if feedback.startswith(("Pressed ", "Chose ")) else None
     out = (f"{head}. " if head and ":" in feedback else "") + REPLAY_SENTENCE
     if (getattr(end, "data", None) or {}).get("replay"):
         return out + " The replay is still running."

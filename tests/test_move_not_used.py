@@ -35,9 +35,10 @@ ENCORE = ROOT / "tests" / "fixtures" / "encore" / "encore_turn749.state"
 # --- no ROM ---------------------------------------------------------------------------------------------
 
 def test_every_cause_has_words_and_the_script_ranges_are_the_short_scripts_pret_gives():
-    causes = {c for _, _, c in A.PROTECT_STRUCT_FLAGS} | {c for _, _, c in A.NOT_USED_SCRIPTS}
+    causes = {c for _, _, c in A.PROTECT_STRUCT_FLAGS} | {c for _, _, c in A.NOT_USED_SCRIPTS} | {"fainted"}
     assert causes == set(A.NOT_USED_WORDS) == {"paralysis", "sleep", "freeze", "confusion", "flinch", "love",
-                                               "scared"}   # WP7.68: a GHOST the game cannot identify
+                                               "scared",   # WP7.68: a GHOST the game cannot identify
+                                               "fainted"}  # WP7.88: knocked out before its move (turn order)
     for first, after, _ in A.NOT_USED_SCRIPTS:
         start, end = SYMBOLS[first][0], SYMBOLS[after][0]
         assert 0 < end - start < 0x20            # printstring, waitmessage, statusanimation, goto

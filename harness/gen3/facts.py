@@ -147,6 +147,8 @@ _MODE_WORDS = {
     "title_screen": "the title screen (or the opening scenes before it) is shown",     # WP7.75
     "main_menu": "the game's main menu is open",
     "quest_log": "the game is replaying earlier moments of your journey",
+    "hall_of_fame": "the Hall of Fame is shown",                         # WP7.88
+    "credits": "the end credits are rolling",
 }
 
 
@@ -155,6 +157,8 @@ def mode_words(mode: ModeState) -> str:
     a menu's "It won't have any effect.", says it is in a battle)."""
     if mode.mode == BATTLE and mode.detail == "dialog":
         return "in a battle, a message is on screen"
+    if mode.detail == "credits" and mode.idle:       # WP7.88
+        return "the end credits are over: THE END is on the screen"
     if mode.mode == BATTLE and mode.detail in ("party_submenu", "summary", "pp_move_menu"):
         return "in a battle, " + _MODE_WORDS[mode.detail]
     if mode.detail == "party_reorder" and mode.debug.get("moving"):
@@ -228,7 +232,10 @@ def read_facts(bridge, profile) -> Facts:
     # WP7.75: the quest log's replay after Continue swaps a copy of earlier moments into the save blocks, so its
     # place, party and bag are not the player's: read as before the world (no story, no place, no party)
     replay = not intro and mode.detail == "quest_log"
-    intro = intro or replay
+    # WP7.88: the end credits' scenery scenes warp the save block to real maps (Terra T32155 to T32216 read "entered
+    # Viridian City", "Lavender Town", ...): read as before the world too, so no place, story or memory comes of them
+    credits = not intro and mode.detail == "credits" and bool(mode.debug.get("scenery"))
+    intro = intro or replay or credits
     location = (BEFORE_WORLD_LOCATIONS.get(mode.detail, INTRO_LOCATION) if intro
                 else place_label(profile.map_name(snap.map_group, snap.map_num)))
     unreadable = [m for m in party if m.state == STATE_BAD_CHECKSUM]
@@ -254,6 +261,8 @@ def read_facts(bridge, profile) -> Facts:
         data["intro"] = True
     if replay:
         data["replay"] = True
+    if credits:
+        data["credits"] = True
     if safari is not None:
         data["safari"] = safari
     if travel:
@@ -322,7 +331,8 @@ INTRO_LOCATION = "the new game's introduction"
 Until then the save block's map reads 0.0, which is the Battle Colosseum's number, and the house was
 not yet "left", so the label, the milestones and the facts block say neither."""
 BEFORE_WORLD_LOCATIONS = {"title_screen": "the title screen", "main_menu": "the game's main menu",
-                          "quest_log": "the replay of earlier moments (Previously on your quest)"}
+                          "quest_log": "the replay of earlier moments (Previously on your quest)",
+                          "credits": "the end credits"}
 """The location label before any map for the title screen and the main menu (WP7.75: after the end credits'
 soft reset both read as "the new game's introduction", Terra T14440 to T14442)."""
 
@@ -337,6 +347,9 @@ def _intro_text(snap: Snapshot, mode: ModeState, named: bool) -> str:
     if where is not None:       # WP7.75: no name is shown either: the save block is not loaded yet
         if mode.detail == "quest_log":
             return "\n".join([f"Location: none: this is {where}, not where you are now", f"Mode: {words}"])
+        if mode.detail == "credits":       # WP7.88: the places they show are scenery
+            return "\n".join([f"Location: none: these are {where}, and the places they show are scenery, not where "
+                              "you are", f"Mode: {words}"])
         return "\n".join([f"Location: none: this is {where}, before the game world is loaded", f"Mode: {words}"])
     name = snap.player_name if named and snap.player_name else "(not chosen yet)"
     return "\n".join([f"Name: {name}",

@@ -159,7 +159,8 @@ def test_rom_after_the_credits_title_main_menu_and_replay_are_told_as_what_they_
     _act(adapter, Press(Button.START))                                      # T14439: the credits
     r = adapter.act([Press(Button.A)], auto_advance_text=True)               # T14440
     o = adapter.observe()
-    assert o.location == "the title screen" and r.feedback.startswith("Pressed A: entered the title screen")
+    assert o.location == "the title screen" and r.feedback.startswith(       # WP7.88: was "entered the title screen"
+        "Pressed A: the end credits ended, and the game restarted from its title screen")
     assert o.facts_text.startswith("Location: none: this is the title screen")
     _act(adapter, Press(Button.START))                                      # T14441
     o = adapter.observe()

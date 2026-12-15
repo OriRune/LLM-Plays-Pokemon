@@ -581,4 +581,15 @@ SYMBOLS = {
     "Task_ItemfinderResponseSoundsAndAnims":                      (0x0813ED3C, 0x72),  # l
     "Task_ItemfinderUnderfootSoundsAndAnims":                     (0x0813EDB0, 0x64),  # l
     "SpriteCallback_Arrow":                                       (0x0813F54C, 0x4C),  # l
+    "CB2_Credits":                                                (0x080F39E8, 0x8C),  # l
+    "sCreditsMgr":                                                (0x0203AB40, 0x4),  # l
+    "CB2_DoHallOfFameScreen":                                     (0x080F1EFC, 0x44),  # g
+    "CB2_DoHallOfFameScreenDontSaveData":                         (0x080F1F40, 0x34),  # g
+    "CB2_HofIdle":                                                (0x080F1DC0, 0x1A),  # l
+    "Task_Hof_ExitOnKeyPressed":                                  (0x080F2804, 0x38),  # l
+    "gActionsByTurnOrder":                                        (0x02023BDA, 0x4),  # g
+    "gBattlerByTurnOrder":                                        (0x02023BDE, 0x4),  # g
+    "gCurrentTurnActionNumber":                                   (0x02023BE2, 0x1),  # g
+    "Task_Hof_InitMonData":                                       (0x080F1F74, 0x1A0),  # l
+    "Task_Hof_HandleExit":                                        (0x080F288C, 0xA8),  # l
 }
