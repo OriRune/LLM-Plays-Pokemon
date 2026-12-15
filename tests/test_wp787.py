@@ -196,3 +196,13 @@ def test_a_swim_within_one_act_is_told(play):
     assert "You surfed, then got out of the water and are on foot." in feedback, feedback
     feedback, _ = act(adapter, {"button": "DOWN", "count": 1})
     assert "surf" not in feedback.lower() and "water" not in feedback, feedback
+
+
+def test_item151_choose_example_skips_a_move_with_no_pp():
+    from harness.gen3.mode import Choice, Menu, choice_text
+    moves = [Choice("STRENGTH", "(PP 0/15)"), Choice("SLEEP POWDER", "(PP 7/15)"),
+             Choice("LEECH SEED", "(PP 3/10)"), Choice("CUT", "(PP 13/30)")]
+    text = choice_text(Menu(choices=tuple(moves), cursor=0))
+    assert text.endswith('Send {"choose": "SLEEP POWDER"} to pick one.')
+    none_left = [Choice("TACKLE", "(PP 0/35)"), Choice("GROWL", "(PP 0/40)")]
+    assert choice_text(Menu(choices=tuple(none_left), cursor=0)).endswith('Send {"choose": "TACKLE"} to pick one.')

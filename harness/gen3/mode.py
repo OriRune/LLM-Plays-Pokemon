@@ -186,6 +186,7 @@ class Menu:
         return tuple(c for c in self.choices if c.pocket is None)
 
 
+_NO_PP = re.compile(r"\bPP 0/\d")
 CHOOSE_LINE = 'Send {"choose": "%s"} to pick one.'
 """The last line of a menu shown as choices (``choice_text``), with the first entry's label."""
 CHOOSE_LINE_POCKETS = 'Send {"choose": "%s"} to pick one; an item in another pocket can be chosen too.'
@@ -227,7 +228,10 @@ def choice_text(menu: Menu, types: bool = True) -> str:
                 for p, items in groups.items()))
     if menu.note:
         lines.append(menu.note)
-    first = menu.example if menu.example else shown[0].label if shown else (menu.choices[0].label if menu.choices else "NAME")
+    # Item 151: the example is never a move with no PP left when another can be used.
+    usable = [c for c in shown if not _NO_PP.search(c.info)]
+    first = (menu.example if menu.example else usable[0].label if usable else shown[0].label if shown
+             else (menu.choices[0].label if menu.choices else "NAME"))
     lines.append((CHOOSE_LINE_POCKETS if others else CHOOSE_LINE) % first)
     return "\n".join(lines)
 
