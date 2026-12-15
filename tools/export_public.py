@@ -89,6 +89,9 @@ ALLOW = (
     "tests/snapshots/tips_full.txt",
 )
 
+#: Files that take another place in the export: the players' README is the public repository's front page.
+RENAME = {"docs/user/README.md": "README.md"}
+
 EXCLUDE = (
     # The name tables generated from pret: the public harness reads them from the person's ROM.
     "harness/gen3/profiles/firered_us_v10_data/names.py",
@@ -188,7 +191,7 @@ def export(out_dir: Path, root: Path = ROOT) -> list[str]:
         source = root / rel
         if source.is_symlink() or not source.is_file():
             continue                     # the ROM, runs and vendor are links in a worktree; never follow them
-        target = out_dir / rel
+        target = out_dir / RENAME.get(rel, rel)
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(source, target)
     return paths
