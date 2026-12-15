@@ -98,6 +98,14 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
                 r"sent after it were) not run): send (?:it|them) again now(?: that (?:the battle menu|it) is open)?\."),
      r"The screen changed after \1, so \2."),      # (WP7.92 added the battle menu's and the quantity box's endings)
     (re.compile(r" It is light here now: the dark is gone and the whole screen can be seen\."), ""),     # WP7.92
+    # WP7.93: a wild Pokémon that fled before the move or after a ball, its species, a failed go_to's stairs' place
+    (re.compile(r"chose ([^,:]+), but the wild [^,;:!?]+? fled before it was used: the battle ended"),
+     r"chose \1: the battle ended: the wild Pokémon fled"),
+    (re.compile(r"the wild ([^,;:!?]+?) broke free, then fled: the battle ended([^.]*\.)((?: Bag lost [^.]*\.)?)"),
+     lambda m: f"the battle ended: the wild Pokémon fled{m.group(2)}{m.group(3)} The wild {m.group(1)} broke free."),
+    (re.compile(r"the battle ended: the wild (?!Pokémon fled)[^,;:!?]+? fled"), "the battle ended: the wild Pokémon fled"),
+    (re.compile(r"the known way there is this place's (.+?), leading to .+?, on ground that no way you have used"),
+     r"the known way there goes by the \1 of this place, on ground that no way you have used"),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
     # WP7.76: what a boulder search tried

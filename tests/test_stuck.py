@@ -827,9 +827,12 @@ def test_the_escalation_counts_situations_places_and_actions_over_the_stretch():
     d = e.to_dict()
     assert d.pop("repeats") == [r.to_dict() for r in e.repeats]
     assert d == {"number": 1, "notices": 2, "span": 11, "turns": 12, "same_turns": 12, "situations": 2,
-                 "places": ["The Lab", "Town"], "place_changes": 11, "actions": [["UP", 6], ["DOWN", 6]]}
+                 "places": ["The Lab", "Town"], "place_changes": 11, "actions": [["UP", 6], ["DOWN", 6]],
+                 "place": "Town"}
     # no results were given: the mirror still names the pairs, with no result and no novelty verdict
-    assert [(r.actions, len(r.turns), r.result, r.known) for r in e.repeats] == [("DOWN", 6, None, 0), ("UP", 6, None, 0)]  # no novelty seen: no verdict
+    assert [(r.actions, len(r.turns), r.result, r.known) for r in e.repeats] == [("UP", 6, None, 0), ("DOWN", 6, None, 0)]  # no novelty seen: no verdict
+    # since WP7.93 the pair sent from where the player is now comes first; each says where it was sent from
+    assert [r.place for r in e.repeats] == ["Town", "The Lab"]
 
 
 # --- the mirror (WP4.10) -----------------------------------------------------
@@ -854,7 +857,8 @@ def test_the_mirror_names_the_pairs_their_result_and_what_they_met():
     det = StuckDetector(StuckConfig(escalation_notices=2, escalation_turns=12))
     out = door_loop(det, 16)
     [e] = [s.escalation for s in out if s.escalation is not None]
-    down, up = e.repeats      # a tie: the one sent last first
+    up, down = e.repeats      # a tie; since WP7.93 the one sent from where the player is now (Town) first
+    assert (up.place, down.place, e.place) == ("Town", "House", "Town")
     assert (up.actions, up.result, up.exact, up.met_new, up.known) == (
         "UP", "Pressed UP: entered the House, the place you just left", True, 0, 6)
     assert down.result == "Pressed DOWN: entered Town" and len(down.turns) == 6

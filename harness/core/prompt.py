@@ -634,7 +634,7 @@ def _quoted(text: str) -> str:
     return clean_line(text).rstrip(" .")
 
 
-def mirror_text(escalation: Escalation, results: bool = True) -> str:
+def mirror_text(escalation: Escalation, results: bool = True, places: bool = True) -> str:
     """What the model repeated and what it produced (``Escalation.repeats``), in plain words; empty when
     nothing was repeated. ``results`` is the ``action_feedback`` switch: the result line is quoted only
     where the model is shown result lines. The novelty sentence counts the turns those actions led to
@@ -645,6 +645,7 @@ def mirror_text(escalation: Escalation, results: bool = True) -> str:
     out: list[str] = []
     for i, r in enumerate(reps):
         spot = "another spot" if i and r.actions == reps[0].actions else "the same spot"
+        spot += _elsewhere(r, escalation.place) if places else ""
         head = f'You sent "{_quoted(r.actions)}" from {spot} {_times(len(r.turns))}'
         out.append(head + (f" in the last {escalation.turns} turns." if i == 0 else "."))
         if results and r.result:
@@ -657,7 +658,15 @@ def mirror_text(escalation: Escalation, results: bool = True) -> str:
     return " ".join(out)
 
 
-def plan_text(plan: NextPlan, repeats: Sequence[Repeat]) -> str:
+def _elsewhere(repeat: Repeat, here: str | None) -> str:
+    """" in <place>" when the repeat was sent from a place other than ``here`` (WP7.93), else nothing. The
+    labels are read from RAM, so the callers pass them only under ``ram_facts``."""
+    if repeat is None or repeat.place is None or here is None or repeat.place == here:
+        return ""
+    return f" in {repeat.place}"
+
+
+def plan_text(plan: NextPlan, repeats: Sequence[Repeat], here: str | None = None) -> str:
     """The model's ``next`` from after the previous escalation, quoted beside what it sent since: the pair
     of ``repeats`` sent most often from ``plan.start`` on (nothing more when none was)."""
     text = f'After the last notice you said you would: "{_quoted(plan.text)}".'
@@ -667,7 +676,7 @@ def plan_text(plan: NextPlan, repeats: Sequence[Repeat]) -> str:
         if n > since:
             best, since = r, n
     if best is not None:
-        text += f' Since then you sent "{_quoted(best.actions)}" from the same spot {_more(since)}.'
+        text += f' Since then you sent "{_quoted(best.actions)}" from the same spot{_elsewhere(best, here)} {_more(since)}.'
     return text
 
 
@@ -685,13 +694,13 @@ def escalation_facts(
     parts = [f"You were given {e.notices} notice{s} in the last {e.span} turns and went on the same way."]
     if e.number > 1:
         parts.append(f"This is the {_ordinal(e.number)} time you are told this.")
-    mirror = mirror_text(e, results)
+    mirror = mirror_text(e, results, show_place)
     if mirror:
         parts.append(mirror)
     else:
         parts += _stretch_counts(e, show_place)
     if plan is not None:
-        parts.append(plan_text(plan, e.repeats))
+        parts.append(plan_text(plan, e.repeats, e.place if show_place else None))
     elif plan_missing:
         parts.append(ESCALATION_NO_NEXT)
     return " ".join(parts)

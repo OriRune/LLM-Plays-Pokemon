@@ -326,8 +326,9 @@ def door_run(tmp_path, turns, reflections, *, budget, help_=None, stuck=None, pr
     return result, game, model, trial, scenario
 
 
-FIRST_MIRROR = ('You sent "LEFT" from the same spot 12 times in the last 26 turns. Each time the result was: "Now at x=1". '
-                'You sent "RIGHT" from the same spot 12 times. Each time: "Now at x=2".')
+# since WP7.93 the repeat sent from the place the player is in comes first, and the other says where it was sent
+FIRST_MIRROR = ('You sent "RIGHT" from the same spot 12 times in the last 26 turns. Each time the result was: "Now at x=2". '
+                'You sent "LEFT" from the same spot in Room 12 times. Each time: "Now at x=1".')
 
 
 def test_a_model_looping_with_a_valid_goal_gets_the_mirror_answers_next_and_hears_it_back(tmp_path):
@@ -344,8 +345,9 @@ def test_a_model_looping_with_a_valid_goal_gets_the_mirror_answers_next_and_hear
     assert "exact situation" not in p[26].split("## Notice")[1]
     first = escs[0].extra["escalation"]
     assert first["plan"] is None and first["plan_missing"] is False
-    assert [(r["actions"], r["result"], len(r["turns"])) for r in first["repeats"]] == [("LEFT", "Now at x=1", 12),
-                                                                                       ("RIGHT", "Now at x=2", 12)]
+    assert [(r["actions"], r["result"], len(r["turns"]), r["place"]) for r in first["repeats"]] == [
+        ("RIGHT", "Now at x=2", 12, "Corridor"), ("LEFT", "Now at x=1", 12, "Room")]
+    assert first["place"] == "Corridor"
     # the answer with next: kept, logged as a change, shown for the next five prompts, then not
     [change] = [c for c in recs[25].extra["knowledge"]["changes"] if c["kind"] == "next"]
     assert change["new"] == PLAN and change["turn"] == 26
@@ -354,11 +356,11 @@ def test_a_model_looping_with_a_valid_goal_gets_the_mirror_answers_next_and_hear
     assert json.loads(trial.knowledge_path.read_text())["next"] == {"text": PLAN, "turn": 26, "start": 26, "place": "Corridor"}
     # the second escalation quotes the plan beside what was done since (the goal was kept, as it should be)
     second = p[56].split("## Notice\n")[1]
-    assert ("This is the 2nd time you are told this. You sent \"LEFT\" from the same spot 15 times in the last 30 turns. "
-            "Each time the result was: \"Now at x=1\". You sent \"RIGHT\" from the same spot 15 times. "
-            "Each time: \"Now at x=2\". "
+    assert ("This is the 2nd time you are told this. You sent \"RIGHT\" from the same spot 15 times in the last 30 turns. "
+            "Each time the result was: \"Now at x=2\". You sent \"LEFT\" from the same spot in Room 15 times. "
+            "Each time: \"Now at x=1\". "
             f"After the last notice you said you would: \"{PLAN.rstrip('.')}\". "
-            "Since then you sent \"LEFT\" from the same spot 15 more times.\n") in second
+            "Since then you sent \"RIGHT\" from the same spot 15 more times.\n") in second
     rec = escs[1].extra["escalation"]
     assert rec["plan"] == {"text": PLAN, "turn": 26, "start": 26, "place": "Corridor"} and rec["plan_missing"] is False
     assert rec["kept_goals"] is True and "You kept the same goals" not in second     # logged, no longer said

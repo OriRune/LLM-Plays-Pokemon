@@ -780,8 +780,10 @@ class PlaceGuide:
         used = [(hops[link.dest_node], link) for link in self.links_of(here) if link.dest_node in hops]
         if used:            # WP7.80: a used exit of this map does lead there, only no walk from here reaches its ground
             link = min(used, key=lambda f: (f[0], f[1].tiles))[1]
-            return (f"the known way there goes by the {link.label} of this place, on ground that no way you have used "
-                    "reaches from here")
+            # WP7.93: where it leads, as the exit lines say it (Qwen 4 T16999 named Pokémon Mansion 2F's stairs (9,3)
+            # without where they go)
+            return (f"the known way there is this place's {link.label}, leading to {short(self.node_name(link.dest_node))}, "
+                    "on ground that no way you have used reaches from here")
         return ("the exits you have used lead from there toward here, not back (a ledge or a hole goes one way): go_to "
                 "only follows exits whose other end you know (ones you went through or came out of) and the ground "
                 "between them")

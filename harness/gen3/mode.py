@@ -2398,12 +2398,30 @@ def _text_wait(sig: _Signals, mode: str, detail: str, why_prefix: str) -> ModeSt
     return None
 
 
+# Task_EvolutionScene (src/evolution_scene.c): tState is data[0], tLearnMoveState data[6]; the yes/no cursor is
+# sEvoCursorPos, gBattleCommunication[1] (0 YES, 1 NO).
+EVO_TASK_STATE = 0
+EVO_TASK_LEARN_STATE = 6
+EVOSTATE_REPLACE_MOVE = 22          # the 23rd entry of the scene's state enum
+MVSTATE_HANDLE_YES_NO = 4           # "Delete a move to make room for X?" and "Stop learning X?" take YES or NO
+
+
 def _evolution(sig: _Signals) -> ModeState:
     """The evolution scene (CB2_EvolutionSceneUpdate, Task_EvolutionScene in src/evolution_scene.c),
     after a battle or anywhere else. Its messages ("What? X is evolving!", "Congratulations! Your
     X evolved into Y!", a move learned) are printed by printer 0 into gStringVar4 or
     gDisplayedStringBattle and wait for A or B; between them the animation runs and takes no input
-    but B, which stops the evolution. The scene is not a battle (``other``): the battle has ended."""
+    but B, which stops the evolution. The scene is not a battle (``other``): the battle has ended.
+    A move to learn past four asks "Delete a move to make room for X?" (and, after NO or B on the move
+    list, "Stop learning X?") with YES and NO beside it (WP7.93: it had read as the scene running, the settle
+    ran to its cap and a choose of YES was refused); UP and DOWN move the cursor, A or B answers (B is NO)."""
+    task = sig.task("Task_EvolutionScene")
+    if (task is not None and task[EVO_TASK_STATE] == EVOSTATE_REPLACE_MOVE
+            and task[EVO_TASK_LEARN_STATE] == MVSTATE_HANDLE_YES_NO and not sig.printing):
+        message, _ = _field_message(sig)
+        cursor = sig.bridge.read8(sig.a.battle_comm + COMM_CURSOR_POSITION)
+        return _state(OTHER, "yes_no", not sig.fade, MENU, _yes_no_text(sig, message, cursor), sig,
+                      "evolution scene: the yes/no about a move to learn takes input")
     found = _text_wait(sig, OTHER, "evolution", "evolution scene text")
     if found is not None:
         return found
@@ -2738,8 +2756,10 @@ def _bag_submenu_text(sig: _Signals) -> str | None:
 
 
 def _summary(sig: _Signals) -> ModeState:
-    """The POKEMON summary screen's info pages (Task_InputHandler_Info)."""
-    mode = BATTLE if sig.in_battle else OTHER
+    """The POKEMON summary screen's info pages (Task_InputHandler_Info). Opened by the evolution scene (the move to
+    forget, WP7.93) it is not a battle's, although gMain.inBattle is still set after the battle the evolution
+    followed."""
+    mode = BATTLE if sig.in_battle and not sig.has_task("Task_EvolutionScene") else OTHER
     ptr = sig.bridge.read32(sig.a.summary_ptr)
     state = sig.bridge.read8(ptr + SUMMARY_STATE) if ptr >> 24 == 0x02 else None
     if sig.has_task("Task_InputHandler_SelectOrForgetMove"):

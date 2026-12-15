@@ -150,7 +150,10 @@ a note after a comma, a full stop or a semicolon ("entered X" and "entered X, th
 a note the adapter adds as a sentence of its own): the shortest such form is quoted, as the latest turn
 that gave it said it, and ``Repeat.exact`` says whether every turn of the group gave the same numbers.
 The comparison is made only within one (action list, situation) pair, where a longer result is a note
-far more often than another outcome. The core reads no word of a result.
+far more often than another outcome. The core reads no word of a result. Each repeat carries the place
+label it was sent from (``Repeat.place``) and the escalation the label of its own turn (``Escalation.place``),
+so that a repeat made elsewhere can say where; the pairs sent from the place of now come first (WP7.93: in
+Vermilion City an escalation quoted a walk_to sent twice on Mt. Ember's summit as "from the same spot").
 
 Interventions. ``intervene("hint")`` and ``intervene("checkpoint_load")``
 tell the detector a human stepped in. Either one clears the level 1 window and
@@ -194,8 +197,11 @@ escalation fires on it: a nudge for an exact repeat still fires and is shown, bu
 series' notices. ``StuckStatus.held`` names what was held back (``area`` when the window, had this turn
 counted, would have fired the notice: said on the first such quiet turn only, until a counting turn moves the
 window; ``escalation`` when a notice now would have been the
-``escalation_notices``-th). Nothing about quiet turns is kept in ``state()``. With ``quiet`` never set the
-detector is exactly as before.
+``escalation_notices``-th). The first counting turn after one or more quiet turns starts the area window
+again (WP7.93): the turns before the trip are another stretch, so a notice after a trip needs ``area_turns``
+counting turns of its own (until Dec 15, 2026 the window joined the turns before and after a trip, and "For the
+last 12 turns" could span 60 turns, 41 of them the trip); the calm count waits while the window refills. Nothing
+about quiet turns is kept in ``state()``. With ``quiet`` never set the detector is exactly as before.
 
 Walk reminder (``WalkReminder``). Apart from the detector: a turn's prompt gets a reminder that
 the walk actions exist when at least ``WALK_REMINDER_BLOCKED`` (3) of the model's last
@@ -270,10 +276,15 @@ class Repeat:
     """Of the turns those actions led to, how many met something new."""
     known: int
     """Of the turns those actions led to, how many had a novelty set (the others say nothing)."""
+    place: str | None = None
+    """The place label the actions were sent from (WP7.93), None when not known."""
 
     def to_dict(self) -> dict[str, Any]:
-        return {"actions": self.actions, "result": self.result, "exact": self.exact, "turns": list(self.turns),
-                "met_new": self.met_new, "known": self.known}
+        out = {"actions": self.actions, "result": self.result, "exact": self.exact, "turns": list(self.turns),
+               "met_new": self.met_new, "known": self.known}
+        if self.place is not None:
+            out["place"] = self.place
+        return out
 
 
 @dataclass(frozen=True)
@@ -303,6 +314,8 @@ class Escalation:
     repeats: tuple[Repeat, ...] = ()
     """The mirror: the (action list, situation) pairs sent most often, with what came of them; empty when
     none was sent twice with the same result (or the stretch predates WP4.10)."""
+    place: str | None = None
+    """The place label of the turn the escalation fires on (WP7.93): a repeat sent from another place says where."""
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -316,6 +329,7 @@ class Escalation:
             "place_changes": self.place_changes,
             "actions": [[a, n] for a, n in self.actions],
             "repeats": [r.to_dict() for r in self.repeats],
+            **({"place": self.place} if self.place is not None else {}),
         }
 
 HINT = "hint"
@@ -446,14 +460,20 @@ def _shortest_forms(keys: Iterable[str]) -> dict[str, str]:
     return out
 
 
-def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS) -> tuple[Repeat, ...]:
+def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS, here: str | None = None
+                 ) -> tuple[Repeat, ...]:
     """The mirror over stretch entries ``(digest, place, actions, from, result, novel, sent)`` (see the
     module docstring): the (action list, situation) pairs with the same result sent most often, twice or
-    more, at most ``limit``, most first (ties: the one sent last first). Pure."""
+    more, at most ``limit``, most first (ties: the one sent last first). With ``here`` (the place label of
+    now, WP7.93) the pairs sent from that place come first. Each repeat carries the place it was sent from:
+    the label of the turn whose situation it was sent from, else of the entry before it. Pure."""
     pairs: dict[tuple[str, str], list[Sequence[Any]]] = {}
-    for e in entries:
+    place_of: dict[Any, Any] = {e[0]: e[1] for e in entries if e[0] is not None and e[1] is not None}
+    sent_place: dict[int, Any] = {}
+    for i, e in enumerate(entries):
         if e[2] and e[3] is not None and e[6] is not None:
             pairs.setdefault((action_key(e[2]), e[3]), []).append(e)
+            sent_place[id(e)] = place_of.get(e[3], entries[i - 1][1] if i else None)
     found: list[Repeat] = []
     for _, group in pairs.items():
         actions = group[-1][2]   # quoted as last sent (the key is case folded)
@@ -473,9 +493,10 @@ def find_repeats(entries: Sequence[Sequence[Any]], limit: int = MAX_REPEATS) -> 
             known = [e for e in members if e[5] is not None]
             found.append(Repeat(
                 actions=actions, result=quoted, exact=exact, turns=tuple(e[6] for e in members),
-                met_new=sum(1 for e in known if e[5]), known=len(known),
+                met_new=sum(1 for e in known if e[5]), known=len(known), place=sent_place.get(id(members[-1])),
             ))
-    found.sort(key=lambda r: (-len(r.turns), -r.turns[-1]))
+    found.sort(key=lambda r: (here is not None and r.place is not None and r.place != here,
+                              -len(r.turns), -r.turns[-1]))
     return tuple(found[:limit])
 
 
@@ -563,6 +584,7 @@ class StuckDetector:
         self._area_since = config.area_turns   # turns since the last area notice (none yet: no wait)
         self._areas = 0
         self._area_held = False   # a quiet turn already said the notice was held for this window (not saved)
+        self._after_trip = False   # quiet turns came since the last counting turn: the window starts again (WP7.93)
         # the escalation (see the module docstring)
         self._notices: deque[int] = deque()   # observation indexes of the series' notices still counted
         self._series = 0                      # escalations so far in the current series
@@ -673,6 +695,13 @@ class StuckDetector:
                     held.append(AREA)
                     self._area_held = True   # said once: the window stands still until a turn counts again
         in_area = counted and not quiet   # this turn is part of the area rule
+        if quiet:
+            self._after_trip = True
+        elif in_area and not skipped and self._after_trip:
+            # The first counting turn after a trip (WP7.93): the turns before the trip are another stretch, so
+            # the window starts again here and a notice after a trip needs area_turns turns of its own.
+            self._after_trip = False
+            self._area_window.clear()
         if novel:
             self._tsn = 0
         elif armed and in_area:
@@ -707,8 +736,9 @@ class StuckDetector:
             self._stretch.append((digest, label, _actions_text(actions), sent_from, said, verdict, sent_on))
 
         # The escalation: notices the model went on ignoring (see the module docstring).
-        if armed and in_area and not skipped:
-            calm = len(self._area_window) == cfg.area_turns and sum(self._area_window) >= cfg.area_min_new
+        if armed and in_area and not skipped and len(self._area_window) == cfg.area_turns:
+            # a window still filling (after a trip, WP7.93) says nothing either way: the calm count waits
+            calm = sum(self._area_window) >= cfg.area_min_new
             self._calm = self._calm + 1 if calm else 0
             if self._calm >= cfg.area_turns and (self._notices or self._series):
                 self._notices.clear()   # the model has been meeting new things: the series is over
@@ -801,7 +831,8 @@ class StuckDetector:
             places=places,
             place_changes=changes,
             actions=actions,
-            repeats=find_repeats(entries),
+            repeats=find_repeats(entries, here=entries[-1][1] if entries else None),
+            place=entries[-1][1] if entries else None,
         )
 
     @staticmethod
@@ -869,6 +900,7 @@ class StuckDetector:
         self._area_window.clear()
         self._area_since = 0
         self._area_held = False
+        self._after_trip = False
         self._notices.clear()
         self._series = 0
         self._calm = 0

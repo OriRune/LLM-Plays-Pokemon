@@ -64,7 +64,7 @@ def test_a_long_places_line_is_cut_with_a_count():
     line = ex.text("1.0", 0, 0).splitlines()[-1]
     rest = MAX_OTHER_NAMES + 8 - 5
     assert f"; and {rest} more: Place 23, Place 22, " in line
-    assert line.endswith(f"Place 4, and {rest - MAX_OTHER_NAMES} more.")
+    assert line.endswith(f"Place 4; the other {rest - MAX_OTHER_NAMES} are not named here.")   # WP7.93
 
 
 # ---- 2. go_to an unknown name ---------------------------------------------------------------------------

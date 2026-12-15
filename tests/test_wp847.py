@@ -247,12 +247,12 @@ def test_a_quiet_turn_holds_the_area_notice_and_the_escalation_but_not_the_nudge
     cfg = StuckConfig(area_turns=3, area_min_new=1)
     plain = _feed(StuckDetector(cfg), 8)
     assert "area" in plain[3].events                       # turn 4: the window of turns 2 to 4 is full
-    quiet = _feed(StuckDetector(cfg), 8, quiet_on={4, 5, 6})
+    quiet = _feed(StuckDetector(cfg), 10, quiet_on={4, 5, 6})
     assert "area" not in quiet[3].events and quiet[3].held == ("area",) and quiet[3].quiet
     assert quiet[3].to_dict()["held"] == ["area"] and quiet[3].area_counted is False
     assert "nudge" in quiet[2].events or "nudge" in quiet[3].events or "nudge" in quiet[4].events
-    # the window did not move on quiet turns: the notice comes when counting turns resume and fill it
-    assert "area" in quiet[6].events
+    # since WP7.93 the window starts again after the trip: the notice needs 3 counting turns of its own (7 to 9)
+    assert not any("area" in s.events for s in quiet[6:8]) and "area" in quiet[8].events
     # nudges on quiet turns are not the escalation's notices
     det = StuckDetector(StuckConfig(level1_window=3, level1_count=2, area_turns=3, area_min_new=1,
                                     escalation_notices=3, escalation_turns=30))
@@ -266,7 +266,7 @@ def test_a_quiet_turn_holds_the_area_notice_and_the_escalation_but_not_the_nudge
 
 
 def test_the_line_shows_after_an_interruption_and_the_notice_is_held(tmp_path):
-    result, game, model, records, trial = _run(tmp_path)
+    result, game, model, records, trial = _run(tmp_path, budget=11)
     assert game.i == 4    # arrived at Goal on turn 8
     prompts = [r.prompt for r in records]
     line5 = ('## Where you are going\nYou are on the way to Goal (go_to sent on turn 3, 3 exits left; next through '
@@ -288,9 +288,10 @@ def test_the_line_shows_after_an_interruption_and_the_notice_is_held(tmp_path):
     assert "area" not in records[4].extra["stuck"]["events"]
     assert all(j[i]["quiet"] and j[i]["held_notice"] is None for i in (5, 7))
     assert not any("For the last 3 turns" in p for p in prompts[:8])
-    # after arriving the turn counts again and the window is still full: the notice comes then
-    assert not j[8]["quiet"] and "area" in records[8].extra["stuck"]["events"]
-    assert "For the last 3 turns" in prompts[8]
+    # after arriving the turns count again, and since WP7.93 the window starts again after the trip: the notice
+    # comes on the third counting turn after it (turn 11), not on the first
+    assert not j[8]["quiet"] and not any("area" in records[i].extra["stuck"]["events"] for i in (8, 9))
+    assert "area" in records[10].extra["stuck"]["events"] and "For the last 3 turns" in prompts[10]
     assert result.stuck["journey_held"] == 1
     # the journey open at the turn-4 checkpoint is in its sidecar
     side = json.loads((trial.path / "checkpoints" / "turn_000004.state.loop.json").read_text())

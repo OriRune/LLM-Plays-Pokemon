@@ -46,8 +46,8 @@ What is shown (fairness: only what has been on screen):
   So the model can recall that the lab had only the one door. Each place also gets a count of
   the people seen there but not talked to ("2 people not talked to"), if any. The places past
   those are named after them, names only, latest first ("; and 8 more: Route 22, Route 1, Pallet
-  Town, ...", at most ``MAX_OTHER_NAMES``, then "and N more"; WP8.19): until Dec 2, 2026 they
-  were only counted ("and 8 more"), and in a 1,006-turn 12B game Pallet Town and Route 1 were
+  Town, ...", at most ``MAX_OTHER_NAMES``, then "; the other N are not named here"; WP8.19, WP7.93):
+  until Dec 2, 2026 they were only counted ("and 8 more"), and in a 1,006-turn 12B game Pallet Town and Route 1 were
   named on none of about 1,000 prompts, while the next line offers go_to for "any place named
   here".
 - "People seen here" (WP7.5): every person, Pokémon or object with a script that has been on
@@ -5334,13 +5334,15 @@ def _block_size(m: MapMemory) -> int:
 
 def _other_names(rest: list[MapMemory], short) -> str:
     """The tail of the "Other places" line for the places past ``MAX_OTHER_MAPS``, already in order (latest
-    first): their names alone, ``MAX_OTHER_NAMES`` at most, then a count ("; and 8 more: Route 1, Pallet
-    Town, ..., and 3 more"). Empty when there are none."""
+    first): their names alone, ``MAX_OTHER_NAMES`` at most, then how many of them are not named ("; and 23 more:
+    Route 1, Pallet Town, ...; the other 3 are not named here"; WP7.93: "..., and 3 more" after "and 23 more" read as
+    a second count, Terra T35040). Empty when there are none."""
     if not rest:
         return ""
     names = [o if isinstance(o, str) else short(o.name) for o in rest[:MAX_OTHER_NAMES]]   # names (WP7.43)
     left = len(rest) - len(names)
-    return f"; and {len(rest)} more: " + ", ".join(names) + (f", and {left} more" if left > 0 else "")
+    tail = f"; the other {left} are not named here" if left > 1 else ("; the other one is not named here" if left else "")
+    return f"; and {len(rest)} more: " + ", ".join(names) + tail
 
 
 def _shortener(here: str):

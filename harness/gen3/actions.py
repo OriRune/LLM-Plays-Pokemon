@@ -1082,6 +1082,8 @@ PASSED_RAN_AWAY = "ran_away"               # gBattleOutcome became B_OUTCOME_RAN
 BATTLE_STRUCT_RUN_TRIES = 0x6C
 SPRITE_CALLBACK = 0x1C                     # include/sprite.h struct Sprite.callback
 B_OUTCOME_RAN = 4                          # include/constants/battle.h
+B_OUTCOME_MON_FLED = 6                     # include/constants/battle.h
+PASSED_FLED_FIRST = "fled_first"           # WP7.93: the wild Pokémon fled before battler 0's chosen move came up
 EWRAM_RANGE = (0x02000000, 0x02040000)
 
 # A chosen move the game did not use (WP2.21). gProtectStructs[0] (include/battle.h
@@ -2445,6 +2447,18 @@ class Executor:
         p, br = self.profile, self.bridge
         if br.read_range(p.symbol("gBattleResults") + BATTLE_RESULTS_TURN_COUNTER, 1)[0] != self._turn_at_press:
             return              # a later turn (a locked move goes on without a menu): not this press's choice
+        if PASSED_FLED_FIRST not in self._passed \
+                and br.read_range(p.symbol("gBattleOutcome"), 1)[0] == B_OUTCOME_MON_FLED:
+            # WP7.93: HandleAction_Run (battle_main.c) of a wild foe sets the outcome with gBattlerAttacker the foe that
+            # fled; battler 0's move came after it in the turn's order when its place is later (Terra T35050: "Chose
+            # SLEEP POWDER: the battle ended: the wild Pokémon fled", the game's only text "Wild ENTEI fled!").
+            count = min(br.read_range(p.symbol("gBattlersCount"), 1)[0], 4)
+            order = list(br.read_range(p.symbol("gBattlerByTurnOrder"), 4)[:count])
+            actions = br.read_range(p.symbol("gActionsByTurnOrder"), 4)
+            foe = br.read_range(p.symbol("gBattlerAttacker"), 1)[0]
+            if 0 in order and foe in order and foe != 0 and actions[order.index(0)] == B_ACTION_USE_MOVE \
+                    and order.index(0) > order.index(foe):
+                self._passed.add(PASSED_FLED_FIRST)
         flags = br.read_range(p.symbol("gProtectStructs"), 17)
         if flags[16] & 1 and br.read_range(p.symbol("gBattlerAttacker"), 1)[0] == 0 \
                 and br.read_range(p.symbol("gBattleCommunication") + MISS_TYPE, 1)[0] == B_MSG_PROTECTED \
@@ -3421,8 +3435,10 @@ class Executor:
         unused = _no_effect_sentence(seen, all_records, start_facts, before, self._item_in_use)
         if unused:
             feedback += " " + unused
-        for sentence in (_menu_message_sentence(paged_records + auto_records),
-                         _ball_sentence(seen, all_records, start_facts), _stat_item_sentence(all_records)):
+        ball = _ball_sentence(seen, all_records, start_facts)
+        if ball:
+            feedback, ball = _fled_after_ball(feedback, ball)
+        for sentence in (_menu_message_sentence(paged_records + auto_records), ball, _stat_item_sentence(all_records)):
             if sentence:
                 feedback += " " + sentence
         watch1 = read_watch(self.bridge, self.profile)
@@ -5390,7 +5406,7 @@ _PLACE_WORDS = {
 _OUTCOME_WORDS = {
     "won": "the battle ended: you won", "lost": "the battle ended: you lost",
     "drew": "the battle ended in a draw", "ran": "you got away from the battle",
-    "caught": "the battle ended: the Pokémon was caught", "mon fled": "the battle ended: the wild Pokémon fled",
+    "caught": "the battle ended: the Pokémon was caught", "mon fled": "the battle ended: the wild {foe} fled",
     "teleported": "the battle ended: you teleported away",
     "mon teleported": "the battle ended: the wild {foe} teleported away",
     "blown away": "the battle ended: the wild {foe} blew {mine} out of the battle",
@@ -5513,6 +5529,14 @@ def _battle_names(facts: Facts) -> str | None:
     return ("trainer's " if facts.battle.is_trainer else "wild ") + " and ".join(foes)
 
 
+def _battle_on(facts: Facts) -> bool:
+    """gMain.inBattle was set at this reading (``debug["in_battle"]``): a battle under way, also on screens that do
+    not read as one (the evolution scene after it). A change of mode into a battle from such a reading is not a
+    battle starting (WP7.93: "Pressed A: a battle started (wild Golbat Lv 55)" on the evolution scene's yes/no)."""
+    debug = getattr(facts.mode_state, "debug", None) or {}
+    return bool(debug.get("in_battle"))
+
+
 def _battle_start_words(after: Facts) -> str:
     """"a battle started (wild Pidgey Lv 3)"; for a demonstration, whose battle it is."""
     who = _battle_names(after)
@@ -5619,6 +5643,13 @@ def _event_of_press(r: PressRecord) -> _Seg:
             if seg.kind in ("nothing", "pressed"):
                 return seg
             return _Seg("chose", _with_switch(head, r, seg), button=r.button)
+    if r.button == Button.A and mb.detail == "battle_move_menu" and PASSED_FLED_FIRST in r.passed \
+            and r.after.mode_state.mode != BATTLE:
+        move = cursor_label(mb.text)
+        if move and move != "-":       # WP7.93: the wild Pokémon fled before the move came up
+            foe = _field_names(r.before)["foe"]
+            return _Seg("chose", f"chose {move}, but the wild {foe} fled before it was used: the battle ended",
+                        button=r.button)
     if r.button == Button.A and mb.detail == "battle_move_menu" and r.after.mode_state.mode == BATTLE:
         move = cursor_label(mb.text)
         if move and move != "-":
@@ -6187,6 +6218,10 @@ def _event_of(r: PressRecord) -> _Seg:
     if r.sign is not None:
         return _Seg("sign", f"walked into the sign at ({r.sign[0]},{r.sign[1]}) and read it", button=btn)
     if mb.mode != ma.mode:
+        if ma.mode == BATTLE and _battle_on(b):
+            # WP7.93: gMain.inBattle was already set (a screen of a battle under way, such as the evolution scene's):
+            # nothing started, so the battle's lines (stale) are not named as a new foe
+            return _Seg("open", "the battle screen came back", button=btn)
         if ma.mode == BATTLE:
             return _Seg("battle_start", _battle_start_words(a), button=btn)
         if mb.mode == BATTLE:
@@ -7144,7 +7179,7 @@ def _auto_events(auto_records: list[PressRecord]) -> list[str]:
     events = []
     for r in auto_records:
         b, a = r.before, r.after
-        if a.mode == BATTLE and b.mode != BATTLE:
+        if a.mode == BATTLE and b.mode != BATTLE and not _battle_on(b):
             events.append(_battle_start_words(a))
         if b.mode == BATTLE and a.mode != BATTLE:
             events.append(_battle_end_words(b, a, r.passed))
@@ -8751,6 +8786,20 @@ def _ball_sentence(seen: Sequence[str], records: list[PressRecord], start: Facts
             if foe is not None:
                 break
     return f"The wild {foe.species} broke free." if foe is not None else "The Pokémon broke free."
+
+
+_BALL_FLED = re.compile(r"the battle ended: the wild (.+?) fled(?=[.,;]|$)")
+
+
+def _fled_after_ball(feedback: str, ball: str) -> tuple[str, str | None]:
+    """A ball that did not hold, then the wild Pokémon fled, in the order it happened (WP7.93: "Chose USE: the battle
+    ended: the wild Pokémon fled. Bag lost Ultra Ball x1. The wild Entei broke free.", Terra T34775): "Chose USE: the
+    wild Entei broke free, then fled: the battle ended. Bag lost Ultra Ball x1." The ball sentence is then not said
+    again (None); anything else leaves both as they are."""
+    m = _BALL_FLED.search(feedback)
+    if m is None or f"The wild {m.group(1)} broke free." != ball:
+        return feedback, ball
+    return feedback[:m.start()] + f"the wild {m.group(1)} broke free, then fled: the battle ended" + feedback[m.end():], None
 
 
 _STATUS_CURED = {"sleep": "{name} woke up.", "freeze": "{name} thawed out."}

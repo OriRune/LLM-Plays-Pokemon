@@ -99,7 +99,9 @@ OUTCOME_PATTERNS = [
     (re.compile(r"the battle ended: you won"), "won"),
     (re.compile(r"the battle ended: you lost"), "lost"),
     (re.compile(r"the battle ended: the Pokémon was caught"), "caught"),
-    (re.compile(r"the battle ended: the wild Pokémon fled"), "the wild Pokémon fled"),
+    # WP7.93 names the species, and says when it fled before the move or after a ball
+    (re.compile(r"the battle ended: the wild [^,;:!?]+? fled|the wild [^,;:!?]+? (?:broke free, then fled|fled before it "
+                r"was used): the battle ended"), "the wild Pokémon fled"),
     (re.compile(r"the battle ended: you teleported away"), "teleported away"),
     (re.compile(r"the battle ended: the wild .+? teleported away"), "the wild Pokémon teleported away"),
     (re.compile(r"the battle ended: the wild .+? blew .+? out of the battle"), "blown out of the battle"),

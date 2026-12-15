@@ -2950,7 +2950,7 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
     elif cell == BLOCKED and (x, y) in tm.looks:
         sides = tm.looks[(x, y)]
         words = ("something that can be looked at (?): press A while facing it" if side in sides
-                 else f"something that can be looked at (?), but not from this side (from {sides_text(sides)})")
+                 else f"something that can be looked at (?), but not from this side: only from {sides_text(sides)}")   # item 161
     elif cell == BLOCKED:
         g = FieldGrid(bridge, profile, px - 2, py - 2, 5, 5)
         words = "the edge of this place" if g.off_map_edge(x, y) else "a blocked tile (#)"

@@ -253,7 +253,7 @@ def test_facing_a_look_tile_says_so(monkeypatch):
         "Nothing to interact with: the tile in front of you, (1,0), is something that can be looked at (?): press A while facing it."
     tm = dataclasses.replace(tm, facing="left")
     monkeypatch.setattr(tmod, "read_tilemap", lambda bridge, profile, mode_state=None: tm)
-    assert "something that can be looked at (?), but not from this side (from below)" in tmod.facing_note(None, None)
+    assert "something that can be looked at (?), but not from this side: only from below" in tmod.facing_note(None, None)
 
 
 def test_a_look_tile_outside_the_shown_rows_is_not_listed():
