@@ -54,6 +54,21 @@ This opens the start page in your browser. It takes you through three steps:
    practice turns first, so you know whether the model can play and roughly how fast.
 3. **Play**: how much help the AI gets, whether it has a personality, and (online) how much it may spend.
 
+A model on your computer shows on the **Your AI** step only while its program's server is running:
+
+- **llama.cpp**: `llama-server` offers just the one model you start it with, so start it first, with its
+  picture file if the model can see pictures, and room for a whole turn:
+
+  ```
+  llama-server -m your-model.gguf --mmproj mmproj-your-model.gguf -c 32768 --port 8080
+  ```
+
+  The app looks on ports 8080 and 8081; for any other port, type its address under "My program is not listed".
+- **LM Studio**: load a model with its context length set to 32768, then switch on the local server in the
+  Developer tab (port 1234).
+- **Ollama**: runs by itself once installed; every model you have downloaded shows. Models marked as running in
+  the cloud are not on your computer.
+
 Your games, settings and key are kept in `~/.local/share/llm-plays`. **My games** lists every game you have
 played; continue any of them from its last save.
 

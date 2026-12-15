@@ -192,10 +192,23 @@ const addAddress = address => act("address", async () => {
 const loadModels = () => act("models", async () => { U.models = (await ask("online/models", {})).models; U.model = U.model || U.models[0]?.id || null; });
 const tryOut = body => act("try", async () => { S = await ask("ai/try", body); U.again = false; poll(); });
 
+function startHelp() {                          // a program shows only while its server runs: llama.cpp's offers just the model it started with
+  const cmd = text => h("pre", { class: "cmd" }, h("code", {}, text));
+  return h("details", {}, h("summary", {}, "How to start llama.cpp or LM Studio so they show here"),
+    h("p", { class: "small", style: "margin-top:8px" }, "We see a program only while its server is running. llama.cpp’s server offers just the one model you start it with, so start it first, then press “Look again”."),
+    h("h3", {}, "llama.cpp"),
+    h("p", { class: "small" }, "Start its server with your model file. If the model can see pictures, add the picture file that comes with it (its name starts with mmproj):"),
+    cmd("llama-server -m your-model.gguf --mmproj mmproj-your-model.gguf -c 32768 --port 8080"),
+    h("p", { class: "small" }, "The number after -c is the room the model gets: 32768 fits a whole turn. With less, the practice turns tell you it only got part of what we sent. We look on ports 8080 and 8081; for any other port, type its address under “My program is not listed”."),
+    h("h3", {}, "LM Studio"),
+    h("p", { class: "small" }, "Load a model with its context length set to 32768 (in the settings you see when you load it), then switch on its local server in the Developer tab. We look on port 1234."),
+    h("h3", {}, "Ollama"),
+    h("p", { class: "small" }, "It runs by itself once it is installed, and every model you have downloaded shows here. Models marked as running in the cloud are not on this computer."));
+}
 function later() {
   const typed = h("input", { type: "text", id: "address", "data-key": "address", autocomplete: "off", spellcheck: "false", placeholder: "127.0.0.1:5000",
     value: U.address || "", oninput: e => { U.address = e.target.value; } });
-  return [h("details", {}, h("summary", {}, "My program is not listed"), h("form", { onsubmit: e => { e.preventDefault(); addAddress(typed.value); } },
+  return [startHelp(), h("details", {}, h("summary", {}, "My program is not listed"), h("form", { onsubmit: e => { e.preventDefault(); addAddress(typed.value); } },
       h("label", { for: "address", class: "small" }, "Its address on this computer. The program shows it where you switch its server on."),
       h("div", { class: "row" }, typed, h("button", { type: "submit", disabled: !!U.busy }, U.busy === "address" ? "Looking…" : "Look there")), U.error?.at === "address" && h("div", { style: "margin-top:10px" }, errorBox("address")))),
     h("div", { class: "later" }, ["Get a model for me", "Use a model file I have"].map(t => h("div", {}, h("span", {}, t), tag("Coming later", "quiet"))))];
@@ -203,11 +216,11 @@ function later() {
 function localBox() {
   if (U.looking || (!U.found && U.busy)) return [h("h2", {}, "Looking for your models…"), h("p", {}, "We ask LM Studio, Ollama, llama.cpp and Strata what they have.")];
   if (!U.found?.length) return [U.error ? null : msg("bad", "No model is running yet", "We looked for LM Studio, Ollama, llama.cpp and Strata."),
-    h("p", {}, "Open one of these programs, load a model in it, then look again. In LM Studio, also switch on its local server."),
+    h("p", {}, "Open one of these programs, load a model in it, then look again. In LM Studio, also switch on its local server. llama.cpp has to be started with a model first: see how below."),
     h("div", { class: "bar" }, button("Look again", look, "go"), button("Use an online model instead", () => setWay("online"), "link")), later()];
   const seen = f => f.pictures === true ? "Can see pictures" : f.pictures === false ? "Plays from text, without the picture" : "We find out what it can do";
   const onlyCloud = U.found.every(f => f.cloud);
-  return [h("h2", {}, "Which model?"), h("p", {}, onlyCloud ? "We found no model on this computer itself, only ones that run elsewhere."
+  return [h("h2", {}, "Which model?"), h("p", {}, onlyCloud ? "We found no model on this computer itself, only ones that run elsewhere. A llama.cpp or LM Studio model shows here once its server is running: see how below."
       : "We found these on your computer. Their own app keeps its settings; we only talk to it."),
     choices("Model", U.found.map(f => ({ value: f.id, name: f.name, plain: true, tags: [tag(f.program, "quiet"), f.cloud && [" ", tag("Runs in the cloud, not on this computer", "warn")]], about: seen(f) })),
       U.pick, v => { U.pick = v; draw(); }),
