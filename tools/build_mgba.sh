@@ -31,7 +31,9 @@ cmake "$SRC" -DCMAKE_BUILD_TYPE=Release \
   -DUSE_LIBZIP=OFF -DUSE_MINIZIP=OFF -DUSE_LZMA=OFF > cmake.log 2>&1
 make -j"$(nproc)" > make.log 2>&1
 
-LIB="$(echo "$OUT"/python/lib.*)"
+# The bindings land in python/lib.<platform>-cpython-<version>/; python/lib.c (made by cffi) must not match.
+LIB="$(find "$OUT/python" -mindepth 1 -maxdepth 1 -type d -name 'lib.*' | head -n 1)"
+[ -n "$LIB" ] || { echo "the bindings were not built: see $OUT/make.log"; exit 1; }
 SITE="$("$VENV/bin/python" -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')"
 echo "$LIB" > "$SITE/mgba-local.pth"
 "$VENV/bin/python" -c 'import mgba.core; print("mgba bindings import ok")'
