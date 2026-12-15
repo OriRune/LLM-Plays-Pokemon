@@ -22,6 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Mapping
 
 from harness.app import finder, gamefile, gameconfig, starting_points
+from harness.app import practice as practice_module
 from harness.app.gameconfig import STARTS, Player
 from harness.app.games import Game, Games, write_record
 from harness.app.keys import KeyStore
@@ -399,6 +400,7 @@ class AppSite:
                 raise AppError("The practice turns are still going")
             out = self.data / "practice"
             out.mkdir(exist_ok=True)
+            (out / practice_module.PREVIEW).unlink(missing_ok=True)  # never the last model's picture
             job = out / "job.json"
             job.write_text(json.dumps({"player": asdict(player), "rom": game.path, "states": str(self.states), "out": str(out)},
                                       ensure_ascii=False), encoding="utf-8")
@@ -412,6 +414,15 @@ class AppSite:
         ai = dict(self.kept.get("ai") or {})
         player = {**(ai.get("player") or {}), **{k: result[k] for k in ("pictures", "thinks", "thinking_style") if k in result}}
         self._keep(ai={**ai, "player": player, "result": result})
+
+    def practice_picture(self) -> bytes | None:
+        """The game's picture of the practice turn going on, while the practice turns go on."""
+        if self.practice is None or self.practice.state != "going":
+            return None
+        try:
+            return (self.data / "practice" / practice_module.PREVIEW).read_bytes()
+        except OSError:
+            return None
 
     def stop_trying(self) -> None:
         if self.practice is not None and self.practice.state == "going":

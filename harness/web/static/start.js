@@ -265,6 +265,11 @@ function tryingBox() {
   const p = S.practice, slow = !p.turn && p.seconds > 20;
   return [h("h2", {}, "Playing 10 practice turns"), h("p", {}, "These are real moments from the game, so we see whether it can play and how fast it is."),
     progress(part(p), "Practice turns"), h("p", { "aria-live": "polite" }, (p.text || "Starting") + (slow ? " Still working." : "")),
+    p.picture && h("img", { class: "shot", src: `/api/app/practice.png?n=${p.picture}`, alt: `The game in practice turn ${p.turn || ""}` }),
+    p.picture && h("p", { class: "small" }, p.thought ? `It thought: “${p.thought}”` : p.happened ? "" : "It is thinking…"),
+    p.picture && p.happened && h("p", { class: "small" }, p.happened),
+    p.picture && !p.thought && !p.happened && p.last_thought && h("p", { class: "small" }, `On the turn before, it thought: “${p.last_thought}”`),
+    p.picture && !p.thought && !p.happened && p.last_happened && h("p", { class: "small" }, p.last_happened),
     h("div", { class: "bar" }, button("Stop", () => act("stop", async () => { S = await ask("ai/stop", {}); }), "link"))];
 }
 function resultBox() {

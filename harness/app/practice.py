@@ -62,6 +62,10 @@ WATCH_SPEED = 2.0
 GOOD, ENOUGH = 8, 5
 """Usable turns of ten: from ``GOOD`` it can play, from ``ENOUGH`` with a warning."""
 STEPS = 4 + len(TURNS)
+PREVIEW = "preview.png"
+"""The game's picture of the practice turn going on, in the job's folder: the page shows it (before a turn, while the
+model thinks; after it, with what it thought and what happened). ``picture`` in the progress counts the pictures."""
+SAID_CHARS = 240
 
 SECRET_WORDS = ("MARMALADE", "LANTERN", "BUTTERFLY", "TROMBONE", "PINEAPPLE", "SNOWFLAKE")
 QUESTION = "A door is at (6,7). I stand at (6,10). How many steps up is the door? Answer with the number only."
@@ -199,6 +203,7 @@ class Practice:
         self.result = Result()
         self.meter: SpendMeter | None = None
         self.calls = 0
+        self.pictures = 0
         if player.way == "online":
             self.meter = SpendMeter(PRACTICE_LIMIT, price_in=player.price_in, price_out=player.price_out,
                                     say=lambda text: None)
@@ -362,9 +367,12 @@ class Practice:
         costs: list[float] = []
         failed: ModelError | None = None
         in_a_row = 0
+        last: dict[str, str] = {}
         for n, (state, where) in enumerate(TURNS, 1):
-            self.tell({"step": step + n - 1, "steps": STEPS, "turn": n, "turns": len(TURNS),
-                       "text": f"Turn {n} of {len(TURNS)}, {where}"})
+            at = {"step": step + n - 1, "steps": STEPS, "turn": n, "turns": len(TURNS),
+                  "text": f"Turn {n} of {len(TURNS)}, {where}"}
+            # a save is a PNG of its screen; the last turn's words stay up while this one thinks
+            self.tell({**at, **self._show(self.paths["states"] / f"{state}.state"), **last})
             trial = log.trial(n, seed=n, idle_frames=0)
             before_cost = self.meter.total if self.meter is not None else 0.0
             before = bridge.frame_count()
@@ -375,6 +383,10 @@ class Practice:
             self.result.played += 1
             record = records[0] if records else None
             usable = record is not None and not record.skipped
+            shown = self._show(bridge.frame(), self._thought(record) if usable else "",
+                               (record.feedback if usable else "") or ("" if usable else "No usable answer this turn."))
+            self.tell({**at, **shown})
+            last = {"last_thought": shown.get("thought", ""), "last_happened": shown.get("happened", "")} if shown else {}
             if usable:
                 self.result.usable += 1
                 self.result.example = self._thought(record) or self.result.example
@@ -397,6 +409,21 @@ class Practice:
             self.result.cost_a_turn = sum(costs) / len(costs) / EARLY
         if failed is not None and self.result.usable < GOOD:
             self.result.problems.append(explain(failed, self.player))
+
+    def _show(self, picture: Any, thought: str = "", happened: str = "") -> dict[str, Any]:
+        """Write ``picture`` (an image, or a file PIL opens) as the preview; the progress fields that go with it. A
+        picture that cannot be written is left out: the practice never stops for it."""
+        from PIL import Image
+        try:
+            image = picture if isinstance(picture, Image.Image) else Image.open(picture)
+            path = Path(self.paths["out"]) / PREVIEW  # KeyError: a caller with no folder of its own
+            writing = path.with_name(PREVIEW + ".writing")
+            image.convert("RGB").save(writing, format="PNG")
+            writing.replace(path)
+        except (OSError, ValueError, KeyError):
+            return {}
+        self.pictures += 1
+        return {"picture": self.pictures, "thought": thought[:SAID_CHARS], "happened": happened[:SAID_CHARS]}
 
     @staticmethod
     def _thought(record: Any) -> str:

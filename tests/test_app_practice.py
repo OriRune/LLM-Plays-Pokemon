@@ -147,8 +147,20 @@ def test_ten_turns_of_the_real_game(tmp_path, rom_path):
     assert (result.usable, result.played, result.pictures, result.room) == (10, 10, True, "whole")
     assert result.cost is None and result.turns_an_hour[0] < result.turns_an_hour[1]
     assert result.example.startswith("The road goes on")
-    assert [t["turn"] for t in told if "turn" in t] == list(range(1, len(TURNS) + 1))
+    # each turn is told twice: before (its start's picture, while the model thinks) and after (what it did)
+    turns = [t for t in told if "turn" in t]
+    assert [t["turn"] for t in turns] == [n for n in range(1, len(TURNS) + 1) for _ in (0, 1)]
     assert all(t["step"] < t["steps"] for t in told)
+    assert [t["picture"] for t in turns] == list(range(1, 2 * len(TURNS) + 1))
+    assert all(not t["thought"] and not t["happened"] for t in turns[0::2])
+    assert all(t["thought"] and t["happened"] for t in turns[1::2])
+    assert "last_thought" not in turns[0]  # the turn before stays up while the next one thinks
+    assert all(b["last_thought"] == a["thought"] and b["last_happened"] == a["happened"]
+               for a, b in zip(turns[1::2], turns[2::2]))
+    from PIL import Image
+    from harness.app.practice import PREVIEW
+    with Image.open(tmp_path / "practice" / PREVIEW) as shown:
+        assert shown.size == (240, 160)
 
 
 @pytest.mark.rom

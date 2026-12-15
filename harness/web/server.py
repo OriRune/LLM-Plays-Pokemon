@@ -972,6 +972,11 @@ class _Handler(BaseHTTPRequestHandler):
             return self._page("settings.html")
         if route in ("/start", "/games") and self.ui.app is not None:
             return self._page("start.html")
+        if route == "/api/app/practice.png" and self.ui.app is not None:
+            png = self.ui.app.practice_picture()
+            if png is None:
+                return self._refuse(HTTPStatus.NOT_FOUND, "no practice turn going on")
+            return self._send(HTTPStatus.OK, png, "image/png", {"Cache-Control": "no-store"})
         if route.startswith("/api/app/") and self.ui.app is not None:
             return self._app(lambda: self.ui.app.get(route[len("/api/app/"):]))
         for prefix in ("/api/settings/", "/api/models/", "/api/launch/"):
