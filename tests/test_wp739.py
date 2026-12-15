@@ -108,6 +108,8 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
      r"the known way there goes by the \1 of this place, on ground that no way you have used"),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
+    # WP7.94: what the game checks before a field move it refused on the Pokémon list
+    (re.compile(r" [A-Z][A-Z ]+ can be used from this menu [^.]*\."), ""),
     # WP7.76: what a boulder search tried
     (re.compile(r"(close?s? the way, and )no run of up to \d+ pushes from where you can walk opens it"),
      lambda m: m.group(1) + ("pushing them cannot clear it" if m.group(1).startswith("close ") else

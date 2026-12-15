@@ -744,6 +744,13 @@ four, then the others:
   a bookshelf, a PC, a machine), " Something there can be looked at: press A while facing it." (or
   "... with A from below."). Standing on an exit mat or stairs with another way to use them adds
   " You are on an exit mat: press DOWN to use it.".
+  The act's later presses can make it stale (WP7.94, item 168): a note that says to press A at its tile
+  (``A_ADVICE``: an object, a boulder, a sign, a counter, a tile to look at) is left out once an A in the
+  field facing that tile opened something, and a note on someone or something is left out when nobody
+  stands on its tile at the act's end, on the same map (an item ball taken, a person who walked off);
+  only a stairs or exit-mat sentence is kept. Qwen 4 T17252 had checked the item ball, got the Secret
+  Key, and was still told "face it and press A to check it". A person's note gives no advice, so it
+  stays while they stand there.
 - An A that did nothing: A in the field that left the player on the same tile, facing the same
   way, with nothing opened (``tilemap.facing_note``): "Nothing to interact with: the tile in front
   of you, (34,12), is a ledge." (open ground, tall grass, a blocked tile (#), water, a door, an
@@ -2981,6 +2988,7 @@ class Executor:
         note: str | None = None     # ActResult.blocked_note: what stopped the last blocked move (see "Notes on the map")
         note_tile: tuple[int, int] | None = None   # the tile that note is about
         note_from_a = False         # ... and it is what an A that did nothing met (``facing_note``)
+        block_note: tuple[str, tuple[int, int], tuple[int, int]] | None = None   # a block on someone (WP7.94)
         # The leading run of direction presses, where the act started, for walking around a block.
         lead = 0
         for b, _ in buttons:
@@ -3229,6 +3237,10 @@ class Executor:
                 note = self._blocked_note(button, after)
                 note_tile = _facing_tile(after)
                 note_from_a = False
+                # WP7.94 (item 168): kept to see at the act's end whether the one it names is still there
+                block_note = (note, (after.snapshot.map_group, after.snapshot.map_num), note_tile) \
+                    if note is not None and note_tile is not None \
+                    and object_at(self.bridge, self.profile, *note_tile) is not None else None
             elif button == Button.A and records[-1].spoke is None and _did_nothing_in_field(records[-1]) and \
                     (note is None or note_tile != _facing_tile(after)):
                 # An A at the tile a block was just explained for keeps that explanation.
@@ -3243,7 +3255,15 @@ class Executor:
                 # WP8.59: this A opened something, so what an earlier A met is no longer the end of it (Terra T16250
                 # found an Ultra Ball with its fifth A and was told "Nothing to interact with: ... (17,21)", and then
                 # stored the ball at (17,21)); nor is A still to be pressed to Surf (Luna T42516).
-                note = None if note_from_a else note.replace(SURF_PRESS, "")
+                if note_from_a:
+                    note = None
+                elif kind(records[-1].before.mode_state) == FIELD and note_tile == _facing_tile(after) \
+                        and _advises_a(note):
+                    # WP7.94 (item 168): the block's note said to press A there, and this A did (Qwen 4 T17252 checked
+                    # the item ball at (5,7) and got the Secret Key, and was still told to face it and press A)
+                    note = _advice_followed(note)
+                else:
+                    note = note.replace(SURF_PRESS, "")
             before = after
             if event is not None and event != BLOCKED and early is None and index < lead - 1 \
                     and _sign_read_before(records[-1], reads0):
@@ -3344,6 +3364,13 @@ class Executor:
                 auto_records = auto0_records + auto_records
                 auto["presses"] = len(auto_records)
                 auto["on"] = auto0["on"] + auto["on"]
+        if block_note is not None and note is block_note[0] \
+                and (before.snapshot.map_group, before.snapshot.map_num) == block_note[1] \
+                and object_at(self.bridge, self.profile, *block_note[2]) is None:
+            # WP7.94 (item 168): the one a block's note names is gone by the act's end (an item ball taken, someone who
+            # walked off or was taken away by a script): "is in the way" is no longer so. ``is``: the very note the
+            # block wrote, not another that came after it.
+            note = _advice_followed(note)
         seen = log.finish(before.mode_state)
         self.last_occurrences = log.occurrences()     # every box of the act, kept or not (WP8.52)
         for o in self.last_occurrences:     # frames counted from the act's start: a loaded state keeps no count
@@ -3438,7 +3465,8 @@ class Executor:
         ball = _ball_sentence(seen, all_records, start_facts)
         if ball:
             feedback, ball = _fled_after_ball(feedback, ball)
-        for sentence in (_menu_message_sentence(paged_records + auto_records), ball, _stat_item_sentence(all_records)):
+        for sentence in (_menu_message_sentence(paged_records + auto_records), ball, _stat_item_sentence(all_records),
+                         *_field_move_sentences(all_records)):
             if sentence:
                 feedback += " " + sentence
         watch1 = read_watch(self.bridge, self.profile)
@@ -5493,6 +5521,26 @@ def _toward(here: tuple[int, int] | None, there: tuple[int, int]) -> str | None:
         return None
     step = (there[0] - here[0], there[1] - here[1])
     return {(0, -1): "up", (0, 1): "down", (-1, 0): "left", (1, 0): "right"}.get(step)
+
+
+A_ADVICE = ("press a to check it", "press a while facing it", "talk across it")
+"""The words of a block's note (``tilemap.blocked_note``) that tell the player to press A at the tile: an object or a
+boulder ("face it and press A to check it"), a sign ("Press A while facing it to read it"), a tile that can be looked
+at ("Something there can be looked at: press A while facing it."), a counter ("talk across it"). WP7.94."""
+
+_ON_WARP = re.compile(r" You are on (?:stairs|an exit mat): press [A-Z]+ to use it\.$")
+
+
+def _advises_a(note: str | None) -> bool:
+    """``note`` tells the player to press A at the tile it is about (``A_ADVICE``)."""
+    return note is not None and any(words in note.lower() for words in A_ADVICE)
+
+
+def _advice_followed(note: str) -> str | None:
+    """What is left of a block's note once its advice was followed, or the tile no longer holds what it named: only
+    the sentence on the stairs or exit mat the player stands on, if any (WP7.94, item 168)."""
+    m = _ON_WARP.search(note)
+    return m.group(0).strip() if m else None
 
 
 def _did_nothing_in_field(r: PressRecord) -> bool:
@@ -8743,6 +8791,56 @@ def _menu_message_sentence(auto_records: list[PressRecord]) -> str | None:
     if not said:
         return None
     return "The game said: " + " ".join(f'"{s}"' for s in said)
+
+
+_ANYWHERE_OUTSIDE = "only in a town, a city or on a route, not inside a building or a cave"
+FIELD_MOVE_RULES = {
+    "STRENGTH": "STRENGTH can be used from this menu only while facing a boulder, not while surfing.",
+    "CUT": "CUT can be used from this menu on a small tree you face, or on tall grass on your level on your tile or one "
+           "of the 8 around it.",
+    "ROCK SMASH": "ROCK SMASH can be used from this menu only while facing a cracked rock.",
+    "FLASH": "FLASH can be used from this menu only in a dark place that needs it, and not again once it is in use there.",
+    "FLY": f"FLY can be used from this menu {_ANYWHERE_OUTSIDE}.",
+    "TELEPORT": f"TELEPORT can be used from this menu {_ANYWHERE_OUTSIDE}.",
+    "DIG": "DIG can be used from this menu only in a place an Escape Rope also works in.",
+    "SURF": "SURF can be used from this menu only while standing on land facing water that can be surfed (not a fast "
+            "current), not while surfing.",
+    "WATERFALL": "WATERFALL can be used from this menu only while surfing, facing a waterfall right after moving up.",
+    "SOFTBOILED": "SOFTBOILED can be used from this menu only while its user has more than a fifth of its max HP.",
+    "MILK DRINK": "MILK DRINK can be used from this menu only while its user has more than a fifth of its max HP.",
+}
+"""What the game checks before a field move chosen on the Pokémon list goes ahead, one sentence per move (WP7.94, item
+169), from pret: ``SetUpFieldMove_Strength`` (not surfing, ``OBJ_EVENT_GFX_PUSHABLE_BOULDER`` in front on the player's
+level), ``_Cut`` (``OBJ_EVENT_GFX_CUT_TREE`` in front, or a ``TILE_TERRAIN_GRASS`` metatile on the player's elevation in
+the 3x3 around the player; Ruin Valley's braille tile left unsaid), ``_RockSmash`` (``OBJ_EVENT_GFX_ROCK_SMASH_ROCK``
+in front), ``_Flash`` (``gMapHeader.cave``, the map's ``requires_flash``, and ``FLAG_SYS_FLASH_ACTIVE`` clear), ``_Fly``
+and ``_Teleport`` (``Overworld_MapTypeAllowsTeleportAndFly``: route, town, ocean route, city), ``_Dig``
+(``CanUseEscapeRopeOnCurrMap``: ``allowEscaping``), ``_Surf`` (not fast water, not surfing, facing surfable water from
+elevation 3), ``_Waterfall`` (a waterfall in front, ``IsPlayerSurfingNorth``), ``_SoftBoiled`` (HP above max/5; MILK
+DRINK shares it). SWEET SCENT's setup never refuses. The badge an HM needs is the game's own message, which says so."""
+
+FIELD_MOVE_REFUSALS = ("Can't use that here.", "There's nothing to CUT.", "No SURFING here!", "You're already SURFING.",
+                       "The current is much too fast!", "Let's enjoy cycling!", "This is in use already.",
+                       "Not enough HP")
+"""The party menu's messages when a field move's setup function says no (``sFieldMoveCursorCallbacks``' ``msgId``,
+``DisplayCantUseSurfMessage``, ``DisplayCantUseFlashMessage``; strings.c), matched at the start."""
+
+
+def _field_move_sentences(records: list[PressRecord]) -> list[str]:
+    """``FIELD_MOVE_RULES``' sentence for each field move the act chose on a Pokémon's submenu (A with the cursor on it,
+    by a button or a choose) that the game refused with one of ``FIELD_MOVE_REFUSALS``, once per move (WP7.94, item 169:
+    Luna chose STRENGTH in Victory Road 1F facing no boulder, T63406 and T63412, read only "Can't use that here." and
+    kept trying)."""
+    out: list[str] = []
+    for r in records:
+        mb, ma = r.before.mode_state, r.after.mode_state
+        if r.button != Button.A or mb.detail != "party_submenu":
+            continue
+        rule = FIELD_MOVE_RULES.get(cursor_label(mb.text) or "")
+        said = " ".join((ma.text or "").split())
+        if rule and rule not in out and said.startswith(FIELD_MOVE_REFUSALS):
+            out.append(rule)
+    return out
 
 
 STAT_ITEM_WAIT = "Task_BattleUse_StatBooster_WaitButton_ReturnToBattle"

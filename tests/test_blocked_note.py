@@ -284,14 +284,15 @@ def test_rom_a_walk_that_ends_blocked(adapter, monkeypatch):
 def test_rom_the_last_blocked_move_counts_and_free_moves_have_no_note(adapter):
     r, _ = bump(adapter, READER / "r1_potion.state", [Press(Button.DOWN, 2)])
     assert r.blocked_note is None and r.stop_event is None
-    # a block, then an A that is not a move: the block's note stays
+    # a block, then an A that did as the note said and opened the console's text: the note is left out (WP7.94)
     r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP), Press(Button.A)])
-    assert r.blocked_note == CONSOLE
+    assert r.blocked_note is None and "a dialog opened" in r.feedback
+    wall = "The tile at (2,6) is blocked (# on the map): it cannot be walked on."
     r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.LEFT, 5)])
-    assert r.stop_event == "blocked" and r.blocked_note == "The tile at (2,6) is blocked (# on the map): it cannot be walked on."
-    # a walk that gets there after a block: the walk is not blocked, the earlier note stays
-    r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.UP), Press(Button.A), WalkTo(8, 8)])
-    assert r.blocked_note == CONSOLE
+    assert r.stop_event == "blocked" and r.blocked_note == wall
+    # a walk that gets there after a block and an A at it that did nothing: the walk is not blocked, the note stays
+    r, _ = bump(adapter, STATES / "s1_bedroom.state", [Press(Button.LEFT, 5), Press(Button.A), WalkTo(8, 8)])
+    assert r.blocked_note == wall
 
 
 @pytest.mark.rom

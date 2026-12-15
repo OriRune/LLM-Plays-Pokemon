@@ -105,5 +105,5 @@ def test_rom_a_run_into_a_counter_then_a_is_not_told_it_was_not_walked_around(br
     assert r.feedback == ("Moved 1 of 3 steps up, then could not move from (7,4) into (7,3), then a dialog opened. "
                           "The text was advanced "
                           "for you (1 box), and now a question is waiting.")
-    assert r.blocked_note == "A counter is in the way at (7,3): talk across it."
+    assert r.blocked_note is None       # WP7.94: the A talked across the counter, as its note would have said
     assert [d["refusal"] for d in r.details["detours"]] == ["counter"]
