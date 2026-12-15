@@ -204,3 +204,18 @@ def test_bad_values_are_refused(tmp_path):
     with pytest.raises(ConfigError, match="spend_limit_usd"):
         config_for(tmp_path, spend_limit_usd=-1)
     assert dollars(1.0) == "$1" and dollars(0.13) == "$0.13" and dollars(0.004) == "$0.004" and dollars(0.00003) == "$0.000030"
+
+
+def test_the_watch_page_shows_the_meter_against_the_limit(tmp_path):
+    """The page's count is the meter's (every call, earlier runs too), not the sum of the replies it saw."""
+    from harness.web.view import ViewState
+
+    view = ViewState()
+    view.attached(tmp_path)
+    assert view.view()["top"]["spend"] is None  # no limit, no meter
+    (tmp_path / "spending.json").write_text(json.dumps({"limit_usd": 1.0, "spent_usd": 0.25, "earlier_usd": 0.5}))
+    assert view.view()["top"]["spend"] == {"spent": 0.75, "limit": 1.0}
+    (tmp_path / "spending.json").write_text("{broken")
+    import os
+    os.utime(tmp_path / "spending.json", ns=(1, 1))  # a new stamp, however fast the two writes came
+    assert view.view()["top"]["spend"] is None

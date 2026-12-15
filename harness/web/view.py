@@ -36,6 +36,7 @@ asks (``look_asked``) until the run says the look-around ended.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 import re
@@ -162,6 +163,28 @@ class ViewState:
                                      "result": None}
 
     # ------------------------------------------------------------------ attachment
+
+    def _spending(self) -> dict[str, float] | None:
+        """The run's spending limit and what the whole game has spent against it (its ``spending.json``, written by the
+        meter, which counts every call: reflections and the rest too), or None for a run without a limit."""
+        path = self.run_dir / "spending.json" if self.run_dir is not None else None
+        try:
+            stamp = path.stat().st_mtime_ns if path is not None else None
+        except OSError:
+            stamp = None
+        if stamp is None:
+            return None
+        kept = getattr(self, "_spend_kept", None)
+        if kept is None or kept[0] != (path, stamp):
+            try:
+                data = json.loads(path.read_text(encoding="utf-8"))
+                spent = float(data.get("spent_usd") or 0.0) + float(data.get("earlier_usd") or 0.0)
+                limit = float(data.get("limit_usd") or 0.0)
+                value = {"spent": spent, "limit": limit} if limit > 0 and math.isfinite(spent) else None
+            except (OSError, ValueError, TypeError, AttributeError):
+                value = None
+            kept = self._spend_kept = ((path, stamp), value)
+        return kept[1]
 
     def attached(self, run_dir: Path, started: Any = None, cwd: Path | None = None) -> None:
         """A bus subscription has begun (before its first message)."""
@@ -501,6 +524,7 @@ class ViewState:
                 "model": live.model, "where": self.where, "scenario": live.scenario, "preset": live.preset,
                 "trial": live.trial, "turn": live.turn, "budget": live.budget, "speed": live.speed,
                 "started_at": self.started_at or self.trial_started_at, "cost_usd": self.cost_usd, "calls": self.calls,
+                "spend": self._spending(),
             },
             "control": {
                 "paused": bool(live.paused or live.blocked), "held": bool(live.blocked), "stepping": bool(live.stepping),

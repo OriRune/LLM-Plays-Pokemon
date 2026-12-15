@@ -46,7 +46,8 @@ const check = (text, ok = true) => h("li", {}, svg(ok ? "tick" : "dash"), h("spa
 const progress = (p, label) => h("div", { class: "road" }, h("div", { role: "progressbar", "aria-label": label, "aria-valuemin": 0,
   "aria-valuemax": 100, "aria-valuenow": p }, h("i", { style: `width:${p}%` })));
 const part = job => Math.max(3, Math.min(100, Math.round(100 * (job.step || 0) / (job.steps || 1))));
-const money = v => v >= 1 ? "$" + (Number.isInteger(v) ? v : v.toFixed(2)) : v >= 0.0095 ? `${Math.round(v * 100)} cent${Math.round(v * 100) === 1 ? "" : "s"}` : "less than 1 cent";
+const money = v => { const c = Math.round(v * 100);   // 0.9996 is $1, never "100 cents"
+  return c >= 100 ? "$" + (c % 100 ? (c / 100).toFixed(2) : c / 100) : c >= 1 ? `${c} cent${c === 1 ? "" : "s"}` : "less than 1 cent"; };
 const bytes = n => n >= 1e6 ? `${Math.round(n / 1048576)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 
 function choices(label, items, chosen, on) {       // a group of cards, one of which is chosen: arrows move, as in any radio group

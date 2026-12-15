@@ -145,9 +145,15 @@
     $("#turnNo").textContent = t.turn ? fmt(t.turn) : "-";
     $("#endsWrap").hidden = APP || !(typeof t.budget === "number");
     $("#ends").textContent = fmt(t.budget);
-    if (APP) $("#costWrap").firstChild.textContent = "cost this time ";   // My games shows the whole game's
-    $("#costWrap").hidden = !(typeof t.cost_usd === "number");
-    if (typeof t.cost_usd === "number") $("#cost").textContent = "$" + t.cost_usd.toFixed(t.cost_usd < 1 && !(APP && t.cost_usd >= 0.01) ? 4 : 2);
+    if (APP && t.spend) {   // the meter's count against the limit: every call of the whole game, as the limit counts
+      $("#costWrap").firstChild.textContent = "spent ";
+      $("#costWrap").hidden = false;
+      $("#cost").textContent = `$${t.spend.spent.toFixed(2)} of $${+t.spend.limit.toFixed(2)}`;
+    } else {
+      if (APP) $("#costWrap").firstChild.textContent = "cost this time ";   // My games shows the whole game's
+      $("#costWrap").hidden = !(typeof t.cost_usd === "number");
+      if (typeof t.cost_usd === "number") $("#cost").textContent = "$" + t.cost_usd.toFixed(t.cost_usd < 1 && !(APP && t.cost_usd >= 0.01) ? 4 : 2);
+    }
     const sel = $("#speed");
     if (typeof t.speed === "number" && document.activeElement !== sel) {
       const v = String(t.speed === 0 ? 0 : t.speed);
@@ -781,6 +787,7 @@
     $("#milesLabel").textContent = "Steps so far"; $("#miles").setAttribute("aria-label", "Open the list of steps so far");
     $("#speed").title = "How fast the game runs"; $("#speed").options[5].textContent = "fastest";
     $("#liveDot").title = "Connected";
+    $("#menuBtn").textContent = "≡ More";   // a bare ≡ says nothing to someone who has not met it
   }
 
   $("#menuBtn").addEventListener("click", (e) => { const m = $("#menu"); m.hidden = !m.hidden; e.currentTarget.setAttribute("aria-expanded", String(!m.hidden)); });
