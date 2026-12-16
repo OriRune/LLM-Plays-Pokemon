@@ -2724,7 +2724,7 @@ def _boulder_words(x: int, y: int, way: str, direction: str, strength: bool, tar
     if strength:
         if target:
             return (f"A boulder is at ({x},{y}): Strength is on, so a press toward it pushes it one tile when the tile "
-                    f"past it is free.")
+                    f"past it is free; you stay where you are.")
         # a block means the tile past it is not free; "press A" would only ask about Strength again
         return (f"A boulder is in the way at ({x},{y}): Strength is on, but it cannot be pushed {direction} from "
                 f"here, because ({x + dx},{y + dy}) past it is not free.")
@@ -2924,7 +2924,7 @@ def facing_note(bridge, profile, mode_state=None, *, names: dict | None = None) 
             words = _person_words(thing, names, "a")
         elif thing.word == BOULDER_WORD:   # WP7.72: the words of blocked_note
             words = ("a boulder: Strength is on, so a press toward it pushes it one tile when the tile past it is "
-                     "free" if strength_on(bridge, profile)
+                     "free, and you stay where you are" if strength_on(bridge, profile)
                      else "a boulder: Strength is not in use here, so pressing into it does not move it")
         else:
             words = f"an object ({thing.word})"
