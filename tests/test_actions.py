@@ -719,18 +719,23 @@ def test_auto_never_answers_a_question_or_touches_a_menu(adapter):
 def test_auto_flag_changes_nothing_when_there_is_no_text(adapter):
     import dataclasses
     begin(adapter, "s1_bedroom")
-    start = adapter.bridge.state_bytes()
     for spec in ("UP3", "RIGHT4 UP4 LEFT", "DOWN3 LEFT3 DOWN"):   # blocked, the stairs, blocked
-        adapter.bridge.load_state_bytes(start)
+        # Both runs start from the same game and the same adapter memory: a place first come to is a moment,
+        # and a visit counted by the first run would change the second's.
+        kept, frames = adapter.snapshot(), adapter.bridge.frame_count()
         off = adapter.act(parse(spec))
         off_game, off_details = game_digest(adapter.bridge), dict(adapter.last_details)
-        adapter.bridge.load_state_bytes(start)
+        off_frames = off_game[1] - frames
+        adapter.restore(kept)
+        kept, frames = adapter.snapshot(), adapter.bridge.frame_count()
         on = adapter.act(parse(spec), auto_advance_text=True)
         details = dict(adapter.last_details)
+        on_game = game_digest(adapter.bridge)
+        on_frames = on_game[1] - frames
+        adapter.restore(kept)
         assert details.pop("auto_advance")["presses"] == 0
         assert details == off_details and dataclasses.replace(on, details=off.details) == off
-        assert game_digest(adapter.bridge) == off_game
-        start = adapter.bridge.state_bytes()
+        assert on_game[0] == off_game[0] and on_frames == off_frames   # the restore's load moves the bridge's count
 
 
 @pytest.mark.rom
