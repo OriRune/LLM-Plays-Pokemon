@@ -210,13 +210,13 @@ def test_a_reply_over_the_limit_costs_no_retry_and_keeps_its_goals(tmp_path):
     first = recs[0]
     assert result.invalid_replies == 0 and not first.attempts and not first.skipped
     assert len(model.calls) == 3  # no second call for turn 1
-    assert first.extra["presses_cut"] == {"asked": 14, "used": 9}      # never cut inside RIGHT x5
+    assert first.extra["presses_cut"] == {"asked": 14, "used": 9, "dropped": "RIGHT x5"}   # never cut inside RIGHT x5
     assert first.presses_requested == 14 and len(first.executed) == 9 and game.x == 9 + 1 + 1
     assert [(a.button.value, a.count) for a in first.actions] == [("RIGHT", 9)]
     assert json.loads(trial.knowledge_path.read_text())["goals"] == ["reach the end"]  # the goals were kept
     assert "presses_cut" not in recs[1].extra
     second = last_user_text(model.calls[1])
-    assert presses_cut_text(14, 9) in second and "only the first 9 were used" in second
+    assert presses_cut_text(14, 9, "RIGHT x5") in second and "only the first 9 were used" in second
     assert "Ran all of it." in second  # the history line of what was played
     assert "Result of your last action" in second
 
@@ -244,7 +244,7 @@ def test_a_cut_counts_a_walk_as_one_and_replay_reproduces_the_trial(tmp_path):
     model = ScriptedModel([first, RIGHT, RIGHT])
     result = run_trial(config, game, model, trial, scenario, seed=11, idle_frames=30, sleep=lambda s: None)
     recs = read_trial(trial.turns_path.parent).records
-    assert recs[0].extra["presses_cut"] == {"asked": 13, "used": 12} and recs[0].presses_requested == 13
+    assert recs[0].extra["presses_cut"] == {"asked": 13, "used": 12, "dropped": "B"} and recs[0].presses_requested == 13
     assert len(recs[0].actions) == 3 and game.x == 12 + 1 + 1
     # the trial replays identically, the cut included
     replayed = replay_trial(trial.turns_path.parent, WalkGame(60), scenario, idle_frames=30)

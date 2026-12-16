@@ -340,8 +340,10 @@ def test_rom_a_refused_way_around_is_told(adapter, tmp_path):
     off, off_at, on, on_at = both(adapter, [Press(Button.UP), Press(Button.LEFT, 3)])
     assert off.feedback == ("Turned up but could not move from (2,16) into (2,15). UP was blocked, so the action "
                             "you sent after it was not run.")   # WP7.48
+    # the west edge there leads to Route 22: the walk to it is given (the app's first game, item 6)
     assert refused(off, on, "You were not walked around it: had nothing been in the way, these presses would have "
-                            "ended past the edge of this place, and a way around stays in it.")
+                            'ended past the edge of this place, and a way around stays in it; {"walk_to": [0, 16]} '
+                            "walks to the edge, then press LEFT to cross it.")
 
 
 @pytest.mark.rom

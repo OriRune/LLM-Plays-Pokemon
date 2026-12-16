@@ -1781,6 +1781,8 @@ class DetourRun(WalkRun):
     end_object: tuple[str, str] | None = None   # what stands on the end tile (tilemap.object_at), when someone or something does
     over_ledge: bool = False             # no_way: a plain plan gets there, over a ledge the run would not jump
     mover: str | None = None             # no_way: who, walking about, closes the way now (WP7.76)
+    edge: tuple[int, int, str] | None = None   # leaves_map: the nearest edge tile a walk reaches that crosses the side
+                                         # the run aimed past, and that side (the app's first game, item 6)
 
     def to_json(self) -> dict[str, Any]:
         out = super().to_json()
@@ -1994,6 +1996,7 @@ class ChooseRun:
     cut: int = 0                 # items of the reply left unrun after this choose's stop event
     cut_first: Any = None        # ... the first of them as sent (a ``Button`` or a walk), for ``_cut_sentence``
     encore: str | None = None    # FIGHT under Encore: the move it used at once; a move choose it took: that move
+    first: tuple[str, str] | None = None   # refused at the battle menu: (what the name is, the entry to choose first)
 
     def to_json(self) -> dict[str, Any]:
         out = {"choose": self.name, "ended": self.ended, "detail": self.detail, "label": self.label,
@@ -4789,6 +4792,7 @@ class Executor:
                 return refuse("slope")          # on a Cycling Road slope a press is no tile: the ride decides (WP7.63)
         whole = pathfind.straight_run(terrain, origin, level, directions)
         if whole is None:
+            d.edge = _edge_to_cross(terrain, origin, (s.x, s.y), level, directions)
             return refuse("leaves_map")
         if whole.spin is not None:
             return refuse("spin")               # the run steps onto a spinning arrow or ice: its slide decides (WP7.60)
@@ -4955,6 +4959,8 @@ class Executor:
         if outcome != "found":
             c.ended, c.outcome = "refused", outcome
             c.names = [menu.choices[i].line for i in found] if found else _offered(menu)
+            if outcome == "unknown" and c.detail == "battle_action_menu":
+                c.first = _first_entry(before, menu, c.name)
             return before, cleared, CHOICE_FAILED
         target = menu.choices[found[0]]
         c.label, c.line = target.label, target.line
@@ -5085,7 +5091,8 @@ class Executor:
         ns = gmode.naming_state(self.bridge, self.profile) if cleared else None
         if ns is None or not ns.ready or before.mode_state.detail != "naming_screen":
             t.ended = "no_screen"
-            t.reason = ("the game is busy" if not cleared else "no naming screen is open"
+            t.reason = ("the game is busy" if not cleared
+                        else f"no naming screen is open: {_screen_now(before.mode_state)}"
                         if before.mode_state.detail != "naming_screen" else "the naming screen is not ready yet")
             return before, cleared, NAME_FAILED
         t.title, t.most, t.template = ns.title, ns.max_chars, ns.template
@@ -5184,6 +5191,29 @@ def _is_yes_no(ms: ModeState) -> bool:
     return menu is not None and len(menu.choices) == 2 and {normal_name(c.label) for c in menu.choices} == {"yes", "no"}
 
 
+BATTLE_FIRST = (("a move", "fight"), ("an item in your bag", "bag"), ("a Pokémon in your party", "pokemon"))
+"""What a name sent at the battle menu can be, and the entry of that menu that leads to it (the app's first game,
+item 2: a move such as {"choose": "TACKLE"} sent at the action menu was refused 9 times with only the entries
+listed)."""
+
+
+def _first_entry(before: Facts, menu: Menu, name: str) -> tuple[str, str] | None:
+    """For a name the battle's action menu does not list: (what it is, the menu's entry that leads to it, as the
+    menu writes it) when it is a move of a Pokémon on the field, an item in the bag, or a party member's name or
+    species; None otherwise. Reads the facts only."""
+    n = normal_name(name)
+    battle = before.battle
+    moves = {normal_name(m.name) for b in (battle.player if battle is not None else ()) if not b.absent
+             for m in b.moves if m.name}
+    items = {normal_name(i.name) for stacks in before.snapshot.bag.values() for i in stacks}
+    members = {normal_name(w) for m in before.party for w in (m.nickname, m.species) if w}
+    entries = {normal_name(c.label): c.label for c in menu.choices}
+    for (what, entry), names in zip(BATTLE_FIRST, (moves, items, members)):
+        if n in names and entry in entries:
+            return what, entries[entry]
+    return None
+
+
 def _entry_index(menu: Menu, target: Choice) -> int | None:
     """Where ``target`` is among the entries on screen now: the same line, else the same label."""
     shown = menu.shown
@@ -5243,6 +5273,40 @@ def _offered(menu: Menu) -> list[str]:
     if len(set(labels)) < len(labels):
         return [c.line for c in menu.choices]
     return [c.label for c in menu.choices]
+
+
+QUOTE_CHARS = 90
+"""A question or text quoted by ``_screen_now`` is cut near this many characters."""
+
+
+def _screen_now(ms: ModeState) -> str:
+    """What is on the screen, in plain words, for a refusal that needed another screen: 'a yes/no question is on the
+    screen ("Do you want to give a nickname to this BULBASAUR?"); answer YES first' (the app's first game, item 3: the
+    model sent {"type": ...} at the nickname question and read only "no naming screen is open"). "answer YES
+    first" only when the question asks for a name, since YES then opens the naming screen."""
+    def quote(text: str) -> str:
+        text = " ".join(text.split())
+        return text if len(text) <= QUOTE_CHARS else text[:QUOTE_CHARS].rsplit(" ", 1)[0] + "..."
+
+    k = kind(ms)
+    if _is_yes_no(ms) or k == QUESTION:
+        labels = {normal_name(c.label) for c in ms.menu.choices} if ms.menu is not None else {"yes", "no"}
+        lines = [ln for ln in (ms.text or "").splitlines() if ln.strip() and not ln.startswith("Send ")
+                 and normal_name(ln.strip().lstrip(">").strip()) not in labels]
+        asked = quote(" ".join(lines))
+        what = "a yes/no question" if _is_yes_no(ms) else "a question"
+        words = f"{what} is on the screen" + (f' ("{asked}")' if asked else "")
+        if _is_yes_no(ms) and re.search(r"\b(nick)?name\b", asked, re.IGNORECASE):
+            words += "; answer YES first"
+        return words
+    if k == FIELD:
+        return "you are free to walk in the field"
+    if k == TEXT:
+        shown = box_text(ms)
+        return "text is on the screen" + (f' ("{quote(shown)}")' if shown else "")
+    if ms.detail in _PLACE_WORDS:
+        return f"{_PLACE_WORDS[ms.detail]} is on the screen"
+    return "another screen is open"
 
 
 def _no_menu_reason(ms: ModeState, cleared: bool, naming: bool = False) -> str:
@@ -6360,6 +6424,8 @@ def _event_of(r: PressRecord) -> _Seg:
             ans = "answered NO" if mb.detail in ("yes_no", "save_dialog", "battle_yes_no") else "backed out"
         else:
             ans = "the question closed"
+        if ma.detail == "naming_screen" and ans == "answered YES":   # the app's first game, item 3: a nickname's YES
+            ans += ": the naming screen opened"
         # "Will RED change POKéMON?" YES, "Use next POKéMON?" YES; WP2.29: a trade's "Want to trade it for my X?" YES
         if ma.detail == "battle_party_menu" or (mb.detail == "yes_no" and ma.detail == "party_menu"
                                                 and ans == "answered YES"):
@@ -7684,6 +7750,37 @@ TOLD_REFUSALS = ("end_not_standable", "leaves_map", "no_way", "cap", "dark")
 _EXIT_WORDS = {"D": "a door", "E": "stairs or an entrance", "X": "an exit mat or side stairs"}
 
 
+def _edge_to_cross(terrain: "pathfind.Terrain", origin: tuple[int, int], at: tuple[int, int], level: int,
+                   directions: list[str]) -> tuple[int, int, str] | None:
+    """For a run of presses that would have left the map (``leaves_map``): the nearest tile of the edge it aimed
+    past that a walk from ``at`` reaches and from which a step over that edge goes on into the place connected there
+    (``Terrain.connects``, ``crosses``), with the side; None when no other place connects there or no walk reaches
+    such a tile (the app's first game, item 6: told 6 times that a run would have left the place, 4 of them on
+    Route 1, whose south edge at x=12..13 leads to Pallet Town)."""
+    x, y = origin
+    side = None
+    for word in directions:
+        dx, dy = pathfind.DIRECTIONS[word]
+        if not terrain.inside(x + dx, y + dy):
+            side = word
+            break
+        x, y = x + dx, y + dy
+    if side is None or not terrain.connects(side):
+        return None
+    if side in ("up", "down"):
+        row = 0 if side == "up" else terrain.height - 1
+        tiles = [(c, row) for c in range(terrain.width)]
+    else:
+        col = 0 if side == "left" else terrain.width - 1
+        tiles = [(col, r) for r in range(terrain.height)]
+    ways = pathfind.Distances(terrain, at, level)
+    way = ways.edge_way(tiles, side)
+    if way is None or way.steps == 0 or not any(terrain.crosses(way.stand, side, e)
+                                                for _, e in ways.tiles.get(way.stand, ())):
+        return None
+    return way.stand[0], way.stand[1], side
+
+
 def _refusal_sentence(d: "DetourRun") -> str | None:
     """One sentence saying that a blocked run was not walked around and why (``walk_around`` on;
     see "Walking around"), or None for a refusal that is not news (``TOLD_REFUSALS``). Before
@@ -7697,8 +7794,12 @@ def _refusal_sentence(d: "DetourRun") -> str | None:
     # read as where the presses did end when the first one was blocked (T1358, 35 times in T1330-1772).
     ended = "where these presses would have ended had nothing been in the way"
     if d.refusal == "leaves_map":
-        return head + ("had nothing been in the way, these presses would have ended past the edge of this place, "
-                       "and a way around stays in it.")
+        out = head + ("had nothing been in the way, these presses would have ended past the edge of this place, "
+                      "and a way around stays in it")
+        if d.edge is not None:
+            x, y, side = d.edge
+            out += f'; {{"walk_to": [{x}, {y}]}} walks to the edge, then press {side.upper()} to cross it'
+        return out + "."
     t = f"({d.target[0]},{d.target[1]})"
     if d.refusal == "dark":
         return head + (f"{t}, {ended}, has not been seen: it is dark here, and a way around goes only over ground "
@@ -7829,7 +7930,13 @@ def _choose_phrase(c: ChooseRun) -> str:
         if c.outcome == "ambiguous":
             return f'"{name}" could mean {_or(c.names)}; nothing was chosen. Send one of these'
         listed = ", ".join(c.names) if c.names else "none"
-        return f'"{name}" is not an entry of this menu, so nothing was chosen. The entries are: {listed}'
+        out = f'"{name}" is not an entry of this menu, so nothing was chosen. The entries are: {listed}'
+        if c.first is not None:
+            what, entry = c.first
+            noun = {"a move": "the move", "an item in your bag": "the item"}.get(what, "the Pokémon")
+            out += (f'. {name} is {what}: choose {entry} first, then {noun}; both can be sent in one reply, as '
+                    f'[{{"choose": "{entry}"}}, {{"choose": "{name}"}}]')
+        return out
     if c.ended == "pocket":
         if not c.records:
             return f"the bag already shows the {c.label} pocket, so nothing was pressed"

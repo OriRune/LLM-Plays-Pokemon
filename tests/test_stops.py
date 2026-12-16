@@ -314,5 +314,7 @@ def test_rom_the_old_man_stops_two_walks_north_and_nothing_past_him_is_offered(b
     a.act([Press(Button.UP)], auto_advance_text=True)
     o = a.observe()
     assert o.location == "Viridian City - Mart"
+    # the old man is the one person not talked to; the north side past him is not named (the app's first game,
+    # item 5: what is left is said, but only what a seen and reached tile brings into view)
     assert "Other places you have been, latest first, with the exits seen there but not used yet: Viridian City " \
-           "(none); " in o.explored_reach_text                    # the old man is the one person not talked to
+           "(none; west side not seen); " in o.explored_reach_text

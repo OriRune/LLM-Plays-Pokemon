@@ -255,3 +255,30 @@ def test_money_without_a_limit_is_read_on_from_where_it_stopped(tmp_path):
     assert games._money(run) == pytest.approx(3.75)
     log.write_text(line(0.1))  # a new file in its place
     assert games._money(run) == pytest.approx(0.1)
+
+
+def test_a_game_made_with_thinking_goes_on_without_it(made):
+    """The app's first game (Dec 15, 2026): full help had thinking on demand, and "My games" goes on with a game's own
+    config when nothing on the page changed, so an old game would have gone on thinking. It goes on with thinking off,
+    in a new config the launcher records as changed; a model that always thinks keeps what it had."""
+    with FakeModels("ollama", [{"name": "gemma4:12b"}]) as fake:
+        made.places = ((fake.port, "Ollama"),)
+        player = replace(HERE, base_url=f"{fake.root}/v1")
+        built = gameconfig.build("full", player, rom=Path("/somewhere/game.gba"), states=made.states, runs=made.runs,
+                                 saves=made.data / "saves", monologue="off")
+        assert built.model.thinking == "off" and not built.help.thinking_on_demand and built.model.thinking_max_tokens == 0
+        old = replace(built, model=replace(built.model, thinking="medium", thinking_max_tokens=2000),
+                      help=replace(built.help, thinking_on_demand=True))   # as full help was before Dec 15
+        path = gameconfig.write(old, made.configs)
+        write_record(path, player, level="full", start="bedroom", character=False, cost_a_turn=0.001)
+        made.make("a", player, config=path)
+        made.post("games/continue", {"id": "a"})
+        name = made.asked[0]["config"]
+        assert name != path.name
+        new = load_config(made.configs / name)
+        assert (new.model.thinking, new.model.thinking_max_tokens, new.help.thinking_on_demand) == ("off", 0, False)
+        assert replace(new, model=old.model, help=old.help) == replace(old, run=new.run) and new.run == old.run
+    always = replace(HERE, thinks="always", thinking_style="none")
+    kept = gameconfig.build("full", always, rom=Path("/g.gba"), states=made.states, runs=made.runs, saves=made.data / "s",
+                            monologue="off")
+    assert gameconfig.without_thinking(kept, always) is kept and kept.model.max_tokens == gameconfig.ALWAYS_THINKS_TOKENS

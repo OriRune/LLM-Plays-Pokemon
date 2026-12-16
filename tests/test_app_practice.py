@@ -40,7 +40,9 @@ def test_it_finds_how_thinking_is_switched(tmp_path, way, thinks, style):
         p.thinking()
     assert (p.player.thinks, p.player.thinking_style) == (thinks, style)
     config = p.config()  # and the game's config can be written with it
-    assert config.help.thinking_on_demand is (thinks == "when_asked")
+    # thinking is off at every level since Dec 15, 2026; the style found is kept for a model whose thinking can be switched
+    assert config.help.thinking_on_demand is False and config.model.thinking == "off"
+    assert config.model.thinking_style == style
     assert config.model.max_tokens == (gameconfig.ALWAYS_THINKS_TOKENS if thinks == "always" else 500)
 
 

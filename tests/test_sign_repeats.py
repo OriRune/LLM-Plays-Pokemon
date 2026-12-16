@@ -167,7 +167,8 @@ def test_rom_a_walk_to_a_wall_or_a_sign_says_what_it_is(bridge):
     r, _, at = _act(adapter, WalkTo(4, 7))
     assert at == (3, 7, "right") and r.seen_text == ()
     assert r.feedback == "You are at (3,7), next to (4,7), facing right."
-    assert r.blocked_note == "A sign is at (4,7): signs cannot be walked onto. Press A while facing it to read it."
+    # read before in this game (the app's first game, item 7: the note says what it said)
+    assert r.blocked_note == 'A sign is at (4,7): signs cannot be walked onto. You have read it: "RED\'s house".'
     # with an A after the walk, the A is what the act ends on: it read the sign, and no note is given
     r, _, _ = _act(adapter, WalkTo(4, 7), Press(A))
     assert r.seen_text == ("RED's house",) and r.blocked_note is None
@@ -216,7 +217,7 @@ def test_rom_the_sign_read_again_and_again(bridge):
         notes.append(r.blocked_note)
     want = 'The sign at (4,7) showed the same text as the last {} times you read it ("RED\'s house").'
     assert notes == [None, None, want.format(2),
-                     "A sign is at (4,7): signs cannot be walked onto. Press A while facing it to read it.",
+                     'A sign is at (4,7): signs cannot be walked onto. You have read it: "RED\'s house".',
                      want.format(3), None, want.format(4)]
     assert r.feedback.startswith("Moved 1 step up, then read the sign at (4,7) by walking into it.")
     m = adapter.explorer.maps["3.0"]

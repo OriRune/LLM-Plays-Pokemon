@@ -94,7 +94,7 @@ def _restore_act(loop: Any, r: TurnRecord) -> None:
     shown = loop._with_blocked_note(r.feedback, r.extra.get("blocked_note"), notes)
     cut = r.extra.get("presses_cut")
     if cut:
-        shown = f"{shown} {presses_cut_text(cut['asked'], cut['used'])}".strip()
+        shown = f"{shown} {presses_cut_text(cut['asked'], cut['used'], cut.get('dropped'))}".strip()
     cut = r.extra.get("recall_cut")
     if cut:
         shown = f"{shown} {recall_cut_text(cut['sent'], cut['kept'])}".strip()

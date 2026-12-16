@@ -43,7 +43,11 @@ def test_what_the_page_says_of_each_level():
 def test_full_help_is_what_the_long_games_play_with():
     full = switches(load_config(FOLDER / "full.toml"))
     for name in ("long_strata_qwen4_moon_menu", "codex_luna_mem500", "small2_gemma12q4"):
-        assert switches(load_config(ROOT / "configs" / f"{name}.toml")) - {"tips"} == full
+        # less thinking on demand: the app plays with thinking off since Dec 15, 2026 (its first game)
+        assert switches(load_config(ROOT / "configs" / f"{name}.toml")) - {"tips", "thinking_on_demand"} == full
+    assert "thinking_on_demand" not in full
+    model = load_config(FOLDER / "full.toml").model
+    assert (model.thinking, model.thinking_max_tokens, model.thinking_reflections) == ("off", 0, "none")
     assert full & OPT_IN_SWITCHES  # they are named one by one, so a change of a preset cannot move them
 
 

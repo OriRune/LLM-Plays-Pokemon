@@ -285,7 +285,7 @@ def test_an_egg_hatches(bridge):
     assert g.act("@NO") == "Chose NO: the dialog closed and you can move."
     g = Game(bridge, "terra_hatch_19922")
     g.act(WalkTo(8, 6))
-    assert g.act("@YES") == "Answered YES."
+    assert g.act("@YES") == "Answered YES: the naming screen opened."
     assert g.mode.detail == "naming_screen" and g.text.startswith("TOGEPI's nickname?")
 
 

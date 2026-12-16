@@ -1,12 +1,13 @@
 # Full help, the default of the app (WP8.63): what the long games play with (configs/long_strata_qwen4_moon_menu.toml,
 # configs/codex_luna_mem500.toml), without their tips and with no pinned goals: nobody tells this player about the game.
 # The app replaces [model] with the person's own and fills in [run].
+# Thinking is off (Dec 15, 2026, after the app's first game): no thinking on demand and no thinking cap. A model that
+# always thinks still does (gameconfig.build gives it the reply room).
 
 [model]
 temperature = 0.2
 max_tokens = 500
-thinking = "medium"
-thinking_max_tokens = 2000
+thinking = "off"
 thinking_reflections = "none"
 outage_wait_s = 1800
 request_timeout_s = 300.0
@@ -21,7 +22,7 @@ side_goals = true
 pathfinder = true
 walk_around = true
 place_notes = true
-thinking_on_demand = true
+thinking_on_demand = false
 explore_target = true
 menu_choice = true
 asked_line = true

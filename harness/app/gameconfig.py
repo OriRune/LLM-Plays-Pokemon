@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, fields, replace
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Mapping
@@ -89,6 +89,18 @@ def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, sa
         run |= {"spend_limit_usd": float(limit), "spend_limit_includes_earlier": True,
                 "price_in_per_m": float(player.price_in), "price_out_per_m": float(player.price_out)}
     return parse_config(table)
+
+
+def without_thinking(config: Config, player: Player) -> Config:
+    """A game's config as it goes on now that the app plays with thinking off (Dec 15, 2026): no thinking on demand, no
+    thinking asked for and no thinking cap. A game made before kept its own config when continued with the same
+    choices, so "My games" would have gone on thinking; this makes it go on as a new game would. A model that always
+    thinks is left as ``build`` made it (its thinking cannot be switched off). The launcher records the difference in
+    the new run's ``run.json`` (``changed_from``), as it does for a changed monologue."""
+    if player.thinks == "always":
+        return config
+    model = replace(config.model, thinking="off", thinking_max_tokens=0)
+    return replace(config, model=model, help=replace(config.help, thinking_on_demand=False))
 
 
 def write(config: Config, folder: Path, now: datetime | None = None) -> Path:

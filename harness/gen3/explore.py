@@ -1715,7 +1715,8 @@ class Explorer:
                facing: str | None = None, dialog: bool = False, text: str | None = None,
                story: Any = None, row: Callable[[tuple[int, int]], Iterable[tuple[int, int]]] | None = None,
                watch: Callable[[str, tuple[int, int]], tuple[dict[int, int], bool] | None] | None = None,
-               speaker: Callable[[tuple[int, int]], Any] | None = None, free: bool | None = None) -> set[str]:
+               speaker: Callable[[tuple[int, int]], Any] | None = None, free: bool | None = None,
+               scene: Callable[[], Any] | None = None) -> set[str]:
         """One settled reading: the map ``key`` (``G.N``) and its ``name``, the player's tile,
         the tile map if the field is on screen (with the map's ``size``), the direction
         pressed since the previous reading (``up``... or None), what RAM says about the
@@ -1733,9 +1734,12 @@ class Explorer:
         message (``stopwatch.stop_speaker``: an object's local id, or the way the player is turned), for marking
         that person talked to (WP7.57, ``_stop_speaker``), and ``free``: the player stands free in the field at
         this reading (the mode is overworld and the field is not locked); None when the caller cannot tell, and then
-        any reading with no field text box counts as free. A stop is forgotten when the player stands free on its
-        tile: a reading on it in the battle its scene started, or while its script still holds the field, is not
-        that (WP7.67: Pokémon Tower 6F's ghost, whose "Be gone... Intruders..." starts a battle on the stop tile,
+        any reading with no field text box counts as free; and ``scene``: who the map's own scene that shows its first
+        message now turned to before it (``stopwatch.scene_speaker``), asked only when a field message opened at this
+        reading that no stop, sign or conversation started (the app's first game, item 1: the Viridian Mart's parcel
+        scene, after which the clerk stayed "not talked to yet"); that person is counted as talked to, as at a stop.
+        A stop is forgotten when the player stands free on its tile: a reading on it in the battle its scene started, or
+        while its script still holds the field, is not that (WP7.67: Pokémon Tower 6F's ghost, whose "Be gone... Intruders..." starts a battle on the stop tile,
         was forgotten at the first battle reading). Returns the
         novelty tokens of people met for the first time (``talked:G.N:local id``)."""
         story_moved = False
@@ -1811,6 +1815,9 @@ class Explorer:
             most = max(i.times for i in same)
             for i in same:
                 i.times = most
+        elif dialog and not self._dialog_before and scene is not None and tiles is not None and sign is None \
+                and (people is None or people.talking is None):
+            stop_talk = self._stop_speaker(tiles, (x, y), scene())     # a scene of the map's own spoke (item 1)
         elif (not dialog if free is None else free) and (x, y) in m.stops and last is not None and last[0] == key:
             _drop_stop(m, (x, y))               # free on it after its scene: the tile turns nobody back (WP7.18)
         if not dialog:
@@ -2455,6 +2462,18 @@ class Explorer:
         m.walk_answers[action] = (answer, same + 1)
         return same
 
+    def sign_read(self, key: str, tile: tuple[int, int]) -> str | None:
+        """The text kept of the sign on ``tile`` of map ``key`` when the player has read it (any tile of it: a sign two
+        tiles wide is one sign), as "Signs read here" gives it; None when it was never read (the app's first game, item
+        7: "Press A while facing it to read it" of a sign read twice already)."""
+        m = self.maps.get(key)
+        if m is None or not m.signs:
+            return None
+        for t in [tuple(tile), *m.sign_group(tuple(tile))]:
+            if t in m.signs:
+                return m.signs[t]
+        return None
+
     def same_sign_note(self) -> str | None:
         """For the last sign reading that ended since ``begin_act``, when it showed the same text as
         more than ``SAME_SIGN_TIMES`` readings in a row before it: "The sign at (4,7) showed the
@@ -3030,7 +3049,7 @@ class Explorer:
                     more = f" and {len(unused) - MAX_OTHER_EXITS} more" if len(unused) > MAX_OTHER_EXITS else ""
                     shown += more
                 else:
-                    shown = "none"
+                    shown = self._left_words(o, part, past)
                 waiting = sum(1 for p in o.people.values()
                               if not p.gone and p.waiting and p.category != "thing" and not past.tile((p.x, p.y))
                               and (inside is None or inside(None, (p.x, p.y))))
@@ -3050,6 +3069,56 @@ class Explorer:
             lines.append("Other places you have been, latest first, with the exits seen there but not used yet: "
                          + "; ".join(parts) + _other_names(rest, short) + ".")
         return "\n".join(lines)
+
+    def _left_words(self, o: MapMemory, part: int | None, past: "_Past") -> str:
+        """The words of the "Other places" line for a place (or part) with no exit left unused: "none" when the memory
+        holds nothing more to see there, else what is left by the memory's own measures: "none; west side not
+        seen" (a side whose edge line was not mostly seen, ``_edge_seen``, with more than a corner of ground not seen,
+        ``_unseen_sides``, that a tile seen and reached there brings on screen, as the target judges another place) or
+        "none; ground not walked there" (a patch of ground reached and never walked near, not in a room). Nothing past
+        a stop counts, and with no reach known for the place, nothing does. The app's first game, item 5: "Route 22
+        (none)" stood on 56 prompts of its second run after a visit of one step."""
+        key = (o.key, part, len(o.seen), len(o.stood), len(o.reach), len(o.reach_earlier), len(o.edges), len(o.rim),
+               len(o.exits), len(past.behind), len(past.free), o.dark)
+        memo = self.__dict__.setdefault("_left_memo", {})    # never saved: other places change only on a visit
+        if key not in memo:
+            if len(memo) > 256:
+                memo.clear()
+            memo[key] = self._left_words_now(o, part, past)
+        return memo[key]
+
+    def _left_words_now(self, o: MapMemory, part: int | None, past: "_Past") -> str:
+        reach = self._reach_of(o, part)
+        if reach is not None:
+            reach = {t for t in reach if t not in past.behind or t in past.free}
+            if part is not None:
+                mp = self.parts.of(o.key)
+                reach = {t for t in reach if mp.part_of(t) == part}
+        if not reach:       # nothing known of where a walk went there (a memory from before WP7.13): nothing to say
+            return "none"
+        never = self.unseeable(o) | self.blank_sides(o) | _gone_over(o)
+        sides = [s for s in SIDES if s not in o.edges and s not in never and not _edge_seen(o, s)]
+        stand = {t for t in reach & o.seen if (e := o.exits.get(t)) is None or e.kind == K_EDGE}
+        if sides:
+            # as the target judges another place (``_Finder._left_of``): unseen ground of the side, more than the
+            # last tiles of a corner (``_small_side``), that a tile seen and reached there brings on screen (the
+            # planner's reach alone goes past things it never saw: the tree and item ball of Viridian City's north-west)
+            ground = _unseen_sides(o, reach)
+
+            def in_view(side: str) -> bool:
+                if not ground[side] or _small_side(ground[side], o):
+                    return False
+                win = _Window(o, ground[side])
+                return any(win.count(*t) >= win.least and (not o.dark or _end_in_view(o, side, t)) for t in stand)
+            sides = [s for s in sides if in_view(s)]
+        if sides:
+            words = _and([SIDE_WORDS[s] for s in sides])
+            return f"none; {words} side{'s' if len(sides) > 1 else ''} not seen"
+        if not o.indoors:
+            near = _near_walked(o)
+            if _patches({t for t in stand if t not in near}):
+                return "none; ground not walked there"
+        return "none"
 
     def _checked_kinds(self) -> frozenset[str]:
         """The kinds of things that stand in the way (``clue_watch.BLOCKER_THINGS``: small tree, cracked rock, boulder)

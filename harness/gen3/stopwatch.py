@@ -785,12 +785,18 @@ def stop_speaker(bridge, profile, key: str, tile: tuple[int, int], value=None) -
 
 
 def _speaker_of(bridge, script: int) -> StopSpeaker | None:
+    return _speaker_walk(bridge, script)[0]
+
+
+def _speaker_walk(bridge, script: int) -> tuple[StopSpeaker | None, int | None]:
+    """(who the script turns to before its first message, the address of that message's command); the address is
+    None when the walk did not reach a message."""
     pc, known = script, {}
     obj: int | None = None
     faces: str | None = None
     for _ in range(SPEAKER_STEPS):
         if not 0x08000000 <= pc < 0x0A000000:
-            return None
+            return None, None
         head = bridge.read_range(pc, 8)
         op = head[0]
         if op == OP_GOTO:
@@ -799,6 +805,7 @@ def _speaker_of(bridge, script: int) -> StopSpeaker | None:
         if op in (OP_LOADWORD, OP_MESSAGE):        # msgbox is loadword 0, text; callstd
             break
         if op in (OP_GOTO_IF, OP_CALL_IF):
+            pc = None
             break
         if op == OP_SETVAR:
             var, value = struct.unpack_from("<HH", head, 1)
@@ -822,9 +829,69 @@ def _speaker_of(bridge, script: int) -> StopSpeaker | None:
         if op in _PLAIN or op in _SPEAKER_SKIP:
             pc += _PLAIN.get(op) or _SPEAKER_SKIP[op]
             continue
-        return None
+        return None, None
     else:
-        return None
+        return None, None
     if obj is None and faces is None:
+        return None, pc
+    return StopSpeaker(obj, None if obj is not None else faces), pc
+
+
+# --- who speaks in a map's scene (the app's first game, item 1) ------------------------------------
+
+MAP_HEADER_SCRIPTS = 0x08          # struct MapHeader: const u8 *mapScripts, (u8 tag, u32 pointer) pairs ended by tag 0
+MAP_SCRIPT_ON_FRAME_TABLE = 2      # include/constants/map_scripts.h
+ON_FRAME_ENTRY = 8                 # map_script_2: u16 var, u16 value, u32 script (src/script.c, MapHeaderCheckScriptTable)
+SCRIPT_CTX_DEPTH, SCRIPT_CTX_PTR, SCRIPT_CTX_STACK = 0x00, 0x08, 0x0C   # struct ScriptContext (include/script.h)
+SCRIPT_STACK_SIZE = 20
+MESSAGE_REACH = 16
+"""The running script stands at most this many bytes past a scene's first message command while that message is
+shown: msgbox is loadword (6 bytes) then callstd (2), which keeps the address after it on the script's stack."""
+
+
+def on_frame_scripts(bridge, header: int) -> list[int]:
+    """The scripts of the ON_FRAME table of the map whose header is at ``header`` (ROM data), whatever their vars."""
+    scripts = bridge.read32(header + MAP_HEADER_SCRIPTS)
+    if not 0x08000000 <= scripts < 0x0A000000:
+        return []
+    table = 0
+    for i in range(16):
+        tag = bridge.read8(scripts + 5 * i)
+        if tag == 0:
+            return []
+        if tag == MAP_SCRIPT_ON_FRAME_TABLE:
+            table = struct.unpack("<I", bridge.read_range(scripts + 5 * i + 1, 4))[0]
+            break
+    out = []
+    for i in range(32 if 0x08000000 <= table < 0x0A000000 else 0):
+        var, _, script = struct.unpack("<HHI", bridge.read_range(table + ON_FRAME_ENTRY * i, 8))
+        if var == 0:
+            break
+        out.append(script)
+    return out
+
+
+def scene_speaker(bridge, profile) -> StopSpeaker | None:
+    """Who the current map's ON_FRAME scene that shows its first message now turned to before it (the app's first
+    game, item 1: the Viridian Mart clerk walks in place toward the player, then "Hey! You came from PALLET TOWN?",
+    and stayed "not talked to yet" for 90 turns): an object it moved, else the way it turned the player, as
+    ``stop_speaker`` reads a coord event's scene. None when no ON_FRAME script of the map is at its first message now
+    (the running script, ``sGlobalScriptContext``, and its return addresses: none lies just past that message's
+    command), or the scene turns nobody before it. Read-only."""
+    header = profile.symbol("gMapHeader")
+    scripts = on_frame_scripts(bridge, header)
+    if not scripts:
         return None
-    return StopSpeaker(obj, None if obj is not None else faces)
+    ctx = profile.symbol("sGlobalScriptContext")
+    depth = min(bridge.read8(ctx + SCRIPT_CTX_DEPTH), SCRIPT_STACK_SIZE)
+    at = [bridge.read32(ctx + SCRIPT_CTX_PTR)] + [bridge.read32(ctx + SCRIPT_CTX_STACK + 4 * i) for i in range(depth)]
+    for script in scripts:
+        if script not in _SCENES:
+            _SCENES[script] = _speaker_walk(bridge, script)
+        said, msg = _SCENES[script]
+        if said is not None and msg is not None and any(msg < a <= msg + MESSAGE_REACH for a in at):
+            return said
+    return None
+
+
+_SCENES: dict[int, tuple[StopSpeaker | None, int | None]] = {}

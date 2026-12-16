@@ -364,7 +364,7 @@ def test_from_the_game_file_to_a_game_that_is_going_on(tmp_path, rom_path):
             _wait(lambda: not state()["playing"]["going"], 60)
             assert json.loads((run / "trial_1" / "trial.json").read_text())["end_reason"] == "stopped"
             written = list((tmp_path / "data" / "configs").glob("*.toml"))
-            assert len(written) == 1 and "thinking_on_demand = true" in written[0].read_text()
+            assert len(written) == 1 and "thinking_on_demand = false" in written[0].read_text()  # thinking off (Dec 15)
             assert "character = true" in written[0].read_text() and (run / "trial_1" / "character.jsonl").is_file()
             # My games: the same game goes on, from its newest save and with its config
             games = http.json("/api/app/games")["games"]

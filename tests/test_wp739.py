@@ -111,6 +111,15 @@ _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
      r"the known way there goes by the \1 of this place, on ground that no way you have used"),
     (re.compile(r": [^:]*? (?:is|are) blocked now and closes? the way \(the ground there changed\); another way is "
                 r"closed too:"), ":"),
+    # The app's first game (Dec 15, 2026): the entry a move, item or Pokémon sent at the action menu is under (item 2),
+    # the naming screen a nickname's YES opened and what was on screen instead of one (item 3), the walk to the edge a
+    # refused detour gives (item 6)
+    (re.compile(r' [^.]*? is (?:a move|an item in your bag|a Pokémon in your party): choose \S+ first, then the '
+                r'(?:move|item|Pokémon); both can be sent in one reply, as \[\{"choose": "[^"]+"\}, '
+                r'\{"choose": "[^"]*"\}\]\.'), ""),
+    (re.compile(r"([Aa]nswered YES): the naming screen opened"), r"\1"),
+    (re.compile(r'(no naming screen is open): (?:[^."(]|\("[^"]*"\))*'), r"\1"),
+    (re.compile(r'; \{"walk_to": \[\d+, \d+\]\} walks to the edge, then press [A-Z]+ to cross it'), ""),
     # WP7.94: what the game checks before a field move it refused on the Pokémon list
     (re.compile(r" [A-Z][A-Z ]+ can be used from this menu [^.]*\."), ""),
     # WP7.76: what a boulder search tried

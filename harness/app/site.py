@@ -578,8 +578,9 @@ class AppSite:
                           spend_limit_includes_earlier=player.way == "online" and limit > 0,
                           **({"price_in_per_m": player.price_in, "price_out_per_m": player.price_out}
                              if player.way == "online" and limit > 0 else {}))
-            if run != game.config.run or game.config_file is None:
-                made = gameconfig.write(replace(game.config, run=run), self.configs)
+            now = gameconfig.without_thinking(replace(game.config, run=run), player)
+            if now != game.config or game.config_file is None:
+                made = gameconfig.write(now, self.configs)
                 write_record(made, player, level=game.level or DEFAULT, start=game.start, character=game.character,
                              monologue=game.monologue, cost_a_turn=cost)
         name = made.name if made is not None else game.config_file

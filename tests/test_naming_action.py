@@ -171,7 +171,7 @@ def _starter_naming_screen(adapter):
     assert adapter.observe().dialog_text.startswith("Do you want to give a nickname to\nthis CHARMANDER?")
     assert r.stop_event is None
     r = adapter.act([Choose("YES")])
-    assert r.feedback == "Answered YES."          # the words of a choose that opened a screen (WP7.29)
+    assert r.feedback == "Answered YES: the naming screen opened."     # WP7.29's words, and the screen (Dec 15, 2026)
     assert adapter.observe().facts["mode_detail"] == "naming_screen"
 
 
@@ -232,8 +232,8 @@ def test_rom_an_empty_name_keeps_the_games_own(adapter):
 def test_rom_a_type_with_no_naming_screen_presses_nothing(adapter):
     adapter.start(Scenario("s1", "s1", STATES / "s1_bedroom.state", None, 1), 0)
     r = adapter.act([TypeName("Ada"), Press(Button.UP)])
-    assert r.feedback == ('Could not type "Ada" because no naming screen is open. The action you sent after it was '
-                          'not run either.')   # WP7.48
+    assert r.feedback == ('Could not type "Ada" because no naming screen is open: you are free to walk in the field. '
+                          'The action you sent after it was not run either.')   # WP7.48; what is on screen (Dec 15)
     assert r.stop_event == "name_failed" and r.executed == (TypeName("Ada"),)
 
 

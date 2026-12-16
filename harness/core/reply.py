@@ -535,6 +535,9 @@ class ParsedReply:
     presses_cut: tuple[int, int] | None = None
     """``(asked, used)`` when the actions came to more than ``MAX_PRESSES_PER_TURN`` presses and
     ``presses`` holds only the first whole actions that fit (see rule 7); None otherwise."""
+    presses_dropped: tuple[Action, ...] = ()
+    """The actions left out by that cut, in order (empty when none were): the next feedback names them (the app's
+    first game, item 4: 12 replies were cut, and "the rest were dropped" said nothing of which)."""
     done: tuple[str, ...] = ()
     """The goals the reply says are finished (``done``), flattened; empty when none were sent."""
     done_problem: str | None = None
@@ -1499,7 +1502,9 @@ def parse_reply(
     if not presses:
         raise InvalidReply("no_actions", "actions is empty; give at least one press")
     asked = sum(press_count(press) for press in presses)
+    every = presses
     presses, presses_cut = _within_limit(presses, asked)
+    dropped = every[len(presses):]
 
     comment, comment_problem = _parse_comment(data) if commentary else (None, None)
     side, side_problem = _parse_side_goals(data) if side_goals else (None, None)
@@ -1526,6 +1531,7 @@ def parse_reply(
             place_note_problem=place_problem,
             rescued=rescued,
             presses_cut=presses_cut,
+            presses_dropped=dropped,
             done=done or (),
             done_problem=done_problem,
             split_items=split_items,
@@ -1544,7 +1550,7 @@ def parse_reply(
         note = None
 
     return ParsedReply(reasoning=reasoning, presses=presses, note=note, comment=comment, comment_problem=comment_problem,
-                       rescued=rescued, presses_cut=presses_cut, split_items=split_items,
+                       rescued=rescued, presses_cut=presses_cut, presses_dropped=dropped, split_items=split_items,
                        character_problem=character_problem, no_reasoning=no_reasoning)
 
 
@@ -1667,10 +1673,27 @@ def skipped_turn_text(reason: str | None, *, history: bool = False, reply: str |
     return text.replace("Your last reply", "Your reply", 1) if history else text
 
 
-def presses_cut_text(asked: int, used: int) -> str:
-    """The sentence for the next turn's feedback when a reply asked for more than the limit."""
-    return (f"You asked for {asked} presses; only the first {used} were used (at most {MAX_PRESSES_PER_TURN} in one answer), "
-            "the rest were dropped.")
+DROPPED_CHARS = 80
+"""The actions not played are named in the feedback up to about this many characters."""
+
+
+def presses_cut_text(asked: int, used: int, dropped: str | None = None) -> str:
+    """The sentence for the next turn's feedback when a reply asked for more than the limit: with ``dropped`` (the
+    actions not played, as ``actions_text`` writes them; logged as ``extra["presses_cut"]["dropped"]``) it names
+    them, cut at an action near ``DROPPED_CHARS``; without it (records logged before), the old words."""
+    if not dropped:
+        return (f"You asked for {asked} presses; only the first {used} were used (at most {MAX_PRESSES_PER_TURN} in "
+                "one answer), the rest were dropped.")
+    return (f"You asked for {asked} presses; only the first {used} were used (at most {MAX_PRESSES_PER_TURN} in one "
+            f"answer); not played: {dropped_text(dropped)}.")
+
+
+def dropped_text(dropped: str) -> str:
+    """``dropped`` cut after the last whole action that fits ``DROPPED_CHARS``, with ", ..." when cut."""
+    if len(dropped) <= DROPPED_CHARS:
+        return dropped
+    cut = dropped[:DROPPED_CHARS].rpartition(", ")[0]
+    return (cut or dropped[:DROPPED_CHARS].rstrip()) + ", ..."
 
 
 def recall_cut_text(sent: int, kept: int) -> str:

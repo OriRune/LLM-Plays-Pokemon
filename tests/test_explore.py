@@ -294,11 +294,11 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     o = _walk(adapter, (U, 1))
     assert o.location == "Pallet Town - your house 1F"
     assert "- exit mat (4,8), press DOWN: you came in here from Pallet Town" in o.explored_text
-    assert o.explored_text.endswith("Other places you have been, latest first, with the exits seen there but not used yet: Pallet Town (none).")
+    assert o.explored_text.endswith("Other places you have been, latest first, with the exits seen there but not used yet: Pallet Town (none; north, south and east sides not seen).")
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (6, 8)
     assert "- door (6,7): leads to Pallet Town - your house 1F" in o.explored_text     # WP7.49: full labels
-    assert "your house 1F (none; 1 person not talked to)" in o.explored_text   # Mom
+    assert "your house 1F (none; north side not seen; 1 person not talked to)" in o.explored_text   # Mom; one step in
 
     _walk(adapter, (L, 3), (U, 2))
     _walk(adapter, (U, 4))
@@ -310,7 +310,7 @@ def test_pallet_town_house_and_the_north_edge(bridge):
     # walked: (6,8) (3..6,8..6) (3,2..6) (4..9,2); the block x15 y10 was never on screen
     assert "\n     x0  x5 x10 x15\ny0    o   @   .   .\ny5    o   o   .   .\ny10   .   .   .   ?\n" in text
     _check_seen_only_from_windows(adapter, windows)
-    assert estimate_tokens(text) < 150
+    assert estimate_tokens(text) < 160      # 150 until Dec 15, 2026: "(none; north side not seen)" of the house
 
 
 @pytest.mark.rom
@@ -354,7 +354,8 @@ def test_oaks_lab_to_route_1_and_back(bridge, tmp_path):
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town" and (o.facts["x"], o.facts["y"]) == (16, 14)
     assert "- door (16,13): you came in here from Pallet Town - Professor Oak's Lab" in o.explored_text  # WP7.49
-    assert "Professor Oak's Lab (none; 4 people not talked to)" in o.explored_text
+    # the lab's row y2 was never on screen (the app's first game, item 5: "(none)" only when nothing is left)
+    assert "Professor Oak's Lab (none; north side not seen; 4 people not talked to)" in o.explored_text
 
     _walk(adapter, (L, 4), (U, 8))
     o = _walk(adapter, (U, 6))
@@ -366,7 +367,8 @@ def test_oaks_lab_to_route_1_and_back(bridge, tmp_path):
     assert "- south edge at x=12..13: you came in here from Pallet Town" in r1
     # names outside Pallet Town keep the town's name
     assert r1.endswith("Pallet Town (door (6,7), door (15,7); 1 person not talked to); "
-                       "Pallet Town - Professor Oak's Lab (none; 4 people not talked to).")
+                       "Pallet Town - Professor Oak's Lab (none; north side not seen; 4 people "
+                       "not talked to).")
     o = _walk(adapter, (D, 1))
     assert o.location == "Pallet Town"
     assert "- north edge at x=12..13: leads to Route 1" in o.explored_text

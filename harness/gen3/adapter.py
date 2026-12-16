@@ -231,6 +231,7 @@ import copy
 import dataclasses
 import hashlib
 import json
+import re
 import struct
 from pathlib import Path
 from typing import Any, Sequence
@@ -276,7 +277,8 @@ from harness.gen3.savepoints import MAX_KEPT as MAX_SAVE_MOMENTS, SavePoints, is
 from harness.gen3.savepoints import BATTLE_TYPE_TRAINER, BOSS_CLASSES, party_wiped, whited_out_text
 from harness.gen3.trainers import TRAINER_CLASS, TRAINER_SIZE, TRAINERS_COUNT, trainer_name
 from harness.gen3.scenarios import scenario_table
-from harness.gen3.stopwatch import StopReader, Values as StopValues, coord_events_at, header_of, stop_speaker
+from harness.gen3.stopwatch import (StopReader, Values as StopValues, coord_events_at, header_of, scene_speaker,
+                                    stop_speaker)
 from harness.gen3.team import TeamTracker, hud_of
 from harness.gen3.tilemap import STYLES as MAP_STYLES, TileMap, coord_row, flash_level, read_tilemap, render
 from harness.gen3.tilemap import BOULDER_WORD, switch_facts_line, switch_pressed
@@ -568,7 +570,9 @@ class Gen3Adapter:
                                               lambda t: coord_row(self.bridge, self.profile, t),
                                               self._stop_watch() if facts.progress else None,
                                               self._stop_speaker(key) if facts.progress else None,
-                                              free=facts.mode == "overworld" and facts.mode_state.detail in _FREE)
+                                              free=facts.mode == "overworld" and facts.mode_state.detail in _FREE,
+                                              scene=(lambda: scene_speaker(self.bridge, self.profile))
+                                              if facts.progress else None)
         new = novelty_tokens(facts, tm, size)
         if facts.progress:
             if self._owned_before is None:
@@ -1452,7 +1456,7 @@ class Gen3Adapter:
             details = {**details, "obstacles": tried}
             result = dataclasses.replace(result, details=details)
         self.last_details = details
-        note = result.blocked_note
+        note = self._sign_read_note(result.blocked_note)
         for same in (self._same_text_note(), self.explorer.same_sign_note()):
             if same:
                 note = f"{note} {same}" if note else same
@@ -1482,6 +1486,23 @@ class Gen3Adapter:
             extra["clue_trigger"] = trigger
         self._find_save_moments(records, start_data, maps_before, result)     # WP5.9
         return dataclasses.replace(result, reflect=self._battle_watch.take(), blocked_note=note, **extra)
+
+    _SIGN_NOTE = re.compile(r"(A sign (?:is in the way|is) at \((\d+),(\d+)\): signs cannot be walked onto\.)"
+                            r"(?: Press A while facing it to read it\.| It can be read from [^.]*\.)")
+
+    def _sign_read_note(self, note: str | None) -> str | None:
+        """A blocked note on a sign the memory has read ends with the sign's text, not with how to read it (the app's
+        first game, item 7: T179 was told "Press A while facing it to read it" of the Viridian City sign read at T155
+        and T178, listed in "Signs read here")."""
+        if not note or self._reading is None:
+            return note
+        s = self._reading[0].snapshot
+        key = f"{s.map_group}.{s.map_num}"
+
+        def told(m: re.Match) -> str:
+            text = self.explorer.sign_read(key, (int(m.group(2)), int(m.group(3))))
+            return m.group(0) if text is None else f'{m.group(1)} You have read it: "{text}".'
+        return self._SIGN_NOTE.sub(told, note)
 
     def _rematches(self) -> tuple[str, bytes] | None:
         """(the current map's key, ``SaveBlock1.trainerRematches``: one byte per local id, set while that trainer is

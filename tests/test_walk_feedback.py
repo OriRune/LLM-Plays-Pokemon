@@ -319,7 +319,7 @@ def test_rom_signs_read_by_walking_into_them(adapter):
     assert predict_step(tm, "left") == "blocked" and "left (9,11) sign (blocked; A reads it)" in render(tm)
     r = adapter.act([Press(L)])
     assert r.blocked_note == ("A sign is in the way at (9,11): signs cannot be walked onto. "
-                              "Press A while facing it to read it.")
+                              'You have read it: "PALLET TOWN Shades of your journey await!".')
     r = adapter.act([Press(A)])
     assert r.feedback == "Pressed A: a dialog opened."
 

@@ -2129,7 +2129,8 @@ class _Trial:
                 shown = self._note_claim_test(test_info, parsed.presses, result, shown, turn)
             if parsed.presses_cut is not None:
                 asked, used = parsed.presses_cut
-                shown = f"{shown} {presses_cut_text(asked, used)}".strip()  # in the history line too
+                dropped = actions_text(parsed.presses_dropped)
+                shown = f"{shown} {presses_cut_text(asked, used, dropped)}".strip()  # in the history line too
             if parsed.recall_cut is not None:
                 shown = f"{shown} {recall_cut_text(*parsed.recall_cut)}".strip()   # WP8.56
             clue = getattr(result, "clue_note", None)
@@ -2169,7 +2170,9 @@ class _Trial:
             record.actions = tuple(parsed.presses)  # the actions that were played: a reply over the limit is cut
             record.presses_requested = result.requested if parsed.presses_cut is None else parsed.presses_cut[0]
             if parsed.presses_cut is not None:
-                record.extra["presses_cut"] = {"asked": parsed.presses_cut[0], "used": parsed.presses_cut[1]}
+                record.extra["presses_cut"] = {"asked": parsed.presses_cut[0], "used": parsed.presses_cut[1],
+                                               **({"dropped": actions_text(parsed.presses_dropped)}
+                                                  if parsed.presses_dropped else {})}
             if parsed.split_items:
                 record.extra["actions_split"] = list(parsed.split_items)  # walk + button items, played as two actions
             if parsed.recall_moved:
