@@ -279,10 +279,12 @@ SLOPE_TRAVEL_WORDS = ("riding the bicycle on a slope (it rolls down whenever no 
                       "of UP rides up it until something stops the climb, LEFT or RIGHT moves one tile)")
 """The travel line while the bicycle stands on a Cycling Road slope (WP7.63), where a press is not one tile."""
 STRENGTH_WORDS = ("Strength: in use on this map (a press toward a boulder pushes it one tile, "
-                  "when the tile past it is free; you stay where you are, so the next press toward it pushes it again)")
+                  "when the tile past it is free; you stay where you are, so the next press that way steps into the tile it "
+                  "left, and the one after pushes it again)")
 # "you stay where you are" (Dec 15, 2026, from the Qwen 4 game's coach notes: the model planned pushes as if it
 # stepped into the tile the boulder left): pret's PushBoulder moves the boulder only; the result line has said
-# "and you stayed at (9,19)" since item 126.
+# "and you stayed at (9,19)" since item 126. The clause on the next presses was wrong on Dec 15 ("the next press
+# toward it pushes it again") and corrected on Dec 16: pushes alternate with steps (T20271, T20411).
 
 
 STRENGTH_OFF_WORDS = "Strength: not in use on this map (a press toward a boulder does not move it until it is used)"
