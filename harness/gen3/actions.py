@@ -3380,6 +3380,10 @@ class Executor:
             # walked off or was taken away by a script): "is in the way" is no longer so. ``is``: the very note the
             # block wrote, not another that came after it.
             note = _advice_followed(note)
+        if note is not None and STRENGTH_OFF in note and self._strength_now():
+            # Item 174 (Qwen 4 T20828): a press into a boulder said "Strength is not in use here", then the same act used
+            # STRENGTH from the Pokémon list; the note was the act's last word and read as the state at its end.
+            note = note.replace(STRENGTH_OFF + " Face it and press A to check it.", STRENGTH_NOW_ON).replace(STRENGTH_OFF, STRENGTH_NOW_ON)
         seen = log.finish(before.mode_state)
         self.last_occurrences = log.occurrences()     # every box of the act, kept or not (WP8.52)
         for o in self.last_occurrences:     # frames counted from the act's start: a loaded state keeps no count
@@ -5592,6 +5596,10 @@ def _toward(here: tuple[int, int] | None, there: tuple[int, int]) -> str | None:
     step = (there[0] - here[0], there[1] - here[1])
     return {(0, -1): "up", (0, 1): "down", (-1, 0): "left", (1, 0): "right"}.get(step)
 
+
+STRENGTH_OFF = "Strength is not in use here, so pressing into it does not move it."
+STRENGTH_NOW_ON = ("Strength was not in use then, so that press did not move it; it is in use now, "
+                   "so a press toward it pushes it.")
 
 A_ADVICE = ("press a to check it", "press a while facing it", "talk across it")
 """The words of a block's note (``tilemap.blocked_note``) that tell the player to press A at the tile: an object or a
