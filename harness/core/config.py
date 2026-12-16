@@ -1417,6 +1417,10 @@ def _lines(label: str, v: Any, cap_tokens: int, most: int) -> tuple[str, ...]:
     return items
 
 
+MONOLOGUE_LEVELS = ("moments", "low", "high", "always")
+"""The values of ``[character] monologue`` (``harness.core.monologue``); the first is the default."""
+
+
 @dataclass(frozen=True)
 class CharacterConfig:
     """The ``character`` help switch (WP8.21): a character sheet the model writes itself and plays in its
@@ -1453,6 +1457,16 @@ class CharacterConfig:
     is no moment the loop can see (a moment the prompt asked about, a stuck notice, a new place, a change of
     goals), is held: logged, but not shown to the people watching nor back to the model. Haiku and Gemma 26B
     commented on 50 of 50 turns under a field that asked for comments at moments only. 0 holds none."""
+    monologue: str = "moments"
+    """How much the character speaks (the user's decision of Dec 15, 2026; ``harness.core.monologue``):
+    ``moments`` (the default, the behaviour of WP8.22 and WP8.23: the comment rule's own list, and a comment asked
+    after a conversation, a battle turn or a battle's end), ``low`` (asked only at big moments: a battle ended, a
+    place first come to, a badge, a new member of the team; no invitation after quiet turns), ``high`` (``low``'s
+    moments, a battle beginning, a first conversation with someone, an item got, one of the team fainting, a
+    catch) or ``always`` (asked after every turn that did something: all but plain walks over ground walked before
+    with nothing new; ``min_gap`` holds nothing). Asked, never required: a reply without the comment is valid and
+    plays. "No comments at all" is the ``character`` switch off; ``off`` here is an error that says so (the app's
+    choice "off" turns the switch off)."""
 
     def __post_init__(self) -> None:
         _set(self, "sheet_tokens", _int("character.sheet_tokens", self.sheet_tokens, 30, 600))
@@ -1460,6 +1474,10 @@ class CharacterConfig:
         _set(self, "said_here", _int("character.said_here", self.said_here, 0, 10))
         _set(self, "quiet_turns", _int("character.quiet_turns", self.quiet_turns, 0))
         _set(self, "min_gap", _int("character.min_gap", self.min_gap, 0, 50))
+        if self.monologue == "off":
+            raise ConfigError('character.monologue: "off" is no character at all: set help.character = false instead')
+        if self.monologue not in MONOLOGUE_LEVELS:
+            raise ConfigError(f"character.monologue: expected one of {', '.join(MONOLOGUE_LEVELS)}, got {self.monologue!r}")
         if not isinstance(self.voice, str):
             raise ConfigError(f"character.voice: expected a string, got {self.voice!r}")
         voice = self.voice.strip()

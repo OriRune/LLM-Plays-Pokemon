@@ -181,7 +181,11 @@ commented on 50 of 50 turns although the field asked for comments at moments onl
 many turns after the last one shown, on a turn that is no moment the loop can see (``_comment_held_by_gap``), is
 held: logged in ``extra["comment"]`` with ``held`` (the turn of the last one shown), but not sent to the observer
 as a comment, not shown back in the recent turns, not kept by place and not checked for rewording; the model is
-not told. A sheet's ``Name:`` line is dropped (the game names the
+not told. ``[character] monologue`` (Dec 15, 2026; ``harness.core.monologue``) sets how much it talks: the default
+``moments`` is all of the above; at ``low``, ``high`` or ``always`` the adapter's ``ActResult.moments`` (kinds, logged as
+``extra["moments"]`` whatever the switches say) decide, when the next prompt is built (``_monologue_ask``), whether it
+asks, with the observation's change of place, episode and novelty for ``always``'s plain turns; ``moment`` is then only
+logged, ``low`` gives no quiet invitation, ``always`` holds nothing by ``min_gap`` and only logs a missed ask. A sheet's ``Name:`` line is dropped (the game names the
 player): logged as ``name_dropped`` in ``extra["character_sheet"]`` and ``character.jsonl``. A reflection may send ``character``, the whole new sheet: it is applied as a ``character`` change (old
 and new text) in the reflection's changes, written to ``character.jsonl``, and the observer gets ``character``
 with ``by`` ``reflection``. ``turn_start``'s ``knowledge`` carries the sheet as ``character``. With the story on,
@@ -459,6 +463,7 @@ from harness.core.prompt import shown_catch_facts   # WP8.53
 from harness.core.prompt import progress_sections   # WP8.60
 from harness.core.prompt import obstacle_section    # WP7.90
 from harness.core.said_pressed import SaidVsPressed   # WP8.54
+from harness.core import monologue as _monologue   # [character] monologue (Dec 15, 2026)
 
 # A trial ends with an error after this many turns in a row where the model
 # server could not be reached or answered with an error.
@@ -1506,6 +1511,9 @@ class _Trial:
         self._quiet_turns = 0
         self._last_shown_comment: int | None = None   # the turn of the last comment not held by min_gap (WP8.23)
         self._pending_moment: str | None = None   # the last act's moment, asked about in the next prompt
+        # Under a monologue level (``low``, ``high``, ``always``): the last act's moments, whether text went by in it
+        # and whether an episode was on before it; the ask is decided when the next prompt is built (``_monologue_ask``).
+        self._pending_act: tuple[tuple[Any, ...], bool, bool] | None = None
         self._moment_asked: str | None = None     # the moment this turn's prompt asked a comment on
         self._character_tried = False  # help.character: the sheet call was made (or not needed) in this trial
 
@@ -1846,6 +1854,7 @@ class _Trial:
         test_info, test_text = self._claim_test_turn(turn, observation, bool(status.nudge) or escalation is not None)
         sheet_info = self._character_step(turn, observation)   # help.character: before the first prompt only
         tips_now = self.tips.shown_at(observation.location)   # config and operator tips for this place (WP8.29)
+        self._monologue_ask(status, observation, place_changed)   # a monologue level's ask, if any
         self._moment_asked, self._pending_moment = self._pending_moment, None   # asked in knowledge_notice
         # The model's negative route claims (WP8.38): found and logged whatever claim_check says; build_prompt
         # shows their lines only under the switch. Asks the adapter's optional, read-only claim_evidence.
@@ -2140,11 +2149,17 @@ class _Trial:
             self._said_after_act(turn, parsed.reasoning, record)   # WP8.54
             journey_info = getattr(result, "journey", None)
             moment = getattr(result, "moment", None)
+            moments = tuple(getattr(result, "moments", None) or ())
+            level = _monologue.level_of(self.config)
             if moment:
                 record.extra["moment"] = moment   # logged whatever the switches say
-                if getattr(self.config.help, "character", False):
+                if level == _monologue.DEFAULT:
                     self._pending_moment = moment
                     self.knowledge_notice = _join_notices(self.knowledge_notice, [MOMENT_ASK.format(moment=moment)])
+            if moments:
+                record.extra["moments"] = [m.to_json() for m in moments]   # logged whatever the switches say
+            if level is not None and level != _monologue.DEFAULT:
+                self._pending_act = (moments, bool(result.seen_text), observation.episode is not None)
             comment_info = record.extra.get("comment")
             repeat = comment_info.get("same_as_turn") if isinstance(comment_info, dict) and comment_info.get("repeated") else None
             self.history.add(HistoryEntry.from_act(turn, parsed.presses, replace(result, feedback=shown),
@@ -2748,11 +2763,13 @@ class _Trial:
                     self._recent_comments.append((record.turn, shown_text))
             elif not parsed.comment_problem:
                 record.extra["comment_missing"] = True
+                level = _monologue.level_of(self.config) or _monologue.DEFAULT
                 if self._moment_asked:
                     record.extra["moment_missed"] = self._moment_asked
-                    notices.append(MOMENT_MISSED.format(moment=self._moment_asked))
+                    if _monologue.tells_missed(level):   # under "always" only logged: nearly every turn asks
+                        notices.append(MOMENT_MISSED.format(moment=self._moment_asked))
                 self._quiet_turns += 1
-                quiet = self.config.character.quiet_turns
+                quiet = self.config.character.quiet_turns if _monologue.invites(level) else 0
                 if quiet and self._quiet_turns >= quiet:
                     record.extra["comment_invite"] = self._quiet_turns
                     notices.append(COMMENT_INVITE.format(n=self._quiet_turns))
@@ -2762,6 +2779,22 @@ class _Trial:
                 notices.append(parsed.character_problem[0].upper() + parsed.character_problem[1:] + ".")
         self.knowledge_notice = _join_notices(self.knowledge_notice, notices)
         return parsed
+
+    def _monologue_ask(self, status: StuckStatus, observation: Observation, place_changed: bool) -> None:
+        """Under a monologue level (``[character] monologue`` ``low``, ``high`` or ``always``; ``harness.core.monologue``):
+        the last act's moments, with what this observation shows of it (a change of place, an episode going on, the
+        stuck detector's novelty), decide whether this prompt asks for a comment; if so the ask joins the notices
+        (``MOMENT_ASK``) and ``_pending_moment`` holds its words, as an adapter's ``moment`` does under ``moments``."""
+        pending, self._pending_act = self._pending_act, None
+        level = _monologue.level_of(self.config)
+        if pending is None or level is None or level == _monologue.DEFAULT:
+            return
+        moments, seen_text, episode_before = pending
+        words = _monologue.ask_words(level, moments, seen_text=seen_text, place_changed=place_changed,
+                                     episode=episode_before or observation.episode is not None, novel=bool(status.novel))
+        if words:
+            self._pending_moment = words
+            self.knowledge_notice = _join_notices(self.knowledge_notice, [MOMENT_ASK.format(moment=words)])
 
     @staticmethod
     def _comment_repeated(record: TurnRecord) -> bool:
@@ -2780,7 +2813,7 @@ class _Trial:
         A moment here is what the loop can see of the moments the comment field lists: the prompt asked for a
         comment (``MOMENT_ASK``) or showed a stuck notice (under ``loop_detection``), the last action took the
         player to another place, or the reply changes the goals (``goals`` or ``done``)."""
-        gap = self.config.character.min_gap
+        gap = _monologue.gap(_monologue.level_of(self.config) or _monologue.DEFAULT, self.config.character.min_gap)
         last = self._last_shown_comment
         if not gap or last is None or record.turn - last >= gap:
             return None

@@ -13,7 +13,7 @@ const goOn = { id: asked.get("go_on"), same: asked.get("same") === "1", game: nu
 document.querySelector(`nav a[href="${onGames ? "/games" : "/start"}"]`).setAttribute("aria-current", "page");
 const U = { step: 0, way: "here", found: null, looking: false, pick: null, models: null, model: null, more: false, filter: "",
             browse: null, error: null, busy: "", why: false, newKey: false, wrong: null, level: null, start: null,
-            character: null, limit: null, starting: false, games: null, spend: {}, asks: null };
+            monologue: null, limit: null, starting: false, games: null, spend: {}, asks: null };
 
 // ------------------------------------------------------------------------------------------------ small things
 
@@ -321,7 +321,8 @@ function stepAI() {
 
 function stepPlay() {
   if (goOn.game) return stepGoOn();
-  const c = S.chosen, level = U.level ?? c.level, start = U.start ?? c.start, character = U.character ?? c.character, limit = U.limit ?? c.limit;
+  const c = S.chosen, level = U.level ?? c.level, start = U.start ?? c.start, monologue = U.monologue ?? c.monologue, limit = U.limit ?? c.limit;
+  const character = monologue !== "off";
   const rank = S.rank[level], online = S.ai.way === "online";
   const set = (k, v) => { U[k] = v; draw(); };
   const tags = { full: tag("Recommended"), own: tag("Experiment", "quiet") };
@@ -333,7 +334,7 @@ function stepPlay() {
       h("section", { class: "stack" },
         getsBox(rank, character, S.ai.pictures),
         h("div", { class: "frame" },
-          personality(character, level, set),
+          talking(monologue, level, set),
           h("div", { class: "field" }, h("label", { for: "start" }, "Start from"), h("select", { id: "start", "data-key": "start", onchange: e => set("start", e.target.value) },
             h("option", { value: "beginning", selected: start === "beginning" }, "The very beginning, it picks its own name"), h("option", { value: "bedroom", selected: start === "bedroom" }, "The bedroom, skipping the introduction"))),
           online && h("div", { class: "field" }, h("label", { for: "limit" }, "Stop when this game has spent"), h("select", { id: "limit", "data-key": "limit", onchange: e => set("limit", +e.target.value) },
@@ -341,7 +342,7 @@ function stepPlay() {
             h("p", { class: "small", style: "margin:6px 0 0" }, limit > 0 ? "Then the game saves and stops by itself." : "It goes on until you stop it or your credit is used up."))),
         h("div", { class: "frame" }, errorBox(), !U.error && S.playing.title && !starting && msg("bad", S.playing.title, S.playing.text),
           h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, `${S.ai.name}${online ? ", online" : S.ai.cloud ? `, in ${S.ai.program}’s cloud` : ` in ${S.ai.program}`}`), h("dt", {}, "Cost"), h("dd", {}, costText(true))),
-          button(starting ? "Starting the game…" : "Play", () => play(level, start, character, limit), "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
+          button(starting ? "Starting the game…" : "Play", () => play(level, start, monologue, limit), "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. To start a new one, watch it and choose “Save and stop” in its menu (≡)."),
           starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];
 }
@@ -375,18 +376,29 @@ function testTable(chosen) {
     now && h("p", { style: "margin:12px 0 6px" }, `With ${now.name}, it ${now.result}.`),
     h("p", { class: "small", style: "margin:0" }, `${S.tested}. One game says little: another game can go much better or worse, and yours will differ.`));
 }
-// A personality needs a memory of its own: with less than full help, it brings one (the notepad's place).
-const personality = (character, level, set) => h("label", { class: "opt" },
-  h("input", { type: "checkbox", "data-key": "character", checked: !!character, onchange: e => set("character", e.target.checked) }),
-  h("span", {}, h("b", {}, "Give it a personality"), h("span", {}, "It makes up a character for itself and comments as it plays." +
-    (character && level !== "full" ? " To remember who it is, it also keeps a memory of its own, which helps it a little." : ""))));
+// How much it talks (S.chosen.monologue; harness/app/gameconfig MONOLOGUES): off is no personality at all. A personality
+// needs a memory of its own: with less than full help, it brings one (the notepad's place).
+const TALK = [
+  { value: "off", name: "Off", about: "Plays quietly, no personality." },
+  { value: "low", name: "Low", about: "Speaks up at the big moments." },
+  { value: "high", name: "High", about: "Comments on battles, new places, people and finds.", tag: "Recommended" },
+  { value: "always", name: "Always", about: "Talks through nearly every move." },
+];
+const talking = (monologue, level, set) => h("fieldset", { class: "talk" },
+  h("legend", {}, "How much it talks"),
+  h("p", { class: "small" }, "With a personality it makes up a character for itself and comments as it plays."),
+  TALK.map(t => h("label", { class: "opt" },
+    h("input", { type: "radio", name: "monologue", value: t.value, "data-key": "monologue:" + t.value, checked: monologue === t.value,
+      onchange: () => set("monologue", t.value) }),
+    h("span", {}, h("b", {}, t.name), t.tag ? [" ", tag(t.tag)] : null, h("span", {}, t.about)))),
+  monologue !== "off" && level !== "full" && h("p", { class: "small" }, "To remember who it is, it also keeps a memory of its own, which helps it a little."));
 function turnsFor(v) {
   const per = S.ai.result?.cost_a_turn;
   if (!(per > 0)) return "";
   const n = v / per, step = n >= 2000 ? 500 : n >= 200 ? 100 : 10;
   return `, about ${Math.max(1, Math.round(n / step) * step).toLocaleString("en")} turns`;
 }
-const play = (level, start, character, limit) => act("play", async () => { S = await ask("play", { level, start, character, limit }); U.starting = true; poll(); });
+const play = (level, start, monologue, limit) => act("play", async () => { S = await ask("play", { level, start, monologue, limit }); U.starting = true; poll(); });
 
 // ------------------------------------------------------------------------------------------ going on with a game
 
@@ -399,7 +411,8 @@ const left = g => g.limit > 0 ? `Keep the limit: $${Math.max(0, g.limit - g.spen
 function goOnWith(body) { return act("play", async () => { S = await ask("games/continue", body); U.starting = true; poll(); }); }
 function stepGoOn() {
   const g = goOn.game, ai = goOn.same ? g.ai : S.ai, online = ai.way === "online";
-  const level = U.level ?? g.level ?? "full", character = U.character ?? g.character;
+  const level = U.level ?? g.level ?? "full", monologue = U.monologue ?? g.monologue ?? (g.character ? "high" : "off");
+  const character = monologue !== "off";
   const keep = goOn.same && !g.limit_reached, more = U.limit ?? (keep ? "keep" : 1);
   const starting = U.starting || U.busy === "play", less = S.rank[level] < S.rank[g.level ?? "full"]
     || (g.character && !character && level !== "full");  // below full help its memory came with the personality
@@ -412,7 +425,7 @@ function stepGoOn() {
       h("section", { class: "stack" },
         h("div", { class: "frame" }, gameHead(g)),
         h("div", { class: "frame" },
-          personality(character, level, set),
+          talking(monologue, level, set),
           online && h("div", { class: "field" }, h("label", { for: "more" }, "How much may it spend from now on?"),
             h("select", { id: "more", "data-key": "more", onchange: e => set("limit", moreOf(e)) }, moreOptions(more, keep && left(g))),
             h("p", { class: "small", style: "margin:6px 0 0" }, more === 0 ? "It goes on until you stop it or your credit is used up." : "Then the game saves and stops by itself."))),
@@ -420,7 +433,7 @@ function stepGoOn() {
           h("dl", { class: "sum" }, h("dt", {}, "Player"), h("dd", {}, aiWords(ai)),
             h("dt", {}, "Cost"), h("dd", {}, !online ? (ai.cloud ? `Counts toward your ${ai.program} account` : "Free")
               : (goOn.same ? g.ai.cost_a_turn : S.ai.result?.cost_a_turn) > 0 ? `About ${money((goOn.same ? g.ai.cost_a_turn : S.ai.result.cost_a_turn) * 100)} for 100 turns` : "Not known yet")),
-          button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, character: !!character, ...(online && more !== "keep" ? { more } : {}) }),
+          button(starting ? "Starting the game…" : "Go on", () => goOnWith({ id: g.id, other: !goOn.same, level, ...(U.monologue ? { monologue } : {}), ...(online && more !== "keep" ? { more } : {}) }),
             "go big", { disabled: starting || S.playing.going, "data-key": "play" }),
           S.playing.going && !starting && h("p", { class: "small", style: "margin:12px 0 0" }, "A game is going on already. Watch it and save and stop it there first."),
           starting && h("p", { class: "small", style: "margin:12px 0 0" }, "This takes a few seconds. Then you see the game."))))];
@@ -513,7 +526,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) setInterval(() => {
 
 function draw() {
   const at = document.activeElement, key = at && main.contains(at) ? at.getAttribute("data-key") : null;
-  const caret = key && at.tagName === "INPUT" && at.type !== "checkbox" ? [at.value, at.selectionStart] : null;
+  const caret = key && at.tagName === "INPUT" && !["checkbox", "radio"].includes(at.type) ? [at.value, at.selectionStart] : null;
   const opened = [...main.querySelectorAll("details")].map(d => d.open), scroll = main.querySelector(".files")?.scrollTop || 0;
   if (!S) { main.replaceChildren(errorBox() || h("p", {}, "One moment…")); return; }
   const page = onGames ? gamesPage() : [null, stepGame, stepAI, stepPlay][U.step]();
@@ -524,7 +537,7 @@ function draw() {
   const list = main.querySelector(".files"); if (list && U.busy !== "folder") list.scrollTop = 0; else if (list) list.scrollTop = scroll;
   if (key) {
     const el = main.querySelector(`[data-key="${CSS.escape(key)}"]`);
-    if (el && !el.disabled) { if (caret && el.tagName === "INPUT") { el.value = caret[0]; } el.focus({ preventScroll: true }); if (caret && el.type !== "checkbox") el.setSelectionRange(caret[1], caret[1]); }
+    if (el && !el.disabled) { if (caret && el.tagName === "INPUT") { el.value = caret[0]; } el.focus({ preventScroll: true }); if (caret && !["checkbox", "radio"].includes(el.type)) el.setSelectionRange(caret[1], caret[1]); }
   }
 }
 let last = "", timer = 0;

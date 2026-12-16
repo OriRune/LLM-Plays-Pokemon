@@ -40,7 +40,7 @@ def made(tmp_path):
             kind="latest", record=True, badges=0, config=None, **game):
         if config is None:
             built = gameconfig.build(level, player, rom=Path("/somewhere/game.gba"), states=site.states, runs=site.runs,
-                                     saves=site.data / "saves", character=False, limit=limit)
+                                     saves=site.data / "saves", monologue="off", limit=limit)
             config = gameconfig.write(built, site.configs)
             if record:
                 write_record(config, player, level=level, start="bedroom", character=False, cost_a_turn=0.001)
@@ -180,6 +180,35 @@ def test_a_used_up_limit_asks_for_a_new_one_that_counts_from_now(made):
         with pytest.raises(AppError) as err:
             made.post("games/continue", {"id": "b"})
         assert "does not offer Gone" in err.value.title
+
+
+def test_how_much_it_talks_is_kept_and_can_be_changed_when_going_on(made):
+    """[character] monologue (Dec 15, 2026): a game shows its setting; one made before it (``moments``) shows as
+    High and goes on unchanged unless the page sends another choice; ``character`` from an older page still works."""
+    with FakeModels("ollama", [{"name": "gemma4:12b"}]) as fake:
+        made.places = ((fake.port, "Ollama"),)
+        here = replace(HERE, base_url=f"{fake.root}/v1")
+        config = made.make("a", here)
+        assert made.list_games()[0]["monologue"] == "off"
+        made.post("games/continue", {"id": "a", "monologue": "low"})
+        new = load_config(made.configs / made.asked[0]["config"])
+        assert new.help.character and new.character.monologue == "low"
+        assert json.loads(record_path(made.configs / made.asked[0]["config"]).read_text())["monologue"] == "low"
+        made.post("games/continue", {"id": "a", "character": True})               # an older page
+        assert load_config(made.configs / made.asked[1]["config"]).character.monologue == "high"
+        for bad in ({"monologue": "moments"}, {"monologue": True}, {"character": "yes"}):
+            with pytest.raises(AppError):
+                made.post("games/continue", {"id": "a", **bad})
+        # a game made before the setting: its config says moments
+        old = load_config(config)
+        old = replace(old, help=replace(old.help, character=True, commentary=True, knowledge_base=True, notes=False))
+        made.make("b", here, config=gameconfig.write(old, made.configs))
+        g = next(g for g in made.list_games() if g["id"] == "b")
+        assert g["monologue"] == "high" and g["character"]
+        made.post("games/continue", {"id": "b"})
+        assert made.asked[-1]["config"] == next(p for p in made.configs.iterdir()
+                                                if p.suffix == ".toml" and load_config(p).help.character
+                                                and load_config(p).character.monologue == "moments").name
 
 
 def test_continue_with_a_different_ai(made):

@@ -40,10 +40,12 @@ def record_path(config: Path) -> Path:
     return config.with_suffix(".json")
 
 
-def write_record(config: Path, player: Player, *, level: str, start: str, character: bool, cost_a_turn: float | None) -> None:
+def write_record(config: Path, player: Player, *, level: str, start: str, character: bool, cost_a_turn: float | None,
+                 monologue: str | None = None) -> None:
     from dataclasses import asdict
 
     record_path(config).write_text(json.dumps({"player": asdict(player), "level": level, "start": start, "character": character,
+                                               **({"monologue": monologue} if monologue else {}),
                                                "cost_a_turn": cost_a_turn}, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
 
 
@@ -91,6 +93,12 @@ class Game:
     cost_a_turn: float | None
     spent: float
     ended: dict[str, Any]
+
+    @property
+    def monologue(self) -> str:
+        """How much the AI talks in it: ``off`` (no personality), else its ``[character] monologue`` (``moments`` for a
+        game made before the setting, Dec 15, 2026)."""
+        return self.config.character.monologue if self.character else "off"
 
     @property
     def limit(self) -> float:
@@ -273,6 +281,7 @@ class Games:
             "ai": {"name": game.player.name, "way": game.player.way, "program": game.player.program, "cloud": game.player.cloud,
                    "pictures": game.player.pictures, "cost_a_turn": game.cost_a_turn},
             "level": game.level, "level_name": level(game.level).name if game.level in RANK else None,
-            "character": game.character, "spent": round(game.spent, 6), "limit": game.limit, "limit_reached": game.limit_reached,
+            "character": game.character, "monologue": game.monologue if game.monologue != "moments" else "high",
+            "spent": round(game.spent, 6), "limit": game.limit, "limit_reached": game.limit_reached,
             "played": round(game.played), "going": going, "why": "" if going else game.why(), "picture": self.picture(game),
         }

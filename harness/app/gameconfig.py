@@ -43,12 +43,23 @@ class Player:
         return cls(**{k: v for k, v in data.items() if k in names})
 
 
-def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, saves: Path, start: str = "bedroom",
-          character: bool = True, limit: float = 0.0) -> Config:
-    """Raises ``ConfigError`` when the pieces do not fit together, ``KeyError`` for an unknown level or start.
+MONOLOGUES = ("off", "low", "high", "always")
+"""How much the AI talks as it plays (the Play step; the user's decision of Dec 15, 2026): ``off`` is no personality
+at all, the others are ``[character] monologue`` (``harness.core.monologue``)."""
+DEFAULT_MONOLOGUE = "high"
 
-    ``character`` (a personality, on by default since Dec 14, 2026) brings what it needs at every level: the comment
-    field and the memory it writes itself, which takes the place of the notepad where a level has one."""
+
+def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, saves: Path, start: str = "bedroom",
+          monologue: str = DEFAULT_MONOLOGUE, limit: float = 0.0) -> Config:
+    """Raises ``ConfigError`` when the pieces do not fit together, ``KeyError`` for an unknown level, start or
+    monologue.
+
+    ``monologue`` other than ``off`` is a personality (on by default since Dec 14, 2026), which brings what it needs
+    at every level: the comment field and the memory it writes itself, which takes the place of the notepad where a
+    level has one; its value is how often the AI is asked for a comment. ``off`` is no personality at all."""
+    if monologue not in MONOLOGUES:
+        raise KeyError(monologue)
+    character = monologue != "off"
     table = level_table(level)
     model, helps, run = table["model"], table["help"], table["run"]
     model |= {"base_url": player.base_url, "name": player.model}
@@ -71,6 +82,7 @@ def build(level: str, player: Player, *, rom: Path, states: Path, runs: Path, sa
     helps["character"] = bool(character)
     if character:
         helps |= {"commentary": True, "knowledge_base": True, "notes": False}  # the memory replaces the notepad
+        table.setdefault("character", {})["monologue"] = monologue
     run |= {"scenario": scenario, "rom_path": str(rom), "states_dir": str(states), "runs_dir": str(runs), "saves_dir": str(saves),
             "stop_on_cut_prompts": True}
     if player.way == "online" and limit > 0:

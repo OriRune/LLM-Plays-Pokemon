@@ -236,6 +236,8 @@ from pathlib import Path
 from typing import Any, Sequence
 
 from harness.core.interfaces import ActResult, Action, Button, Hud, Observation, Scenario, TeamMember, WalkAround
+from harness.core.interfaces import Moment
+from harness.gen3.party import STATE_OK
 from harness.gen3.actions import Executor, Settle, box_text, frame_fingerprint, strength_usable, surf_usable
 from harness.gen3.battlerecord import BattleRecord, with_lines
 from harness.gen3.catchfacts import lines as _catch_lines        # WP8.53
@@ -246,7 +248,7 @@ from harness.gen3.cards import build_cards
 from harness.gen3.cheats import Cheats
 from harness.gen3.clue_watch import ClueWatch, party_names
 from harness.gen3.conditions import StatusClock
-from harness.gen3.events import EventLog, read_story_bytes
+from harness.gen3.events import BADGES, EventLog, read_story_bytes
 from harness.gen3.recap import recap_points as _recap_points
 from harness.gen3.claims import claim_evidence as _claim_evidence
 from harness.gen3.claimtest import offer as _claim_test_offer
@@ -330,6 +332,8 @@ exploration target (WP7.13)."""
 _ROUTE_FIELD = "route_text" in _OBSERVATION_FIELDS
 _VISIT_FIELDS = {"visit_note", "visit_note_replaces"} <= {f.name for f in dataclasses.fields(ActResult)}
 _MOMENT_FIELD = "moment" in {f.name for f in dataclasses.fields(ActResult)}
+_MOMENTS_FIELD = "moments" in {f.name for f in dataclasses.fields(ActResult)}
+"""Whether ``ActResult`` has the moments by kind (``[character] monologue``, Dec 15, 2026)."""
 _CLUE_FIELD = "clue_trigger" in {f.name for f in dataclasses.fields(ActResult)}
 """Whether ``ActResult`` has the blocker for the core's clue matcher (WP8.39)."""
 
@@ -1471,6 +1475,8 @@ class Gen3Adapter:
         extra = {"visit_note": visit, "visit_note_replaces": replaces} if _VISIT_FIELDS else {}
         if _MOMENT_FIELD:
             extra["moment"] = self._moment(records, turns_before)
+        if _MOMENTS_FIELD:
+            extra["moments"] = self._moments(records, turns_before, maps_before)
         trigger = self._clue_trigger(result.seen_text, note)
         if _CLUE_FIELD:
             extra["clue_trigger"] = trigger
@@ -1663,6 +1669,114 @@ class Gen3Adapter:
                 if p is not None and p.category != "thing" and same <= 1:   # the same words again are no moment
                     return MOMENT_TALK
         return None
+
+    def _moments(self, records: Sequence[Any], turns_before: int, maps_before: set[str]) -> tuple[Moment, ...]:
+        """Every moment of this act by kind (``ActResult.moments``; the core's monologue levels decide which ask a
+        comment), from its settled readings, the memories and RAM, in this order:
+
+        - ``battle_start``: the act began outside battle and a reading in it was in one ("a battle with a wild
+          PIDGEY began", "a battle with a trainer began");
+        - ``battle_turn``, ``battle_end``: as ``_moment`` ("a battle turn played out", "the battle ended: you won");
+        - ``faint``: a member of the party (by personality) had HP above 0 at the act's first reading and 0 at a
+          later one, by its nickname ("CHARMANDER fainted");
+        - ``catch``: a battle ended in the act with ``gBattleOutcome`` caught ("you caught PIDGEY");
+        - ``new_person``: a conversation with a person (not a thing) ended whose ``Person.talks`` is 1, the first
+          with them in this memory ("you talked with the fat man for the first time"); ``conversation`` for another
+          that showed new words (``_moment``'s rule);
+        - ``new_place``: a map read for the first time in this memory (``_arrivals``, saved with it; "you came to
+          Viridian City for the first time");
+        - ``item``: the bag's count of an item rose between the act's first and last readings, bought ones too
+          ("POTION went into your bag", "2 POKé BALL went into your bag");
+        - ``badge``: a badge flag set in the act ("you received the BOULDER BADGE");
+        - ``new_member``: a personality in the party at the end that was not at the start ("PIDGEY joined your
+          team").
+
+        Nothing for an act that pressed nothing, nor around a battle the game plays by itself (the old man's, a
+        Pokedude's). Reads the memories and RAM only; no frame passes."""
+        if not records:
+            return ()
+        try:
+            return tuple(self._find_moments(records, turns_before, maps_before))
+        except Exception:  # noqa: BLE001 - a comment asked for is never a reason to lose the act
+            return ()
+
+    def _find_moments(self, records: Sequence[Any], turns_before: int, maps_before: set[str]) -> list[Moment]:
+        first, last = records[0].before, records[-1].after
+        frames = [first] + [r.after for r in records]
+        battle = [f for r in records for f in (r.before, r.after) if f.mode == "battle"]
+        if any(is_demonstration(f.mode_state) for f in battle):
+            return []
+        out: list[Moment] = []
+        if battle and first.mode != "battle":
+            seen = next((f.battle for f in battle if f.battle is not None and f.battle.opponents), None)
+            if seen is not None and seen.is_trainer:
+                out.append(Moment("battle_start", "a battle with a trainer began"))
+            elif seen is not None and seen.opponents[0].species:
+                out.append(Moment("battle_start", f"a battle with a wild {seen.opponents[0].species} began"))
+            else:
+                out.append(Moment("battle_start", "a battle began"))
+        ended = bool(battle) and last.mode != "battle"
+        if last.mode == "battle":
+            now = self._battle_turns()
+            if (now > turns_before) if first.mode == "battle" else now > 0:
+                out.append(Moment("battle_turn", "a battle turn played out"))
+        elif ended:
+            outcome = last.snapshot.last_battle_outcome
+            words = {"won": "the battle ended: you won", "lost": "the battle ended: you lost",
+                     "ran": "the battle ended: you got away", "caught": "the battle ended with a catch"}
+            out.append(Moment("battle_end", words.get(outcome, "the battle ended")))
+        hp0 = {m.personality: m.hp for m in first.party if m.state == STATE_OK and m.species}
+        fainted: list[str] = []
+        for f in frames[1:]:
+            for m in f.party:
+                name = m.nickname or m.species      # as the game's "X fainted!" names it
+                if m.state == STATE_OK and m.species and hp0.get(m.personality, 0) > 0 and m.hp == 0 \
+                        and name not in fainted:
+                    fainted.append(name)
+        out += [Moment("faint", f"{name} fainted") for name in fainted]
+        if ended and last.snapshot.last_battle_outcome == "caught":
+            foe = next((f.battle.opponents[0].species for f in reversed(battle)
+                        if f.battle is not None and f.battle.opponents and f.battle.opponents[0].species), None)
+            out.append(Moment("catch", f"you caught {foe}" if foe else "you caught a wild Pokémon"))
+        for key, lid, same in self.explorer.talks_done:
+            m = self.explorer.maps.get(key)
+            p = m.people.get(lid) if m is not None else None
+            if p is None or p.category == "thing":
+                continue
+            who = p.name or p.speaker or f"the {p.word}"
+            if p.talks == 1:
+                out.append(Moment("new_person", f"you talked with {who} for the first time"))
+            elif same <= 1:
+                out.append(Moment("conversation", f"a conversation with {who} ended"))
+        names: dict[str, str] = {}
+        for f in frames:
+            names.setdefault(f"{f.snapshot.map_group}.{f.snapshot.map_num}", place_label(f.location))
+        here = f"{first.snapshot.map_group}.{first.snapshot.map_num}"   # where the act began is no place come to
+        new_maps = [k for k in self._arrivals if k not in maps_before and k != here]
+        out += [Moment("new_place", f"you came to {names.get(k, 'a new place')} for the first time") for k in new_maps]
+
+        def counts(f) -> dict[int, tuple[str, int]]:
+            got: dict[int, tuple[str, int]] = {}
+            for pocket in f.snapshot.bag.values():
+                for it in pocket:
+                    if it.item_id and it.quantity > 0:
+                        name, n = got.get(it.item_id, (it.name, 0))
+                        got[it.item_id] = (name, n + it.quantity)
+            return got
+        was, now = counts(first), counts(last)
+        for iid, (name, n) in now.items():
+            more = n - was.get(iid, (name, 0))[1]
+            if more > 0:
+                out.append(Moment("item", f"{name} went into your bag" if more == 1 else f"{more} {name} went into your bag"))
+        for i, (b0, b1) in enumerate(zip(first.snapshot.badges, last.snapshot.badges)):
+            if b1 and not b0 and i < len(BADGES):
+                out.append(Moment("badge", f"you received the {BADGES[i]}"))
+        before = {m.personality for m in first.party if m.state == STATE_OK}
+        if all(m.state in (STATE_OK, "empty") for m in first.party):
+            for m in last.party:
+                if m.state == STATE_OK and m.species and m.personality not in before:
+                    out.append(Moment("new_member", f"{m.species} joined your team"))
+        return out
 
     # --- moments worth a checkpoint (WP5.9) ------------------------------------------
 

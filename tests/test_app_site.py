@@ -183,7 +183,7 @@ def test_nothing_is_open_before_the_game_file(tmp_path):
     s = site(tmp_path)
     state = s.state()
     assert state["game"] is None and state["points"] == {"state": "none"} and state["ai"] is None
-    assert state["chosen"] == {"level": "full", "start": "beginning", "character": True, "limit": 1.0}
+    assert state["chosen"] == {"level": "full", "start": "beginning", "monologue": "high", "limit": 1.0}
     assert [lv["key"] for lv in state["levels"]] == ["own", "some", "full"]
     for what, body in (("points/make", {}), ("ai/try", {"way": "here", "id": "x"}), ("play", {}), ("ai/more-room", {})):
         with pytest.raises(AppError) as err:
@@ -194,6 +194,20 @@ def test_nothing_is_open_before_the_game_file(tmp_path):
     (tmp_path / "x.gba").write_bytes(b"no")
     assert s.post("game/check", {"path": str(tmp_path / "x.gba")})["game"]["ok"] is False
     assert s.state()["game"] is None and s.points is None  # a wrong file is not remembered
+
+
+def test_how_much_it_talks_is_kept_and_an_older_choice_is_read(tmp_path):
+    """state.json kept ``character`` (a bool) before Dec 15, 2026: on is High, off is Off; ``monologue`` wins."""
+    from harness.app.site import _monologue_of
+
+    for kept, shown in (({"character": False}, "off"), ({"character": True}, "high"), ({}, "high"),
+                        ({"character": True, "monologue": "always"}, "always"), ({"monologue": "loud"}, "high")):
+        (tmp_path / "data").mkdir(exist_ok=True)
+        (tmp_path / "data" / "state.json").write_text(json.dumps(kept))
+        assert site(tmp_path).state()["chosen"]["monologue"] == shown, kept
+    assert [_monologue_of(b) for b in ({}, {"character": True}, {"character": False}, {"monologue": "low"},
+                                       {"monologue": "off"}, {"monologue": "moments"}, {"character": "yes"})] == \
+        ["high", "high", "off", "low", "off", None, None]
 
 
 def test_the_page_and_its_token(tmp_path):

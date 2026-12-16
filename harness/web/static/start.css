@@ -88,6 +88,11 @@ main { max-width: 1240px; margin: auto; padding: clamp(18px, 3vw, 36px) max(16px
 .opt { display: flex; gap: 12px; align-items: flex-start; padding: 10px 0; cursor: pointer; font-weight: 400; }
 .opt input { width: 24px; height: 24px; accent-color: var(--amber); flex: none; margin: 1px 0; }
 .opt span span { display: block; color: var(--dim); font-size: 15px; }
+.talk { border: 0; margin: 0 0 4px; padding: 0; min-width: 0; }
+.talk legend { font-weight: 700; padding: 0; margin: 0 0 2px; }
+.talk .small { margin: 0 0 2px; }
+.talk .opt { padding: 6px 0; }
+.talk p.small:last-child { margin: 6px 0 0; }
 .field { margin-top: 14px; }
 .later { display: grid; gap: 10px; margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--shade); }
 .later div { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; color: var(--dim); }

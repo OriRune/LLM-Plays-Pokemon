@@ -395,6 +395,27 @@ class Observation:
     expiry); it is never shown to the model."""
 
 
+MOMENT_KINDS = ("battle_start", "battle_turn", "battle_end", "faint", "catch", "new_place", "new_person",
+                "conversation", "item", "badge", "new_member")
+"""The kinds of moment an act can bring (``ActResult.moments``; the monologue levels, ``harness.core.monologue``):
+a battle began, a battle turn played out, a battle ended, one of the player's team fainted, a creature was caught,
+the player came to a place for the first time, talked with someone for the first time, had a conversation that said
+something new, got an item (the count of a kind rose), earned a badge, or a new member joined the team."""
+
+
+@dataclass(frozen=True)
+class Moment:
+    """One moment of an act (``ActResult.moments``): its ``kind`` (one of ``MOMENT_KINDS``) and ``words``, a short
+    plain phrase the core can put in a sentence after "A moment worth a comment:" ("a battle with a wild PIDGEY
+    began", "POTION went into your bag"). The words are the adapter's; the core decides which kinds ask."""
+
+    kind: str
+    words: str
+
+    def to_json(self) -> dict[str, str]:
+        return {"kind": self.kind, "words": self.words}
+
+
 @dataclass(frozen=True)
 class ActResult:
     """What happened when the adapter executed a list of presses."""
@@ -493,6 +514,12 @@ class ActResult:
     """A moment worth a comment that this act ended on, as a short plain phrase the core can put in a
     sentence ("a conversation just ended", "a battle turn just played out"), or None. Only the
     ``character`` switch reads it (WP8.22): the next prompt asks for a comment on it."""
+
+    moments: tuple[Moment, ...] = ()
+    """Every moment of this act by kind (``MOMENT_KINDS``), in the order found, with the adapter's words; empty when
+    there was none. Read under the ``character`` switch when ``[character] monologue`` is a level (``low``, ``high``,
+    ``always``): the core asks a comment on the kinds its level lists (``harness.core.monologue``). With the default
+    level ``moments`` only ``moment`` above is read. Logged as ``extra["moments"]`` whatever the switches say."""
 
     clue_trigger: dict[str, Any] | None = None
     """Set by the adapter when this act met something that blocks the way and showed text saying so (a tree

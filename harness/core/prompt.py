@@ -344,6 +344,7 @@ from harness.core.intent import STEP_TITLE
 from harness.core.journey import JOURNEY_TITLE
 from harness.core.claims import ClaimChecker
 from harness.core.recap import RECAP_TITLE
+from harness.core.monologue import RULE_WHEN_MOMENTS, rule_when
 from harness.core.reply import MAX_REMEMBER, action_text, skipped_turn_text
 from harness.core.stuck import Escalation, Repeat
 from harness.core.tips import Tip, tips_shown, tips_title
@@ -806,8 +807,12 @@ def rules_text(
     naming: bool = False,
     intent: bool = False,
     turn_action: bool = False,
+    monologue: str = "moments",
 ) -> str:
     """The system message: the fixed rules, then the adapter's game text.
+
+    ``monologue`` (``[character] monologue``, with ``character``): the sentences of the comment rule that say when to
+    comment name that level's moments (``harness.core.monologue.rule_when``); ``moments`` keeps the rule as it was.
 
     With ``intent`` (and ``knowledge``; WP8.37) the ``step`` field is explained after ``next`` and the
     learning example sets a step.
@@ -851,6 +856,8 @@ def rules_text(
     field = ""
     if commentary:
         field = _FIELD_COMMENT_CHARACTER if character else _FIELD_COMMENT
+        if character and monologue != "moments":   # the level's own moments (the user's decision of Dec 15, 2026)
+            field = field.replace(RULE_WHEN_MOMENTS, rule_when(monologue), 1)
         listed = _COMMENTS_LISTED_CHARACTER if character else _COMMENTS_LISTED
         field = field if comments_shown else field.replace(listed, "", 1)
         if not character:   # written first, before "reasoning" (WP8.4); under character after "actions" (WP8.66)
@@ -2171,6 +2178,7 @@ def build_prompt(
         naming=bool(switches.naming),
         turn_action=bool(getattr(switches, "turn_action", False)),
         intent=bool(getattr(switches, "intent", False)),
+        monologue=config.character.monologue,
     )
 
     entries_shown: list[str] = []

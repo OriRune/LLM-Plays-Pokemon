@@ -102,8 +102,20 @@ game is going, the Watch page's menu (≡) has a **Console** showing everything 
 
 ### Personality
 
-On by default: the AI writes itself a character and comments on the game in its own voice. Turn it off on the
-Play step for plain play.
+On by default: the AI writes itself a character and comments on the game in its own voice. The Play step asks how
+much it talks:
+
+- **Off**: plays quietly, no personality.
+- **Low**: speaks up at the big moments: a battle won or lost, a place it comes to for the first time, a badge, a new
+  Pokémon on the team.
+- **High** (the default): Low's moments, and also when a battle begins, when it talks to someone for the first time,
+  finds an item, catches a Pokémon, or one of its team faints.
+- **Always**: talks through nearly every move; only plain walking over ground it has walked before goes by without a
+  word.
+
+It is asked for a comment at those moments, never forced, so it can still stay quiet. In a settings file this is
+`[character] monologue` (`low`, `high` or `always`; `moments`, the default there, is how the harness behaved before the
+setting); Off is `character = false` under `[help]`.
 
 ## For the curious
 

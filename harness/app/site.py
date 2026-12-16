@@ -23,7 +23,7 @@ from typing import Any, Callable, Mapping
 
 from harness.app import finder, gamefile, gameconfig, starting_points
 from harness.app import practice as practice_module
-from harness.app.gameconfig import STARTS, Player
+from harness.app.gameconfig import DEFAULT_MONOLOGUE, MONOLOGUES, STARTS, Player
 from harness.app.games import Game, Games, write_record
 from harness.app.keys import KeyStore
 from harness.app.levels import DEFAULT, GETS_MORE, LEVELS, MEMORY_GETS, NOTEPAD_GETS, RANK, STEP_NAMES, TESTED
@@ -118,6 +118,18 @@ def _money(value: Any) -> bool:
     return isinstance(value, (int, float)) and not isinstance(value, bool) and 0 <= value <= 1000
 
 
+def _monologue_of(body: Mapping[str, Any]) -> str | None:
+    """How much the AI should talk, from a page's request: ``monologue`` (one of ``MONOLOGUES``), or from an older page
+    ``character`` (true: the default, false: off); neither: the default. None for a value that is neither."""
+    if "monologue" in body:
+        chosen = body.get("monologue")
+        return chosen if chosen in MONOLOGUES else None
+    character = body.get("character", True)
+    if not isinstance(character, bool):
+        return None
+    return DEFAULT_MONOLOGUE if character else "off"
+
+
 # --------------------------------------------------------------------------------------------------- the site
 
 
@@ -165,6 +177,14 @@ class AppSite:
         except (OSError, ValueError):
             return {}
         return kept if isinstance(kept, dict) else {}
+
+    def _monologue_kept(self) -> str:
+        """How much the AI talks, as last chosen: ``monologue``, or from the ``character`` choice kept before Dec 15,
+        2026 (on: ``high``, off: ``off``)."""
+        chosen = self.kept.get("monologue")
+        if chosen in MONOLOGUES:
+            return chosen
+        return "off" if self.kept.get("character") is False else DEFAULT_MONOLOGUE
 
     def _keep(self, **values: Any) -> None:
         with self.lock:
@@ -448,9 +468,11 @@ class AppSite:
         limit = body.get("limit", DEFAULT_LIMIT)
         if start not in STARTS or not _money(limit):
             raise AppError("Something on the page was not filled in", "Load the page again.", 400)
-        character = body.get("character", True) is True  # a personality is on unless turned off
-        path = self._config(player, level, start, character, float(limit), result.get("cost_a_turn"))
-        self._keep(level=level, start=start, character=character, limit=float(limit))
+        monologue = _monologue_of(body)
+        if monologue is None:
+            raise AppError("Something on the page was not filled in", "Load the page again.", 400)
+        path = self._config(player, level, start, monologue, float(limit), result.get("cost_a_turn"))
+        self._keep(level=level, start=start, monologue=monologue, character=monologue != "off", limit=float(limit))
         self._launch(path, lambda: self.launcher.start({"config": path.name, "budget": BUDGET}), player)
         return {}
 
@@ -459,7 +481,7 @@ class AppSite:
             raise AppError("A game is going on already", "One game at a time. Watch it, and save and stop it there before you "
                            "start another one.")
 
-    def _config(self, player: Player, level: str, start: str, character: bool, limit: float, cost_a_turn: Any) -> Path:
+    def _config(self, player: Player, level: str, start: str, monologue: str, limit: float, cost_a_turn: Any) -> Path:
         """The config of a game as chosen, checked and written."""
         if level not in RANK:
             raise AppError("Something on the page was not filled in", "Load the page again.", 400)
@@ -467,12 +489,12 @@ class AppSite:
             raise AppError("This AI cannot see the picture", "On its own it would get nothing at all. Choose more help.")
         try:
             config = gameconfig.build(level, player, rom=Path(self.game().path), states=self.states, runs=self.runs,
-                                      saves=self.data / "saves", start=start, character=character, limit=limit)
+                                      saves=self.data / "saves", start=start, monologue=monologue, limit=limit)
         except ConfigError as exc:
             self.say(f"app: the game's config does not load: {exc}")
             raise AppError("These choices do not go together", "Try another help level.") from None
         path = gameconfig.write(config, self.configs)
-        write_record(path, player, level=level, start=start, character=character,
+        write_record(path, player, level=level, start=start, character=monologue != "off", monologue=monologue,
                      cost_a_turn=cost_a_turn if _money(cost_a_turn) else None)
         return path
 
@@ -518,15 +540,18 @@ class AppSite:
 
     def continue_game(self, body: Mapping[str, Any]) -> dict[str, Any]:
         """Go on with a game from its newest save. ``other``: with the AI that was tried out last. ``level`` and
-        ``character`` may be given anew; ``more`` is what it may spend from now on (0: no limit)."""
+        ``monologue`` (or, from an older page, ``character``) may be given anew; ``more`` is what it may spend from now on
+        (0: no limit)."""
         rom, game = self.game(), self.games.find(body.get("id"))
         if rom is None or not rom.ok or not self._points_ready(rom.sha1):
             raise AppError("First choose your game file", "It is not where it was. Choose it again under “New game”.")
         if game is None:
             raise AppError("This game is not there any more", "Load the page again.", 404)
         self._one_at_a_time()
-        level, character, more = body.get("level"), body.get("character"), body.get("more")
-        if not (level is None or isinstance(level, str)) or not (character is None or isinstance(character, bool)) \
+        level, more = body.get("level"), body.get("more")
+        given = "monologue" in body or "character" in body
+        monologue = _monologue_of(body) if given else None
+        if not (level is None or isinstance(level, str)) or (given and monologue is None) \
                 or not (more is None or _money(more)):
             raise AppError("Something on the page was not filled in", "Load the page again.", 400)
         player, cost = game.player, game.cost_a_turn
@@ -541,11 +566,12 @@ class AppSite:
         self._ready_to_answer(player)
         limit = game.limit if more is None else 0.0 if more == 0 else round(game.spent + float(more), 4)
         changed = player != game.player or (level or game.level) != game.level \
-            or (character is not None and character != game.character)
+            or (monologue is not None and monologue != game.monologue)
         made = None
         if changed:
+            keep = game.monologue if game.monologue in MONOLOGUES else DEFAULT_MONOLOGUE  # a game from before the setting
             made = self._config(player, level or game.level or DEFAULT, game.start,
-                                game.character if character is None else character, limit, cost)
+                                keep if monologue is None else monologue, limit, cost)
         else:
             run = replace(game.config.run, rom_path=rom.path, states_dir=str(self.states), runs_dir=str(self.runs),
                           saves_dir=str(self.data / "saves"), spend_limit_usd=limit if player.way == "online" else 0.0,
@@ -554,7 +580,8 @@ class AppSite:
                              if player.way == "online" and limit > 0 else {}))
             if run != game.config.run or game.config_file is None:
                 made = gameconfig.write(replace(game.config, run=run), self.configs)
-                write_record(made, player, level=game.level or DEFAULT, start=game.start, character=game.character, cost_a_turn=cost)
+                write_record(made, player, level=game.level or DEFAULT, start=game.start, character=game.character,
+                             monologue=game.monologue, cost_a_turn=cost)
         name = made.name if made is not None else game.config_file
         save = str(game.save.state.resolve().relative_to(self.runs.resolve()))
         self._launch(made, lambda: self.launcher.resume({"checkpoint": save, "config": name, "budget": BUDGET}), player)
@@ -600,7 +627,7 @@ class AppSite:
             "steps": list(STEP_NAMES), "tested": TESTED,
             "rank": RANK,
             "chosen": {"level": self.kept.get("level", DEFAULT), "start": self.kept.get("start", "beginning"),
-                       "character": bool(self.kept.get("character", True)), "limit": self.kept.get("limit", DEFAULT_LIMIT)},
+                       "monologue": self._monologue_kept(), "limit": self.kept.get("limit", DEFAULT_LIMIT)},
             "limits": list(LIMITS),
             "playing": self.playing(),
         }
