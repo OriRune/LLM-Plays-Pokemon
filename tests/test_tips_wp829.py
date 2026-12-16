@@ -481,7 +481,7 @@ def test_the_seeded_library_holds_the_bench_tips_as_written(tmp_path):
     lib, problems = load_library(ROOT / "tips")
     assert problems == []
     by_file = {t.file: t for t in lib}
-    assert set(by_file) == {"catch.toml", "mt_moon_route.toml", "swap_training.toml"}
+    assert {"catch.toml", "mt_moon_route.toml", "swap_training.toml"} <= set(by_file)   # measured tips may join
     sources = {"mt_moon_route.toml": "bench_or_qwen4_tip_moon.toml", "catch.toml": "bench_strata_qwen4_tip_catch.toml",
                "swap_training.toml": "bench_strata_qwen4_tip_swap.toml"}
     for name, config in sources.items():
