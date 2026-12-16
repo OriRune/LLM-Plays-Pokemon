@@ -1796,7 +1796,10 @@ class Explorer:
         if facing is None and tiles is not None:
             facing = tiles.facing
         if facing in DIRECTIONS and last is not None and last[0] == key and (last[1], last[2]) == (x, y) \
-                and (facing == button or dialog):
+                and ((facing == button and free is not False) or dialog):
+            # Item 176 (Qwen 4 T22038, coach note): a press that only turned the player toward the stairs started a
+            # wild battle there, and the stairs (34,9) read "tried, did not lead anywhere" until the model used them;
+            # a press is a try only when the reading after it has the player free (None: a caller that cannot say).
             self._bumped(m, x, y, facing)
         stop_talk = None
         if dialog and not self._dialog_before and last is not None and last[0] == key and (last[1], last[2]) != (x, y) \

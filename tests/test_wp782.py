@@ -229,7 +229,7 @@ def test_led_here_names_only_a_way_of_the_place_just_left():
 @pytest.mark.rom
 def test_a_refused_walk_to_the_coordinates_of_the_stairs_just_used_says_so(play):
     result, _ = _act(play("vroad_50240")[0], {"walk_to": [3, 2]})
-    assert "No way to (3,2) was found from here" in result.feedback
+    assert "(3,2) cannot be stood on, so a walk there would end beside it, and no way to a tile beside it was found from here" in result.feedback   # item 175
     assert "In Victory Road - 1F, (3,2) is stairs or an entrance that leads here." in result.feedback
 
 
