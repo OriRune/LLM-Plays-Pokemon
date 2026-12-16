@@ -1,0 +1,9 @@
+# Measured tip (Dec 15, 2026). Not shown unless an operator adds it from the library.
+# Qwen 4 35B (Strata, Q4) refused to Surf at 0 battle PP and turned back at the water many times
+# (runs/20261215-182021_*, T19586-19666). Replay probe on 7 logged moments x 5 samples:
+#   as logged 4/35 surfed; with this rule in the Surf message 17/35; with the state-only wording
+#   "BLASTOISE can use SURF here" 10/35 (its reasoning still said "0 PP, can't surf").
+# The rule helps when the Surf question or the shore is right in front of it, not once it has decided to turn back.
+# The user's decision: kept as a tip, not built into the harness (a small, model-specific error it can work around).
+name = "Field moves use no PP"
+text = "Using a move outside a battle (SURF, STRENGTH, CUT, FLASH and the like) takes no PP: it works even when the move has 0 PP left."
