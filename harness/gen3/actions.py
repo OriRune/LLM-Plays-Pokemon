@@ -7494,11 +7494,14 @@ def _plain_walk_phrase(w: WalkRun) -> str:
         return f"{t} has not been seen: it is dark here, and a walk goes only over ground you have seen"
     if w.ended == "no_way":
         if n == 0:
-            text = f"no way to {t} was found from here" + _why_words(w.why, t)
             if w.solid and w.why is not None and (w.why.gate or w.why.reason in ("people", "boulder")):
                 # item 119: the way that is closed is one to a tile beside it (Luna T53674: "the boulder at (19,18)
-                # closes the way" to (19,19), a wall no push would let her stand on)
-                text += f". {t} itself cannot be stood on: a walk there would end beside it"
+                # closes the way" to (19,19), a wall no push would let her stand on). Item 175 (Qwen 4 T21181, coach
+                # note): the wall comes first, so the boulder does not read as what keeps the tile itself out of reach.
+                text = (f"{t} cannot be stood on, so a walk there would end beside it, and no way to a tile beside it "
+                        f"was found from here" + _why_words(w.why, t))
+            else:
+                text = f"no way to {t} was found from here" + _why_words(w.why, t)
             if w.part:
                 text += f". {t} is {w.part}"
             return f"{text}. {w.elsewhere.removesuffix('.')}" if w.elsewhere else text

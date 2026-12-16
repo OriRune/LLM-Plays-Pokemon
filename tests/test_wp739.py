@@ -45,6 +45,13 @@ _GO774 = ("go_to only follows exits whose other end you know (ones you went thro
 from tests.test_wp795 import _FORMS as _WP795_FORMS  # noqa: E402
 
 _OLD_FORMS = [      # new words -> the words logged before WP7.39, in this order
+    # item 175 (Dec 16, 2026): the wall comes first; logged before it, item 119's sentence came after the reason
+    (re.compile(r"^(\(\d+,\d+\)) cannot be stood on, so a walk there would end beside it, and no way to a tile beside it "
+                r"was found from here(.*?)(?=\. |\.?$)"),
+     r"No way to \1 was found from here\2. \1 itself cannot be stood on: a walk there would end beside it"),
+    (re.compile(r"(\(\d+,\d+\)) cannot be stood on, so a walk there would end beside it, and no way to a tile beside it "
+                r"was found from here(.*?)(?=\. |\.?$)"),
+     r"no way to \1 was found from here\2. \1 itself cannot be stood on: a walk there would end beside it"),
     (re.compile(r"([Cc]ould not move \w+) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
     (re.compile(r"([Tt]urned \w+ but could not move) from " + _XY + r" into " + _XY), r"\1: blocked at (\2,\3)"),
     (re.compile(r", then could not move from " + _XY + r" into " + _XY), r", then blocked at (\1,\2)"),

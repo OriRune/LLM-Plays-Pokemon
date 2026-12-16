@@ -186,7 +186,9 @@ def test_no_way_to_a_wall_past_a_boulder_says_the_wall_cannot_be_stood_on():
             "from where you can walk opens it")
     assert _plain_walk_phrase(walk) == said
     walk.solid = True
-    assert _plain_walk_phrase(walk) == f"{said}. (19,19) itself cannot be stood on: a walk there would end beside it"
+    assert _plain_walk_phrase(walk) == ("(19,19) cannot be stood on, so a walk there would end beside it, and no way to a "
+                                        "tile beside it was found from here: the boulder at (19,18) closes the way, and "
+                                        "no run of up to 4 pushes from where you can walk opens it")    # item 175
     walk.why = pathfind.NoWay("not_standable")             # says so already
     assert _plain_walk_phrase(walk).count("cannot be stood on") == 1
 

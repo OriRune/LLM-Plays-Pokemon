@@ -40,7 +40,8 @@ _BLOCKED = re.compile(r"could not move from \(\d+,\d+\) into \((\d+),(\d+)\)")
 _NOTE_WHAT = re.compile(r"^(.+?) is in the way (?:at|between) \((\d+),(\d+)\)")
 _NOTE_TILE = re.compile(r"^The tile at \((\d+),(\d+)\) is (blocked|on another level)")
 _NOTE_EDGE = re.compile(r"^The edge of this place is at \((\d+),(\d+)\)")
-_NO_WAY_TILE = re.compile(r"No way to \((\d+),(\d+)\) was found")
+_NO_WAY_TILE = re.compile(r"No way to \((\d+),(\d+)\) was found"
+                          r"|\((\d+),(\d+)\) cannot be stood on, so a walk there would end beside it, and no way")   # item 175
 _NO_WAY_PLACE = re.compile(r"No way to (.+?) is known from here")
 _NOT_ENTRY = re.compile(r'"([^"]{1,30})" is not an entry of this menu')
 _DIALOG_WITH = re.compile(r"a dialog opened with (.+?) at \((\d+),(\d+)\)")
@@ -141,7 +142,8 @@ def _feedback_points(view: dict[str, Any], place: str | None) -> list[dict[str, 
         else:
             out.append(_point("Blocked moving into", plain, 2, place, needs=FEEDBACK))
     for m in _NO_WAY_TILE.finditer(fb):
-        out.append(_point("No way found to", f"({m.group(1)},{m.group(2)})", 3, place, needs=FEEDBACK))
+        x, y = (m.group(1), m.group(2)) if m.group(1) else (m.group(3), m.group(4))
+        out.append(_point("No way found to", f"({x},{y})", 3, place, needs=FEEDBACK))
     for m in _NO_WAY_PLACE.finditer(fb):
         out.append(_point("No way found to", m.group(1), 3, place, needs=FEEDBACK))
     if _MOVED.search(fb):
